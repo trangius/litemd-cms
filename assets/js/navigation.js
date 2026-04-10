@@ -529,11 +529,11 @@
         dropdown.querySelectorAll('.auth-form').forEach(function (form) {
             form.addEventListener('submit', function (e) {
                 e.preventDefault();
-                var action = form.getAttribute('data-auth-form');
-                var email = form.querySelector('[name="email"]').value.trim();
-                var password = form.querySelector('[name="password"]').value;
-                var errorEl = form.querySelector('.auth-error');
-                var submitBtn = form.querySelector('.auth-submit-btn');
+                const action = form.getAttribute('data-auth-form');
+                const email = form.querySelector('[name="email"]').value.trim();
+                const password = form.querySelector('[name="password"]').value;
+                const errorEl = form.querySelector('.auth-error');
+                const submitBtn = form.querySelector('.auth-submit-btn');
 
                 errorEl.textContent = '';
                 submitBtn.disabled = true;
@@ -562,7 +562,7 @@
         });
 
         // Handle logout button
-        var logoutBtn = dropdown.querySelector('.auth-logout-btn');
+        const logoutBtn = dropdown.querySelector('.auth-logout-btn');
         if (logoutBtn) {
             logoutBtn.addEventListener('click', function () {
                 fetch(apiBase, {
@@ -580,7 +580,7 @@
         }
 
         // Handle remove account button
-        var removeBtn = dropdown.querySelector('.auth-remove-btn');
+        const removeBtn = dropdown.querySelector('.auth-remove-btn');
         if (removeBtn) {
             removeBtn.addEventListener('click', function () {
                 if (!window.confirm('Are you sure you want to delete your account? This cannot be undone.')) return;
@@ -599,7 +599,7 @@
         }
 
         // Handle newsletter checkbox toggle
-        var newsletterBox = dropdown.querySelector('.auth-newsletter-checkbox');
+        const newsletterBox = dropdown.querySelector('.auth-newsletter-checkbox');
         if (newsletterBox) {
             newsletterBox.addEventListener('change', function () {
                 fetch(apiBase, {

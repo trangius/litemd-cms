@@ -11,16 +11,16 @@
 <script>
 // Global function to fetch and render the last 20 log entries into the status bar.
 function loadLogTail() {
-    var el = document.getElementById("status-message");
+    const el = document.getElementById("status-message");
     if (!el) return;
-    var apiUrl = (window.EDITOR_CONFIG || {}).apiUrl || "api";
+    const apiUrl = (window.EDITOR_CONFIG || {}).apiUrl || "api";
     fetch(apiUrl + "?action=log-tail", { credentials: "same-origin", headers: { Accept: "application/json" } })
         .then(function (r) { return r.json(); })
         .then(function (data) {
             if (!data.ok) return;
             el.innerHTML = "";
             (data.lines || []).forEach(function (text) {
-                var div = document.createElement("div");
+                const div = document.createElement("div");
                 div.textContent = text;
                 if (text.indexOf("ERROR:") !== -1) div.className = "status-error";
                 else if (text.indexOf("Warning:") !== -1) div.className = "status-warning";
@@ -33,11 +33,11 @@ function loadLogTail() {
 
 // Toggle collapse/expand and persist preference
 (function () {
-    var bar = document.getElementById("admin-status-bar");
-    var btn = document.getElementById("status-bar-toggle");
+    const bar = document.getElementById("admin-status-bar");
+    const btn = document.getElementById("status-bar-toggle");
     if (!bar || !btn) return;
 
-    var stored = localStorage.getItem("litemd.logBarOpen");
+    const stored = localStorage.getItem("litemd.logBarOpen");
     if (stored === "false") {
         bar.classList.add("collapsed");
     }

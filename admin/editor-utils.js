@@ -4,7 +4,7 @@
 (function () {
     "use strict";
 
-    var config = window.EDITOR_CONFIG || {};
+    const config = window.EDITOR_CONFIG || {};
 
     // ----------------------------------------------------------------------------
     // Escape a string for safe insertion into HTML.
@@ -22,9 +22,9 @@
     // Display a status message in the status bar, prepending to the top.
     // ----------------------------------------------------------------------------
     function setStatus(message, type) {
-        var el = document.getElementById("status-message");
+        const el = document.getElementById("status-message");
         if (!el) return;
-        var line = document.createElement("div");
+        const line = document.createElement("div");
         line.textContent = message;
         if (type === "error") line.className = "status-error";
         else if (type === "ok") line.className = "status-ok";
@@ -36,12 +36,12 @@
     // Perform a GET request to the editor API. Returns parsed JSON or throws.
     // ----------------------------------------------------------------------------
     async function apiGet(params) {
-        var searchParams = new URLSearchParams(params);
-        var response = await fetch(config.apiUrl + "?" + searchParams.toString(), {
+        const searchParams = new URLSearchParams(params);
+        const response = await fetch(config.apiUrl + "?" + searchParams.toString(), {
             credentials: "same-origin",
             headers: { Accept: "application/json" },
         });
-        var payload = await response.json().catch(function () {
+        const payload = await response.json().catch(function () {
             return { ok: false, error: "Invalid response from server." };
         });
         if (!response.ok || !payload.ok) {
@@ -55,7 +55,7 @@
     // call. Returns parsed JSON or throws.
     // ----------------------------------------------------------------------------
     async function apiPost(action, body) {
-        var response = await fetch(config.apiUrl + "?action=" + encodeURIComponent(action), {
+        const response = await fetch(config.apiUrl + "?action=" + encodeURIComponent(action), {
             method: "POST",
             credentials: "same-origin",
             headers: {
@@ -64,7 +64,7 @@
             },
             body: JSON.stringify(body || {}),
         });
-        var payload = await response.json().catch(function () {
+        const payload = await response.json().catch(function () {
             return { ok: false, error: "Invalid response from server." };
         });
         if (typeof loadLogTail === "function") loadLogTail();
@@ -78,7 +78,7 @@
     // Generic error handler — displays error message in the status bar.
     // ----------------------------------------------------------------------------
     function handleError(error) {
-        var message = error && error.message ? error.message : "Unexpected error.";
+        const message = error && error.message ? error.message : "Unexpected error.";
         setStatus(message, "error");
     }
 
