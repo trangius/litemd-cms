@@ -124,6 +124,12 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             editor_error_response('File not found.', 404);
             return;
         }
+        // Block moving files that are referenced in a menu
+        $menuRef = file_referenced_in_menu($from);
+        if ($menuRef !== null) {
+            editor_error_response(basename($from) . ' is in the ' . $menuRef . ' menu, so it cannot be moved. Remove it from the menu first.', 400);
+            return;
+        }
         $destDir = $to !== '' ? $contentDir . '/' . $to : $contentDir;
         if (!is_dir($destDir) && !mkdir($destDir, 0775, true)) {
             editor_error_response('Could not create destination folder.', 500);
@@ -215,7 +221,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         }
         $menuRef = file_referenced_in_menu($resolved['relative']);
         if ($menuRef !== null) {
-            editor_error_response('This page is in the ' . $menuRef . ' menu, so it cannot be deleted. If you really want to delete it, remove it from the menu first.', 400);
+            editor_error_response(basename($resolved['relative']) . ' is in the ' . $menuRef . ' menu, so it cannot be deleted. If you really want to delete it, remove it from the menu first.', 400);
             return;
         }
         if (basename($resolved['relative']) === 'index.md') {
@@ -784,7 +790,7 @@ function delete_file(array $payload, string $contentDir): void
     // Check if the file is referenced in any menu
     $menuRef = file_referenced_in_menu($resolved['relative']);
     if ($menuRef !== null) {
-        editor_error_response('This page is in the ' . $menuRef . ' menu, so it cannot be deleted. If you really want to delete it, remove it from the menu first.', 400);
+        editor_error_response(basename($resolved['relative']) . ' is in the ' . $menuRef . ' menu, so it cannot be deleted. If you really want to delete it, remove it from the menu first.', 400);
         return;
     }
 

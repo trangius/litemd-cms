@@ -379,16 +379,37 @@ function FileBrowser(config) {
     }
 
     async function moveFiles(paths, destFolder) {
-        try {
-            for (var i = 0; i < paths.length; i++) {
+        // Track menu-blocked files grouped by menu name, and other errors separately
+        var menuBlocked = {};
+        var otherErrors = [];
+        for (var i = 0; i < paths.length; i++) {
+            try {
                 await apiPost(moveAction, { from: paths[i], to: destFolder });
+            } catch (err) {
+                var msg = err.message || "";
+                var menuMatch = msg.match(/is in the (.+?) menu/);
+                if (menuMatch) {
+                    var menu = menuMatch[1];
+                    if (!menuBlocked[menu]) menuBlocked[menu] = [];
+                    menuBlocked[menu].push(paths[i].split("/").pop());
+                } else {
+                    otherErrors.push(msg || "Could not move " + paths[i]);
+                }
             }
-            self.clearSelection();
-            onRefresh();
-        } catch (err) {
-            window.alert(err.message || "Could not move file.");
-            onRefresh();
         }
+
+        // Build a combined alert from menu-blocked files and other errors
+        var messages = [];
+        var menus = Object.keys(menuBlocked);
+        for (var m = 0; m < menus.length; m++) {
+            messages.push(menuBlocked[menus[m]].join(", ") + " is in the " + menus[m] + " menu, so cannot be moved. Remove from the menu first.");
+        }
+        messages = messages.concat(otherErrors);
+        if (messages.length > 0) {
+            window.alert(messages.join("\n"));
+        }
+        self.clearSelection();
+        onRefresh();
     }
 
     async function createFolder() {
