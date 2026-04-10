@@ -13,7 +13,8 @@
 function loadLogTail() {
     var el = document.getElementById("status-message");
     if (!el) return;
-    fetch("api?action=log-tail", { credentials: "same-origin", headers: { Accept: "application/json" } })
+    var apiUrl = (window.EDITOR_CONFIG || {}).apiUrl || "api";
+    fetch(apiUrl + "?action=log-tail", { credentials: "same-origin", headers: { Accept: "application/json" } })
         .then(function (r) { return r.json(); })
         .then(function (data) {
             if (!data.ok) return;

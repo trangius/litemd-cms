@@ -273,7 +273,7 @@ final class MarkdownRenderer
                 $type = strtolower($matches[1]);
                 $src = htmlspecialchars($matches[2], ENT_QUOTES, 'UTF-8');
                 $width = !empty($matches[3]) ? htmlspecialchars($matches[3], ENT_QUOTES, 'UTF-8') : '300px';
-                $content = trim($matches[4]);
+                $content = htmlspecialchars(trim($matches[4]), ENT_QUOTES, 'UTF-8');
 
                 $flexDirection = $type === 'leftimage' ? 'row' : 'row-reverse';
 

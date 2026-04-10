@@ -568,7 +568,10 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ action: 'logout' })
                 })
-                .then(function () { window.location.reload(); })
+                .then(function (r) {
+                    if (!r.ok) console.error('Logout failed:', r.status);
+                    window.location.reload();
+                })
                 .catch(function () { window.location.reload(); });
             });
         }
@@ -584,7 +587,10 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ action: 'delete-account' })
                 })
-                .then(function () { window.location.reload(); })
+                .then(function (r) {
+                    if (!r.ok) console.error('Account deletion failed:', r.status);
+                    window.location.reload();
+                })
                 .catch(function () { window.location.reload(); });
             });
         }
@@ -598,6 +604,9 @@
                     credentials: 'same-origin',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ action: 'newsletter', subscribe: newsletterBox.checked })
+                })
+                .then(function (r) {
+                    if (!r.ok) newsletterBox.checked = !newsletterBox.checked;
                 })
                 .catch(function () {
                     newsletterBox.checked = !newsletterBox.checked;
