@@ -12,8 +12,10 @@ $pageContent = function () {
                 <div class="menu-toolbar-left">
                     <label for="menu-file-select">Menu file:</label>
                     <select id="menu-file-select">
-                        <!-- Populated dynamically from config -->
+                        <!-- Populated dynamically from discovered menu files -->
                     </select>
+                    <button id="menu-create-btn" type="button" title="Create new sidebar menu">+ New</button>
+                    <button id="menu-delete-btn" type="button" class="danger" title="Delete this menu">Delete</button>
                     <span id="menu-dirty-indicator" aria-live="polite"></span>
                 </div>
                 <div class="menu-toolbar-actions">

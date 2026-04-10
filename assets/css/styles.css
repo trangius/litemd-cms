@@ -425,11 +425,16 @@ body.theme-dark .theme-toggle-icon--sun {
     color: var(--primary-dark);
 }
 
-/* Show back button when course view is active */
-.mobile-menu-panel[data-active-view="course"] .back-btn {
+/* Show back button when any sidebar view is active (anything except main) */
+.mobile-menu-panel[data-active-view] .back-btn {
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
+}
+.mobile-menu-panel[data-active-view="main"] .back-btn {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
 }
 
 .mobile-menu-header .theme-toggle {

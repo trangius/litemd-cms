@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/bootstrap.php';
 require_once dirname(__DIR__) . '/src/MarkdownRenderer.php';
+require_once dirname(__DIR__) . '/src/Menu.php';
 require_once dirname(__DIR__) . '/src/Database.php';
 
 use LiteMD\MarkdownRenderer;
+use LiteMD\MenuLoader;
 use LiteMD\Database;
 
 // Authenticate the request before processing any API action
@@ -64,6 +66,43 @@ function handle_post_action(string $action, array $payload, string $contentDir):
 
     if ($action === 'menu-save') {
         save_menu_file($payload, $contentDir);
+        return;
+    }
+
+    // Create a new empty sidebar menu file
+    if ($action === 'menu-create') {
+        $name = (string) ($payload['name'] ?? '');
+        $name = preg_replace('/[^a-zA-Z0-9-]/', '', $name);
+        if ($name === '' || $name === 'main') {
+            editor_error_response('Invalid menu name.', 400);
+            return;
+        }
+        $menuFile = $contentDir . '/_' . $name . '.menu';
+        if (is_file($menuFile)) {
+            editor_error_response('Menu already exists.', 400);
+            return;
+        }
+        file_put_contents($menuFile, '');
+        editor_log('Created menu: ' . $name);
+        editor_json_response(['ok' => true, 'key' => $name]);
+        return;
+    }
+
+    // Delete a sidebar menu file (never allow deleting _main.menu)
+    if ($action === 'menu-delete') {
+        $key = (string) ($payload['key'] ?? '');
+        if ($key === '' || $key === 'main') {
+            editor_error_response('Cannot delete the main menu.', 400);
+            return;
+        }
+        $menuFile = menu_file_path($key);
+        if ($menuFile === null || !is_file($menuFile)) {
+            editor_error_response('Menu not found.', 404);
+            return;
+        }
+        unlink($menuFile);
+        editor_log('Deleted menu: ' . $key);
+        editor_json_response(['ok' => true]);
         return;
     }
 
@@ -375,9 +414,9 @@ function handle_get_action(string $action, string $contentDir): void
         return;
     }
 
-    // Return the list of configured menus for the menu editor dropdown
+    // Return the list of discovered menus for the menu editor dropdown
     if ($action === 'menu-list') {
-        $menus = \LiteMD\Config::menus();
+        $menus = MenuLoader::discoverMenus($contentDir);
         $menuList = [];
         foreach ($menus as $key => $def) {
             $menuList[] = [
@@ -629,12 +668,12 @@ function delete_file(array $payload, string $contentDir): void
 }
 
 // ----------------------------------------------------------------------------
-// Check if a relative .md path is referenced in any configured menu file.
+// Check if a relative .md path is referenced in any discovered menu file.
 // Returns the menu label if found, or null if not referenced.
 // ----------------------------------------------------------------------------
 function file_referenced_in_menu(string $relativePath): ?string
 {
-    $menuDefs = \LiteMD\Config::menus();
+    $menuDefs = \LiteMD\MenuLoader::discoverMenus(editor_project_root() . '/content');
     $menuFiles = [];
     foreach ($menuDefs as $key => $def) {
         $menuFiles[$def['label'] ?? $key] = editor_project_root() . '/content/' . ($def['file'] ?? '');
@@ -842,12 +881,12 @@ function unique_token(int $bytes = 8): string
 }
 
 // ----------------------------------------------------------------------------
-// Map a menu key to its absolute file path using the site config. Returns
-// null for unrecognized keys.
+// Map a menu key to its absolute file path by discovering menu files.
+// Returns null for unrecognized keys.
 // ----------------------------------------------------------------------------
 function menu_file_path(string $menuKey): ?string
 {
-    $menus = \LiteMD\Config::menus();
+    $menus = \LiteMD\MenuLoader::discoverMenus(editor_project_root() . '/content');
 
     if (!isset($menus[$menuKey])) {
         return null;

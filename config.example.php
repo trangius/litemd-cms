@@ -10,19 +10,8 @@ return [
     'auth_realm'     => 'Content Editor',   // text shown in HTTP Basic auth popup
     'storage_prefix' => 'litemd',           // prefix for localStorage/cookie keys
 
-    // Menus: define one "header" menu and zero or more "sidebar" menus.
-    // Each key is a menu identifier used in page front matter (e.g. sidebar: course).
-    'menus' => [
-        'main' => [
-            'file'  => '_main.menu',    // filename inside content/
-            'type'  => 'header',        // rendered as top navigation bar
-            'label' => 'Main Menu',     // label shown in the admin menu editor
-        ],
-        // Example sidebar menu (uncomment to enable):
-        // 'course' => [
-        //     'file'  => '_course.menu',
-        //     'type'  => 'sidebar',
-        //     'label' => 'Course Menu',
-        // ],
-    ],
+    // Menus are auto-discovered from content/_*.menu files:
+    //   _main.menu   → header navigation (always required)
+    //   _*.menu      → sidebar menus (e.g. _course.menu → key "course")
+    // Create and manage menus through the admin menu editor.
 ];

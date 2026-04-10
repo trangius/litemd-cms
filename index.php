@@ -56,9 +56,9 @@ if ($scriptDir === '' || $scriptDir === '.' || $scriptDir === '/' || $scriptDir 
     }
 }
 
-// Load and parse all configured menus from their definition files, separating
+// Discover and parse all menu files from the content directory, separating
 // the header menu (top nav) from sidebar menus (collapsible tree panels)
-$menuDefs = Config::menus();
+$menuDefs = MenuLoader::discoverMenus($contentDir);
 $loadedMenus = [];
 $mainMenu = [];
 $sidebarMenus = [];

@@ -377,6 +377,45 @@ final class MenuLoader
 
         return $prefix . '/' . $slug;
     }
+    // ----------------------------------------------------------------------------
+    // Discover all menu files in the content directory by scanning for _*.menu
+    // files. Returns a keyed array where _main.menu is type "header" and all
+    // others are type "sidebar". Keys are derived from filenames.
+    // ----------------------------------------------------------------------------
+    public static function discoverMenus(string $contentDir): array
+    {
+        $menus = [];
+        $pattern = rtrim($contentDir, '/') . '/_*.menu';
+        $files = glob($pattern);
+        if ($files === false) {
+            return [];
+        }
+
+        // Sort so _main.menu comes first, rest alphabetical
+        sort($files);
+
+        foreach ($files as $filePath) {
+            $basename = basename($filePath);
+            // Strip leading _ and .menu suffix to get the key
+            $key = preg_replace('/^_|\.menu$/i', '', $basename);
+            if ($key === '') {
+                continue;
+            }
+
+            $isMain = ($key === 'main');
+            $label = $isMain
+                ? 'Main Menu'
+                : ucwords(str_replace('-', ' ', $key));
+
+            $menus[$key] = [
+                'file'  => $basename,
+                'type'  => $isMain ? 'header' : 'sidebar',
+                'label' => $label,
+            ];
+        }
+
+        return $menus;
+    }
 }
 
 // Polyfills are now in src/polyfills.php, loaded early by both

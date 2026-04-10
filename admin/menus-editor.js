@@ -20,6 +20,8 @@
     const elements = {
         statusMessage: document.getElementById("status-message"),
         menuFileSelect: document.getElementById("menu-file-select"),
+        menuCreateButton: document.getElementById("menu-create-btn"),
+        menuDeleteButton: document.getElementById("menu-delete-btn"),
         menuReloadButton: document.getElementById("menu-reload-btn"),
         menuSaveButton: document.getElementById("menu-save-btn"),
         menuDirtyIndicator: document.getElementById("menu-dirty-indicator"),
@@ -535,7 +537,39 @@
                 return;
             }
             state.menuKey = elements.menuFileSelect.value || "";
+            elements.menuDeleteButton.disabled = (state.menuKey === "main");
             loadCurrentMenu().catch(handleError);
+        });
+
+        // Create a new sidebar menu
+        elements.menuCreateButton.addEventListener("click", function () {
+            var name = window.prompt("New menu name (e.g. tutorials):");
+            if (!name || name.trim() === "") return;
+            name = name.trim().toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
+            if (name === "" || name === "main") {
+                window.alert("Invalid menu name.");
+                return;
+            }
+            apiPost("menu-create", { name: name, csrf: config.csrfToken || "" })
+                .then(function () {
+                    state.menuKey = name;
+                    return populateMenuDropdown();
+                })
+                .then(function () { return loadCurrentMenu(); })
+                .catch(handleError);
+        });
+
+        // Delete the current sidebar menu (not allowed for main)
+        elements.menuDeleteButton.addEventListener("click", function () {
+            if (state.menuKey === "main") return;
+            if (!window.confirm("Delete the \"" + state.menuKey + "\" menu? This cannot be undone.")) return;
+            apiPost("menu-delete", { key: state.menuKey, csrf: config.csrfToken || "" })
+                .then(function () {
+                    state.menuKey = "main";
+                    return populateMenuDropdown();
+                })
+                .then(function () { return loadCurrentMenu(); })
+                .catch(handleError);
         });
 
         elements.menuReloadButton.addEventListener("click", function () {
@@ -604,6 +638,9 @@
         if (menus.length > 0 && !state.menuKey) {
             state.menuKey = menus[0].key;
         }
+        // Select current menu in dropdown and update delete button state
+        elements.menuFileSelect.value = state.menuKey;
+        elements.menuDeleteButton.disabled = (state.menuKey === "main");
     }
 
     async function init() {
