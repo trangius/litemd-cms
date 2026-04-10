@@ -97,8 +97,8 @@ final class MenuRenderer
     }
 
     // ----------------------------------------------------------------------------
-    // Render a single header nav item. Items with children become dropdown
-    // buttons; leaf items become plain anchor links.
+    // Render a single header nav item. Items with children get a link + dropdown
+    // arrow button; leaf items become plain anchor links.
     // ----------------------------------------------------------------------------
     /**
      * Recursively build header navigation items.
@@ -126,11 +126,13 @@ final class MenuRenderer
             $linkClass .= ' active';
         }
 
-        // Items with children render as a dropdown button + nested <ul>
+        // Items with children render as a navigable link + dropdown arrow button
         if ($hasChildren) {
-            // Always start with dropdown closed, let JavaScript handle any opening
-            $html .= '<button class="' . $linkClass . ' dropdown-toggle" aria-expanded="false">';
-            $html .= self::titleWithLock(self::esc($item['title']), $item);
+            $title = self::titleWithLock(self::esc($item['title']), $item);
+            $url = self::esc($item['url'] ?? '#');
+            $ariaCurrent = !empty($item['isActive']) ? ' aria-current="page"' : '';
+            $html .= '<a href="' . $url . '" class="' . $linkClass . '"' . $ariaCurrent . '>' . $title . '</a>';
+            $html .= '<button class="dropdown-toggle" aria-expanded="false" aria-label="' . self::esc($item['title']) . ' submenu">';
             $html .= '<svg class="dropdown-icon" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">';
             $html .= '<path d="M2 4l4 4 4-4" stroke="currentColor" stroke-width="2" fill="none"/>';
             $html .= '</svg>';

@@ -197,13 +197,21 @@ ul {
     font-weight: 600;
 }
 
-/* Dropdown */
+/* Dropdown — split layout: nav link + arrow toggle side by side */
 .has-dropdown {
     position: relative;
+    display: flex;
+    align-items: center;
 }
 
 .dropdown-toggle {
     cursor: pointer;
+    background: none;
+    border: none;
+    padding: 0.25rem;
+    color: inherit;
+    display: inline-flex;
+    align-items: center;
 }
 
 .dropdown-icon {
