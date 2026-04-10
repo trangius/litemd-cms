@@ -19,6 +19,7 @@
 //       onPrimaryAction:  function(name, folder) { ... }, // "new" mode: called with entered name
 //       onUpload:         function(fileObj, folder) { ... }, // "upload" mode: called with File object
 //       onSelectionChange: function(selectedPaths) { ... },
+//       onFolderChange:   function(folder, contents) { ... }, // called after navigating to a folder
 //       onRefresh:        function() { ... },
 //   });
 //   browser.setData(files, folders);
@@ -102,7 +103,7 @@ function FileBrowser(config) {
         // Delete folder button (hidden by default)
         html += '<button type="button" class="sidebar-action-btn btn-danger fb-delete-folder-btn" title="Delete this folder" hidden disabled>';
         html += '<svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M5 6h10l-1 11H6L5 6z" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="3" y1="6" x2="17" y2="6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M8 6V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
-        html += 'Del Folder</button>';
+        html += 'Folder</button>';
 
         // View toggle (optional, for images)
         if (showViewToggle) {
@@ -215,25 +216,29 @@ function FileBrowser(config) {
         breadcrumbEl.innerHTML = html;
         breadcrumbEl.querySelectorAll(".breadcrumb-item").forEach(function (item) {
             item.addEventListener("click", function () {
-                currentFolder = item.getAttribute("data-folder") || "";
-                self.clearSelection();
-                self.render();
+                navigateToFolder(item.getAttribute("data-folder") || "");
             });
         });
+    }
+
+    // Navigate to a folder, re-render, and notify via callback
+    function navigateToFolder(folder) {
+        currentFolder = folder;
+        self.clearSelection();
+        self.render();
+        if (typeof config.onFolderChange === "function") {
+            config.onFolderChange(currentFolder, getCurrentContents());
+        }
     }
 
     function goUp() {
         var parts = currentFolder.split("/");
         parts.pop();
-        currentFolder = parts.join("/");
-        self.clearSelection();
-        self.render();
+        navigateToFolder(parts.join("/"));
     }
 
     function goInto(folderName) {
-        currentFolder = currentFolder ? currentFolder + "/" + folderName : folderName;
-        self.clearSelection();
-        self.render();
+        navigateToFolder(currentFolder ? currentFolder + "/" + folderName : folderName);
     }
 
     function renderGrid() {

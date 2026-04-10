@@ -417,6 +417,17 @@
             createNewFile().catch(handleError);
         },
         onSelectionChange: function () {},
+        onFolderChange: function (folder, contents) {
+            // Clear the editor when navigating to a folder with no files
+            if (contents.files.length === 0) {
+                state.currentPath = null;
+                elements.currentFile.textContent = "";
+                elements.editorText.value = "";
+                elements.previewFrame.srcdoc = "";
+                setDirty(false);
+                updateEditorButtons();
+            }
+        },
         onRefresh: function () {
             loadFiles().catch(handleError);
             if (typeof loadLogTail === "function") loadLogTail();
