@@ -12,7 +12,7 @@
         menuItems: [],
         menuSelectedId: null,
         menuPages: [],
-        menuDirty: false,
+        autosaveTimer: null,
         menuIdCounter: 1,
     };
 
@@ -24,9 +24,7 @@
         menuOverflowPopover: document.getElementById("menu-overflow-popover"),
         menuCreateButton: document.getElementById("menu-create-btn"),
         menuDeleteButton: document.getElementById("menu-delete-btn"),
-        menuReloadButton: document.getElementById("menu-reload-btn"),
-        menuSaveButton: document.getElementById("menu-save-btn"),
-        menuDirtyIndicator: document.getElementById("menu-dirty-indicator"),
+        menuSaveStatus: document.getElementById("menu-save-status"),
         menuAddButton: document.getElementById("menu-add-btn"),
         menuTree: document.getElementById("menu-tree"),
         menuItemTitle: document.getElementById("menu-item-title"),
@@ -43,14 +41,11 @@
     var handleError = EditorUtils.handleError;
 
     // ----------------------------------------------------------------------------
-    // Synchronise the enabled/disabled state of all menu toolbar and detail
-    // panel buttons based on whether an item is selected and whether there are
-    // unsaved changes.
+    // Synchronise the enabled/disabled state of detail panel buttons based on
+    // whether an item is selected.
     // ----------------------------------------------------------------------------
     function updateMenuButtons() {
         const hasSelection = !!state.menuSelectedId;
-        elements.menuSaveButton.disabled = !state.menuDirty;
-        elements.menuDirtyIndicator.textContent = state.menuDirty ? "Unsaved menu changes" : "";
         elements.menuItemTitle.disabled = !hasSelection;
         elements.menuItemPath.disabled = !hasSelection;
         elements.menuMoveUpButton.disabled = !hasSelection;
@@ -153,22 +148,45 @@
     }
 
     // ----------------------------------------------------------------------------
-    // Mark or clear the menu's "dirty" flag and refresh button states.
+    // Trigger an autosave. Immediate actions (add, remove, move) call with no
+    // delay. Title input calls with debounce to avoid saving on every keystroke.
     // ----------------------------------------------------------------------------
-    function setMenuDirty(value) {
-        state.menuDirty = !!value;
-        updateMenuButtons();
+    function triggerAutosave(debounceMs) {
+        if (state.autosaveTimer) {
+            clearTimeout(state.autosaveTimer);
+            state.autosaveTimer = null;
+        }
+        if (debounceMs) {
+            state.autosaveTimer = setTimeout(function () {
+                state.autosaveTimer = null;
+                doAutosave();
+            }, debounceMs);
+        } else {
+            doAutosave();
+        }
     }
 
     // ----------------------------------------------------------------------------
-    // If there are unsaved changes, prompt the user with a confirm dialog.
-    // Returns true if it is safe to proceed (no changes or user confirmed).
+    // Perform the actual save and show brief status feedback.
     // ----------------------------------------------------------------------------
-    function confirmDiscardMenuChanges() {
-        if (!state.menuDirty) {
-            return true;
+    async function doAutosave() {
+        elements.menuSaveStatus.textContent = "Saving...";
+        try {
+            await apiPost("menu-save", {
+                menu: state.menuKey,
+                items: cloneMenuForApi(state.menuItems || []),
+                csrf: config.csrfToken || "",
+            });
+            elements.menuSaveStatus.textContent = "Saved";
+            setTimeout(function () {
+                if (elements.menuSaveStatus.textContent === "Saved") {
+                    elements.menuSaveStatus.textContent = "";
+                }
+            }, 2000);
+        } catch (err) {
+            elements.menuSaveStatus.textContent = "";
+            handleError(err);
         }
-        return window.confirm("Discard unsaved menu changes?");
     }
 
     // ----------------------------------------------------------------------------
@@ -288,7 +306,7 @@
         state.menuPages = Array.isArray(response.pages) ? response.pages : [];
         state.menuSelectedId = state.menuItems[0] ? state.menuItems[0].id : null;
         fillPageSelectOptions(elements.menuItemPath, state.menuPages, false);
-        setMenuDirty(false);
+        elements.menuSaveStatus.textContent = "";
         renderMenuTree();
         renderMenuDetails();
         // Menu loaded
@@ -296,17 +314,14 @@
 
     // ----------------------------------------------------------------------------
     // Save the current menu tree to the server via the API, stripping
-    // client-side IDs before sending.
+    // client-side IDs before sending. Used by create/delete flows.
     // ----------------------------------------------------------------------------
     async function saveCurrentMenu() {
-        // Saving menu
         await apiPost("menu-save", {
             menu: state.menuKey,
             items: cloneMenuForApi(state.menuItems || []),
             csrf: config.csrfToken || "",
         });
-        setMenuDirty(false);
-        setStatus("Menu saved.", "ok");
         loadLogTail();
     }
 
@@ -339,7 +354,7 @@
         }
 
         state.menuSelectedId = newItem.id;
-        setMenuDirty(true);
+        triggerAutosave();
         renderMenuTree();
         renderMenuDetails();
     }
@@ -363,7 +378,7 @@
         if (flattened[0]) {
             state.menuSelectedId = flattened[0].id;
         }
-        setMenuDirty(true);
+        triggerAutosave();
         renderMenuTree();
         renderMenuDetails();
     }
@@ -384,7 +399,7 @@
         const temp = info.siblings[info.index];
         info.siblings[info.index] = info.siblings[targetIndex];
         info.siblings[targetIndex] = temp;
-        setMenuDirty(true);
+        triggerAutosave();
         renderMenuTree();
     }
 
@@ -548,10 +563,6 @@
         });
 
         elements.menuFileSelect.addEventListener("change", function () {
-            if (!confirmDiscardMenuChanges()) {
-                elements.menuFileSelect.value = state.menuKey;
-                return;
-            }
             state.menuKey = elements.menuFileSelect.value || "";
             elements.menuDeleteButton.disabled = (state.menuKey === "main");
             loadCurrentMenu().catch(handleError);
@@ -590,16 +601,7 @@
                 .catch(handleError);
         });
 
-        elements.menuReloadButton.addEventListener("click", function () {
-            if (!confirmDiscardMenuChanges()) {
-                return;
-            }
-            loadCurrentMenu().catch(handleError);
-        });
 
-        elements.menuSaveButton.addEventListener("click", function () {
-            saveCurrentMenu().catch(handleError);
-        });
 
         elements.menuAddButton.addEventListener("click", openAddModal);
 
@@ -617,7 +619,7 @@
                 return;
             }
             info.node.title = elements.menuItemTitle.value;
-            setMenuDirty(true);
+            triggerAutosave(500);
             renderMenuTree();
         });
 
@@ -627,7 +629,7 @@
                 return;
             }
             info.node.path = elements.menuItemPath.value;
-            setMenuDirty(true);
+            triggerAutosave();
             renderMenuTree();
         });
     }

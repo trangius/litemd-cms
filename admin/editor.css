@@ -1169,9 +1169,9 @@ body {
     color: #526173;
 }
 
-#menu-dirty-indicator {
-    font-size: 0.88rem;
-    color: #92400e;
+#menu-save-status {
+    font-size: 0.82rem;
+    color: #616e7c;
 }
 
 @media (max-width: 1000px) {

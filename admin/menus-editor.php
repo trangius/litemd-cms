@@ -21,11 +21,7 @@ $pageContent = function () {
                             <button id="menu-delete-btn" type="button" class="danger" disabled>Delete menu</button>
                         </div>
                     </div>
-                    <span id="menu-dirty-indicator" aria-live="polite"></span>
-                </div>
-                <div class="menu-toolbar-actions">
-                    <button id="menu-reload-btn" type="button"><svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M3 10a7 7 0 0 1 13-3.5M17 10a7 7 0 0 1-13 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M16 3v4h-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 17v-4h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Reload</button>
-                    <button id="menu-save-btn" type="button" disabled><svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M15 17H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8l4 4v8a2 2 0 0 1-2 2z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6 3v4h7V3" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="6" y="11" width="8" height="4" rx="0.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Save Menu</button>
+                    <span id="menu-save-status" aria-live="polite"></span>
                 </div>
             </div>
 
