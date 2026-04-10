@@ -2147,18 +2147,6 @@ body {
     background: #0050d1;
 }
 
-.advanced-btn-danger {
-    color: #c0392b;
-    border-color: #e0b4ae;
-    font-size: 1.1rem;
-    line-height: 1;
-    padding: 0.3rem 0.6rem;
-}
-
-.advanced-btn-danger:hover {
-    background: #fdf0ef;
-}
-
 /* Code editor textarea (CSS tab) */
 .advanced-code-editor {
     flex: 1;
@@ -2179,44 +2167,4 @@ body {
     outline: none;
     border-color: #4a7cff;
     box-shadow: 0 0 0 2px rgba(74, 124, 255, 0.15);
-}
-
-/* Custom Tags cards */
-.custom-tags-list {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-    margin-bottom: 1rem;
-}
-
-.custom-tag-card {
-    border: 1px solid #d5d8de;
-    border-radius: 6px;
-    padding: 0.75rem;
-    background: #fafbfc;
-    display: flex;
-    flex-direction: column;
-    gap: 0.6rem;
-}
-
-.custom-tag-row {
-    display: flex;
-    align-items: flex-end;
-    gap: 0.5rem;
-}
-
-.custom-tag-field {
-    flex: 1;
-}
-
-.custom-tag-remove {
-    flex-shrink: 0;
-    align-self: flex-end;
-    margin-bottom: 0.05rem;
-}
-
-.advanced-empty {
-    color: #7a8599;
-    font-size: 0.9rem;
-    font-style: italic;
 }

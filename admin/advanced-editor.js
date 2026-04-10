@@ -1,4 +1,4 @@
-// Advanced editor: manages settings, custom CSS, and custom tags sub-tabs.
+// Advanced editor: manages settings and custom CSS sub-tabs.
 
 (function () {
     "use strict";
@@ -26,7 +26,6 @@
                 // Lazy-load data when a tab is first shown
                 if (target === "settings" && !state.settingsLoaded) loadSettings();
                 if (target === "css" && !state.cssLoaded) loadCSS();
-                if (target === "custom-tags" && !state.tagsLoaded) loadTags();
             });
         });
     }
@@ -37,8 +36,6 @@
     var state = {
         settingsLoaded: false,
         cssLoaded: false,
-        tagsLoaded: false,
-        tags: [],
     };
 
     // ========================================================================
@@ -124,89 +121,6 @@
             });
     }
 
-    // ========================================================================
-    // Custom Tags tab
-    // ========================================================================
-
-    // -----------------------------------------------------------------------
-    // Load custom tags from the API and render the list.
-    // -----------------------------------------------------------------------
-    function loadTags() {
-        Utils.apiGet({ action: "advanced-tags-get" })
-            .then(function (data) {
-                state.tags = data.tags || [];
-                state.tagsLoaded = true;
-                renderTags();
-                Utils.setStatus("Custom tags loaded.", "ok");
-            })
-            .catch(function (err) {
-                Utils.setStatus("Failed to load tags: " + err.message, "error");
-            });
-    }
-
-    // -----------------------------------------------------------------------
-    // Render the custom tags list as editable cards.
-    // -----------------------------------------------------------------------
-    function renderTags() {
-        var container = document.getElementById("custom-tags-list");
-        if (state.tags.length === 0) {
-            container.innerHTML = '<p class="advanced-empty">No custom tags defined yet.</p>';
-            return;
-        }
-
-        var html = "";
-        state.tags.forEach(function (tag, index) {
-            html += '<div class="custom-tag-card" data-index="' + index + '">'
-                + '<div class="custom-tag-row">'
-                +   '<label class="advanced-field custom-tag-field">'
-                +     '<span class="advanced-label">Tag Name</span>'
-                +     '<input type="text" class="advanced-input" data-prop="name" value="' + Utils.escapeHtml(tag.name || "") + '" placeholder="e.g. highlight">'
-                +   '</label>'
-                +   '<button class="advanced-btn advanced-btn-danger custom-tag-remove" title="Remove tag">&times;</button>'
-                + '</div>'
-                + '<label class="advanced-field">'
-                +   '<span class="advanced-label">Opening HTML</span>'
-                +   '<input type="text" class="advanced-input" data-prop="open" value="' + Utils.escapeHtml(tag.open || "") + '" placeholder=\'e.g. <div class="highlight">\'>'
-                + '</label>'
-                + '<label class="advanced-field">'
-                +   '<span class="advanced-label">Closing HTML</span>'
-                +   '<input type="text" class="advanced-input" data-prop="close" value="' + Utils.escapeHtml(tag.close || "") + '" placeholder="e.g. </div>">'
-                + '</label>'
-                + '</div>';
-        });
-        container.innerHTML = html;
-    }
-
-    // -----------------------------------------------------------------------
-    // Read tag values back from the DOM into state.tags before saving.
-    // -----------------------------------------------------------------------
-    function syncTagsFromDOM() {
-        var cards = document.querySelectorAll(".custom-tag-card");
-        state.tags = [];
-        cards.forEach(function (card) {
-            var name = card.querySelector('[data-prop="name"]').value.trim();
-            var open = card.querySelector('[data-prop="open"]').value;
-            var close = card.querySelector('[data-prop="close"]').value;
-            if (name !== "") {
-                state.tags.push({ name: name, open: open, close: close });
-            }
-        });
-    }
-
-    // -----------------------------------------------------------------------
-    // Save custom tags via the API.
-    // -----------------------------------------------------------------------
-    function saveTags() {
-        syncTagsFromDOM();
-        Utils.apiPost("advanced-tags-save", { tags: state.tags })
-            .then(function () {
-                Utils.setStatus("Custom tags saved.", "ok");
-            })
-            .catch(function (err) {
-                Utils.setStatus("Failed to save tags: " + err.message, "error");
-            });
-    }
-
     // -----------------------------------------------------------------------
     // Wire up event listeners and load the default tab's data.
     // -----------------------------------------------------------------------
@@ -218,25 +132,6 @@
 
         // CSS save button
         document.getElementById("css-save").addEventListener("click", saveCSS);
-
-        // Custom tags: add, remove, save
-        document.getElementById("custom-tag-add").addEventListener("click", function () {
-            syncTagsFromDOM();
-            state.tags.push({ name: "", open: "", close: "" });
-            renderTags();
-        });
-
-        document.getElementById("custom-tags-list").addEventListener("click", function (e) {
-            if (e.target.classList.contains("custom-tag-remove")) {
-                var card = e.target.closest(".custom-tag-card");
-                var index = parseInt(card.getAttribute("data-index"), 10);
-                syncTagsFromDOM();
-                state.tags.splice(index, 1);
-                renderTags();
-            }
-        });
-
-        document.getElementById("custom-tags-save").addEventListener("click", saveTags);
 
         // Load settings on initial load (first visible tab)
         loadSettings();

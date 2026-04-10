@@ -1,7 +1,7 @@
 <?php
 $pageTitle = 'Advanced';
 $pageHeading = 'Advanced';
-$pageDesc = 'Site settings, custom CSS, and custom shortcode tags.';
+$pageDesc = 'Site settings and custom CSS.';
 $activeTab = 'advanced';
 $pageScripts = ['advanced-editor.js'];
 
@@ -11,7 +11,6 @@ $pageContent = function () {
         <nav class="advanced-tabs" aria-label="Advanced sections">
             <button class="advanced-tab is-active" data-tab="settings">Settings</button>
             <button class="advanced-tab" data-tab="css">CSS</button>
-            <button class="advanced-tab" data-tab="custom-tags">Custom Tags</button>
         </nav>
 
         <!-- Settings panel -->
@@ -68,26 +67,6 @@ $pageContent = function () {
             </div>
         </section>
 
-        <!-- Custom Tags panel -->
-        <section class="advanced-panel" id="panel-custom-tags" hidden>
-            <div class="advanced-panel-inner">
-                <h2 class="advanced-section-title">Custom Tags</h2>
-                <p class="advanced-section-desc">
-                    Define custom shortcode tags that wrap content in HTML.
-                    Use <code>&lt;mytag&gt;...&lt;/mytag&gt;</code> in your markdown pages.
-                    Saved to <code>content/custom-tags.json</code>.
-                </p>
-
-                <div class="custom-tags-list" id="custom-tags-list">
-                    <!-- Populated by JS -->
-                </div>
-
-                <div class="advanced-actions">
-                    <button class="advanced-btn" id="custom-tag-add">+ Add Tag</button>
-                    <button class="advanced-btn advanced-btn-primary" id="custom-tags-save">Save Tags</button>
-                </div>
-            </div>
-        </section>
 <?php };
 
 require __DIR__ . '/includes/layout.php';

@@ -387,32 +387,6 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         return;
     }
 
-    // Save custom tags to content/custom-tags.json
-    if ($action === 'advanced-tags-save') {
-        $tags = (array) ($payload['tags'] ?? []);
-        // Sanitize: only keep valid tag entries
-        $clean = [];
-        foreach ($tags as $tag) {
-            if (!is_array($tag)) continue;
-            $name = trim((string) ($tag['name'] ?? ''));
-            if ($name === '') continue;
-            $clean[] = [
-                'name'  => $name,
-                'open'  => (string) ($tag['open'] ?? ''),
-                'close' => (string) ($tag['close'] ?? ''),
-            ];
-        }
-        $tagsFile = $contentDir . '/custom-tags.json';
-        $json = json_encode($clean, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
-        if (!write_atomic($tagsFile, $json)) {
-            editor_error_response('Could not write custom-tags.json.', 500);
-            return;
-        }
-        editor_log('Updated custom tags (' . count($clean) . ' tags)');
-        editor_json_response(['ok' => true]);
-        return;
-    }
-
     editor_error_response('Unknown action.', 400);
 }
 
@@ -747,21 +721,6 @@ function handle_get_action(string $action, string $contentDir): void
         $cssFile = $contentDir . '/custom.css';
         $css = is_file($cssFile) ? file_get_contents($cssFile) : '';
         editor_json_response(['ok' => true, 'css' => $css !== false ? $css : '']);
-        return;
-    }
-
-    // Return custom tags from content/custom-tags.json
-    if ($action === 'advanced-tags-get') {
-        $tagsFile = $contentDir . '/custom-tags.json';
-        $tags = [];
-        if (is_file($tagsFile)) {
-            $raw = file_get_contents($tagsFile);
-            if ($raw !== false) {
-                $decoded = json_decode($raw, true);
-                if (is_array($decoded)) $tags = $decoded;
-            }
-        }
-        editor_json_response(['ok' => true, 'tags' => $tags]);
         return;
     }
 

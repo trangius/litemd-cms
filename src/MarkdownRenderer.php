@@ -239,138 +239,59 @@ final class MarkdownRenderer
     }
 
     // ----------------------------------------------------------------------------
-    // Convert custom HTML-like tags (<btn>, <leftimage>, <rightimage>,
-    // <resource>, <hero>, <cards>, <card>) into their standard HTML or
-    // shortcode equivalents before Parsedown processes the markdown.
+    // Apply custom tag definitions from src/CustomTags.php. Supports two types:
+    // wrapper tags (simple open/close HTML) and handler tags (regex + callback).
+    // See CustomTags.php for how to add new tags.
     // ----------------------------------------------------------------------------
     private function convertCustomTags(string $markdown): string
     {
-        // Handle btn tags - support both href attribute and markdown link inside
-        $markdown = preg_replace_callback(
-            '/<\s*btn(?:\s+href="([^"]+)")?\s*>(.*?)<\s*\/\s*btn\s*>/is',
-            function (array $matches): string {
-                $href = $matches[1] ?? '';
-                $content = trim($matches[2]);
-
-                // If no href attribute, check if content is a markdown link
-                if (empty($href) && preg_match('/\[([^\]]+)\]\(([^)]+)\)/', $content, $linkMatch)) {
-                    $text = htmlspecialchars($linkMatch[1], ENT_QUOTES, 'UTF-8');
-                    $href = htmlspecialchars($linkMatch[2], ENT_QUOTES, 'UTF-8');
-                } else {
-                    $text = htmlspecialchars($content, ENT_QUOTES, 'UTF-8');
-                    $href = htmlspecialchars($href, ENT_QUOTES, 'UTF-8');
-                }
-
-                return sprintf('<a href="%s" class="resource-link">%s</a>', $href, $text);
-            },
-            $markdown
-        ) ?? $markdown;
-
-        // Handle leftimage and rightimage tags: wrap content in a flex layout
-        $markdown = preg_replace_callback(
-            '/<\s*(leftimage|rightimage)\s+src="([^"]+)"(?:\s+width="([^"]+)")?\s*>(.*?)<\s*\/\s*\1\s*>/is',
-            function (array $matches): string {
-                $type = strtolower($matches[1]);
-                $src = htmlspecialchars($matches[2], ENT_QUOTES, 'UTF-8');
-                $width = !empty($matches[3]) ? htmlspecialchars($matches[3], ENT_QUOTES, 'UTF-8') : '300px';
-                $content = htmlspecialchars(trim($matches[4]), ENT_QUOTES, 'UTF-8');
-
-                $cssClass = $type === 'leftimage' ? 'content-image-row' : 'content-image-row content-image-row--reverse';
-
-                return sprintf(
-                    '<div class="%s">%s<img src="%s" alt="" style="width: %s;">%s<div markdown="1">%s%s</div>%s</div>',
-                    $cssClass,
-                    "\n",
-                    $src,
-                    $width,
-                    "\n",
-                    "\n",
-                    $content,
-                    "\n"
-                );
-            },
-            $markdown
-        ) ?? $markdown;
-
-        // Handle resource/resource-links tags: extract markdown links into styled buttons
-        $markdown = preg_replace_callback(
-            '/<\s*(resource|resource-links)\s*>(.*?)<\s*\/\s*\1\s*>/is',
-            function (array $matches): string {
-                $content = trim($matches[2]);
-                $lines = array_filter(array_map('trim', preg_split('/\r?\n+/', $content) ?: []));
-                $links = [];
-
-                foreach ($lines as $line) {
-                    if (preg_match('/\[(.*?)\]\((.*?)\)/', $line, $linkMatches)) {
-                        $text = htmlspecialchars($linkMatches[1], ENT_QUOTES, 'UTF-8');
-                        $href = htmlspecialchars($linkMatches[2], ENT_QUOTES, 'UTF-8');
-                        $links[] = sprintf('<a href="%s" class="resource-link">%s</a>', $href, $text);
-                    }
-                }
-
-                if (empty($links)) {
-                    return '';
-                }
-
-                return '<div class="resources-section"><div class="resource-links">' . implode('', $links) . '</div></div>';
-            },
-            $markdown
-        ) ?? $markdown;
-
-        // Convert remaining custom HTML tags to triple-colon shortcode syntax
-        $patterns = [
-            '/<\s*hero\s*>/i' => '::: hero',
-            '/<\s*\/\s*hero\s*>/i' => ':::/hero',
-            '/<\s*cards\s*>/i' => '::: cards',
-            '/<\s*\/\s*cards\s*>/i' => ':::/cards',
-            '/<\s*card\s*>/i' => '::: card',
-            '/<\s*\/\s*card\s*>/i' => ':::/card',
-        ];
-
-        $markdown = preg_replace(array_keys($patterns), array_values($patterns), $markdown) ?? $markdown;
-
-        // Apply user-defined custom tags from content/custom-tags.json
-        $markdown = $this->applyCustomTagDefinitions($markdown);
-
-        return $markdown;
-    }
-
-    // ----------------------------------------------------------------------------
-    // Apply user-defined custom tags from content/custom-tags.json. Each tag
-    // definition has a name, opening HTML, and closing HTML. The tag
-    // <name>...</name> in markdown is replaced with the defined HTML wrappers.
-    // ----------------------------------------------------------------------------
-    private function applyCustomTagDefinitions(string $markdown): string
-    {
-        $tagsFile = dirname(__DIR__) . '/content/custom-tags.json';
+        $tagsFile = __DIR__ . '/CustomTags.php';
         if (!is_file($tagsFile)) {
             return $markdown;
         }
 
-        $raw = file_get_contents($tagsFile);
-        if ($raw === false) {
+        $tags = require $tagsFile;
+        if (!is_array($tags)) {
             return $markdown;
         }
 
-        $tags = json_decode($raw, true);
-        if (!is_array($tags) || empty($tags)) {
-            return $markdown;
-        }
+        // Run tags in a loop so nested tags (e.g. <btn> inside <leftimage>)
+        // are resolved regardless of array order. Capped at 10 passes to
+        // guard against infinite loops from mutually-recursive tags.
+        $maxPasses = 10;
+        for ($pass = 0; $pass < $maxPasses; $pass++) {
+            $before = $markdown;
 
-        foreach ($tags as $tag) {
-            if (!is_array($tag) || empty($tag['name'])) continue;
-            $name = preg_quote($tag['name'], '/');
-            $open = $tag['open'] ?? '';
-            $close = $tag['close'] ?? '';
+            foreach ($tags as $tag) {
+                if (!is_array($tag) || empty($tag['name'])) continue;
 
-            // Replace <tagname>content</tagname> with the custom HTML wrappers
-            $markdown = preg_replace_callback(
-                '/<\s*' . $name . '\s*>(.*?)<\s*\/\s*' . $name . '\s*>/is',
-                function (array $matches) use ($open, $close): string {
-                    return $open . $matches[1] . $close;
-                },
-                $markdown
-            ) ?? $markdown;
+                // Handler tags: use the provided pattern and callback
+                if (isset($tag['pattern'], $tag['handler'])) {
+                    $markdown = preg_replace_callback(
+                        $tag['pattern'],
+                        $tag['handler'],
+                        $markdown
+                    ) ?? $markdown;
+                    continue;
+                }
+
+                // Wrapper tags: auto-generate regex from the tag name
+                if (isset($tag['open'], $tag['close'])) {
+                    $name = preg_quote($tag['name'], '/');
+                    $open = $tag['open'];
+                    $close = $tag['close'];
+                    $markdown = preg_replace_callback(
+                        '/<\s*' . $name . '\s*>(.*?)<\s*\/\s*' . $name . '\s*>/is',
+                        function (array $matches) use ($open, $close): string {
+                            return $open . $matches[1] . $close;
+                        },
+                        $markdown
+                    ) ?? $markdown;
+                }
+            }
+
+            // Stop when no more tags were replaced
+            if ($markdown === $before) break;
         }
 
         return $markdown;
