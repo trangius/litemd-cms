@@ -329,6 +329,7 @@ body.theme-dark .theme-toggle-icon--sun {
     transform-origin: center;
 }
 
+/* 10px/11px = distance to collapse three 3px spans (with gaps) into an X centre */
 .hamburger-btn[aria-expanded="true"] span:nth-child(1) {
     transform: translateY(10px) rotate(45deg);
 }
@@ -630,9 +631,7 @@ body.theme-dark .theme-toggle-icon--sun {
     margin-right: auto;
 }
 
-body.has-sidebar .main-content {
-    margin-left: auto;
-}
+/* Sidebar layout adjustments applied in the >=1025px media query below */
 
 /* Hero Section */
 .hero {
@@ -777,7 +776,7 @@ body.has-sidebar .main-content {
 .cta-button:hover {
     background-color: var(--primary-dark);
     color: white;
-    transform: translateY(-2px);
+    transform: translateY(-2px); /* subtle lift on hover */
 }
 
 /* Resources Section */

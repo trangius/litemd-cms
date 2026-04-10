@@ -12,7 +12,6 @@ body {
 }
 
 .editor-shell {
-    min-height: 100vh;
     height: 100vh;
     display: flex;
     flex-direction: column;
@@ -340,7 +339,7 @@ body {
     background: #fff;
     border-radius: 8px;
     box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2);
-    width: 420px;
+    width: 420px; /* compact dialog width */
     max-width: 90vw;
     max-height: 80vh;
     display: flex;
@@ -723,7 +722,7 @@ body {
    Media Picker Modal
    =================================== */
 .media-picker-modal {
-    width: 700px;
+    width: 700px; /* wider to accommodate file browser + preview */
     max-width: 95vw;
     max-height: 85vh;
     display: flex;
@@ -889,14 +888,7 @@ body {
     color: #3f1d87;
 }
 
-.md-heading-1 {
-}
-
-.md-heading-2 {
-}
-
-.md-heading-3 {
-}
+/* Individual heading level overrides can be added here if needed */
 
 .md-list-marker,
 .md-quote-marker {

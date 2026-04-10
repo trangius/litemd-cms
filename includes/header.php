@@ -53,10 +53,12 @@ $siteName = $siteName ?? 'LiteMD';
                     <form class="auth-form" data-auth-form="login" novalidate>
                         <h3>Log in</h3>
                         <div class="auth-form-row">
-                            <input type="email" name="email" placeholder="Email" required autocomplete="email">
+                            <label class="visually-hidden" for="login-email">Email</label>
+                            <input type="email" name="email" id="login-email" placeholder="Email" required autocomplete="email">
                         </div>
                         <div class="auth-form-row">
-                            <input type="password" name="password" placeholder="Password" required autocomplete="current-password">
+                            <label class="visually-hidden" for="login-password">Password</label>
+                            <input type="password" name="password" id="login-password" placeholder="Password" required autocomplete="current-password">
                         </div>
                         <p class="auth-error" aria-live="polite"></p>
                         <button type="submit" class="auth-submit-btn">Log in</button>
@@ -67,10 +69,12 @@ $siteName = $siteName ?? 'LiteMD';
                     <form class="auth-form" data-auth-form="register" hidden novalidate>
                         <h3>Create account</h3>
                         <div class="auth-form-row">
-                            <input type="email" name="email" placeholder="Email" required autocomplete="email">
+                            <label class="visually-hidden" for="register-email">Email</label>
+                            <input type="email" name="email" id="register-email" placeholder="Email" required autocomplete="email">
                         </div>
                         <div class="auth-form-row">
-                            <input type="password" name="password" placeholder="Password (min 8 chars)" required autocomplete="new-password" minlength="8">
+                            <label class="visually-hidden" for="register-password">Password</label>
+                            <input type="password" name="password" id="register-password" placeholder="Password (min 8 chars)" required autocomplete="new-password" minlength="8">
                         </div>
                         <p class="auth-error" aria-live="polite"></p>
                         <button type="submit" class="auth-submit-btn">Create account</button>
