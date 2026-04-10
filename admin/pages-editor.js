@@ -17,7 +17,6 @@
         previewDebounceTimer: null,
         previewRequestSeq: 0,
         previewAppliedSeq: 0,
-        justMoved: false,
     };
 
     // Cached references to frequently-accessed DOM elements
@@ -420,22 +419,11 @@
             createNewFile().catch(handleError);
         },
         onSelectionChange: function () {},
-        onFolderChange: function (folder, contents) {
-            // Clear the editor when navigating to a folder with no files
-            if (contents.files.length === 0) {
-                state.currentPath = null;
-                elements.currentFile.textContent = "";
-                elements.editorText.value = "";
-                elements.previewFrame.srcdoc = "";
-                setDirty(false);
-                updateEditorButtons();
-            }
-        },
+        onFolderChange: function () {},
         onFileMoved: function (fromPath, toPath) {
             // Update the editor path if the currently open file was moved,
             // preserving any unsaved content in the editor
             if (state.currentPath === fromPath) {
-                state.justMoved = true;
                 state.currentPath = toPath;
                 elements.currentFile.textContent = toPath;
                 fileBrowser.setActivePath(toPath);
@@ -513,9 +501,9 @@
         );
         renderFileList();
 
-        // After a move, keep the editor content as-is — just refresh the sidebar
-        if (state.justMoved) {
-            state.justMoved = false;
+        // If the editor has unsaved changes and no specific file was requested,
+        // just refresh the sidebar without reloading the file content
+        if (!selectPath && state.dirty && state.currentPath) {
             return;
         }
 

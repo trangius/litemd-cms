@@ -474,6 +474,10 @@ function FileBrowser(config) {
         activePath = path || null;
     };
 
+    self.navigateTo = function (folder) {
+        navigateToFolder(folder || "");
+    };
+
     self.setSelectedPaths = function (paths) {
         selectedPaths = Array.isArray(paths) ? paths.slice() : [];
         lastClickedPath = selectedPaths.length ? selectedPaths[selectedPaths.length - 1] : null;
