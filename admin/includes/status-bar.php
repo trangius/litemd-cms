@@ -37,14 +37,15 @@ function loadLogTail() {
     const btn = document.getElementById("status-bar-toggle");
     if (!bar || !btn) return;
 
-    const stored = localStorage.getItem("litemd.logBarOpen");
+    const prefix = (window.EDITOR_CONFIG || {}).storagePrefix || "litemd";
+    const stored = localStorage.getItem(prefix + ".logBarOpen");
     if (stored === "false") {
         bar.classList.add("collapsed");
     }
 
     btn.addEventListener("click", function () {
         bar.classList.toggle("collapsed");
-        localStorage.setItem("litemd.logBarOpen", bar.classList.contains("collapsed") ? "false" : "true");
+        localStorage.setItem(prefix + ".logBarOpen", bar.classList.contains("collapsed") ? "false" : "true");
     });
 
     loadLogTail();

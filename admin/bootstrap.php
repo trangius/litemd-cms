@@ -2,8 +2,9 @@
 
 declare(strict_types=1);
 
-// Load polyfills first so all PHP compat functions are available everywhere
+// Load polyfills and site config
 require_once dirname(__DIR__) . '/src/polyfills.php';
+require_once dirname(__DIR__) . '/src/Config.php';
 
 // ----------------------------------------------------------------------------
 // Return the absolute path to the project root directory (one level up from admin/).
@@ -141,7 +142,8 @@ function editor_require_auth(): void
     }
 
     // Credentials missing or incorrect: challenge the client
-    header('WWW-Authenticate: Basic realm="Content Editor"');
+    $realm = \LiteMD\Config::get('auth_realm', 'Content Editor');
+    header('WWW-Authenticate: Basic realm="' . $realm . '"');
     http_response_code(401);
     header('Content-Type: text/plain; charset=UTF-8');
     echo 'Authentication required.';

@@ -179,13 +179,15 @@
     // ===================================
     // Theme Toggle
     // ===================================
-    const THEME_STORAGE_KEY = 'litemd-theme';
+    // Read storage prefix from <meta> tag, fall back to 'litemd'
+    const STORAGE_PREFIX = (document.querySelector('meta[name="storage-prefix"]') || {}).content || 'litemd';
+    const THEME_STORAGE_KEY = STORAGE_PREFIX + '-theme';
 
     // ----------------------------------------------------------------------------
-    // Read the "litemd-theme" cookie and return "light", "dark", or null.
+    // Read the theme cookie and return "light", "dark", or null.
     // ----------------------------------------------------------------------------
     function readThemeCookie() {
-        const match = document.cookie.match(/(?:^|;\s*)litemd-theme=(light|dark)(?:;|$)/);
+        const match = document.cookie.match(new RegExp('(?:^|;\\s*)' + THEME_STORAGE_KEY + '=(light|dark)(?:;|$)'));
         return match ? match[1] : null;
     }
 
@@ -195,7 +197,7 @@
     // ----------------------------------------------------------------------------
     function writeThemeCookie(theme) {
         const maxAge = 60 * 60 * 24 * 365; // 1 year
-        document.cookie = `litemd-theme=${theme}; path=/; max-age=${maxAge}`;
+        document.cookie = `${THEME_STORAGE_KEY}=${theme}; path=/; max-age=${maxAge}`;
     }
 
     // ----------------------------------------------------------------------------

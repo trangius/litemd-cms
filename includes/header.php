@@ -1,12 +1,13 @@
 <?php
 declare(strict_types=1);
 
+use LiteMD\Config;
 use LiteMD\MenuRenderer;
 
 // Guard against undefined variables when this partial is included outside
 // the normal front controller flow; provide safe defaults
 $mainMenu = $mainMenu ?? [];
-$siteName = $siteName ?? 'LiteMD';
+$siteName = $siteName ?? Config::get('site_name', 'LiteMD');
 ?>
 <!-- Header Navigation -->
 <header class="site-header">

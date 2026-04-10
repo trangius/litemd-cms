@@ -5,12 +5,14 @@ declare(strict_types=1);
 // Load polyfills first so all PHP compat functions are available everywhere
 require_once __DIR__ . '/src/polyfills.php';
 
-// Load core dependencies: menu system, markdown parser, menu HTML renderer, auth
+// Load core dependencies: config, menu system, markdown parser, menu HTML renderer, auth
+require_once __DIR__ . '/src/Config.php';
 require_once __DIR__ . '/src/Menu.php';
 require_once __DIR__ . '/src/MarkdownRenderer.php';
 require_once __DIR__ . '/src/MenuRenderer.php';
 require_once __DIR__ . '/src/Auth.php';
 
+use LiteMD\Config;
 use LiteMD\MarkdownRenderer;
 use LiteMD\MenuLoader;
 use LiteMD\MenuRenderer;
@@ -194,7 +196,7 @@ if ($pageTitle === null && $matchedMenuItem !== null) {
 
 // Build template variables: document title, asset URL prefix, and the fully
 // qualified base href for the HTML <base> tag
-$siteName = 'LiteMD';
+$siteName = Config::get('site_name', 'LiteMD');
 $documentTitle = $pageTitle ? $pageTitle . ' - ' . $siteName : $siteName;
 $assetPrefix = $basePath === '' ? '' : $basePath;
 $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
@@ -245,6 +247,7 @@ if ($pageExists && $activeSlug !== null) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="storage-prefix" content="<?= htmlspecialchars(Config::storagePrefix(), ENT_QUOTES, 'UTF-8') ?>">
     <title><?= htmlspecialchars($documentTitle, ENT_QUOTES, 'UTF-8') ?></title>
     <base href="<?= htmlspecialchars($baseHref, ENT_QUOTES, 'UTF-8') ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars($assetPrefix . '/assets/css/styles.css', ENT_QUOTES, 'UTF-8') ?>">

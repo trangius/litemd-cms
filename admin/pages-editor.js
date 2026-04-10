@@ -223,7 +223,7 @@
     // ----------------------------------------------------------------------------
     function storePaneRatio() {
         try {
-            localStorage.setItem("litemd.editor.paneRatio", String(state.paneRatio));
+            localStorage.setItem(config.storagePrefix + ".editor.paneRatio", String(state.paneRatio));
         } catch (error) {}
     }
 
@@ -232,7 +232,7 @@
     // ----------------------------------------------------------------------------
     function loadPaneRatio() {
         try {
-            const raw = localStorage.getItem("litemd.editor.paneRatio");
+            const raw = localStorage.getItem(config.storagePrefix + ".editor.paneRatio");
             if (!raw) {
                 return;
             }
@@ -590,7 +590,7 @@
     function saveEditorSession() {
         try {
             if (state.currentPath) {
-                localStorage.setItem("litemd.editor.lastFile", state.currentPath);
+                localStorage.setItem(config.storagePrefix + ".editor.lastFile", state.currentPath);
             }
         } catch (e) {}
     }
@@ -600,7 +600,7 @@
     // ----------------------------------------------------------------------------
     function restoreEditorSession() {
         try {
-            return localStorage.getItem("litemd.editor.lastFile") || null;
+            return localStorage.getItem(config.storagePrefix + ".editor.lastFile") || null;
         } catch (e) {
             return null;
         }

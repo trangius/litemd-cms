@@ -37,6 +37,7 @@ $extraConfig = isset($pageConfigFn) ? $pageConfigFn() : ($pageConfig ?? []);
 $editorConfig = array_merge([
     'apiUrl' => 'api',
     'csrfToken' => $csrfToken,
+    'storagePrefix' => \LiteMD\Config::storagePrefix(),
 ], $extraConfig);
 ?>
 <!DOCTYPE html>
@@ -44,14 +45,14 @@ $editorConfig = array_merge([
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= htmlspecialchars($pageTitle ?? 'Editor', ENT_QUOTES, 'UTF-8') ?></title>
+    <title><?= htmlspecialchars($pageTitle ?? \LiteMD\Config::get('admin_title', 'LiteMD') . ' Editor', ENT_QUOTES, 'UTF-8') ?></title>
     <link rel="stylesheet" href="editor.css">
 </head>
 <body>
     <div class="editor-shell">
         <header class="editor-header">
             <div>
-                <h1><?= htmlspecialchars($pageHeading ?? 'Editor', ENT_QUOTES, 'UTF-8') ?></h1>
+                <h1><?= htmlspecialchars($pageHeading ?? \LiteMD\Config::get('admin_title', 'LiteMD') . ' Editor', ENT_QUOTES, 'UTF-8') ?></h1>
                 <p><?= $pageDesc ?? '' ?></p>
             </div>
 <?php if (!$authConfigured): ?>
