@@ -23,10 +23,8 @@ Auth::start();
 $isLoggedIn = Auth::isLoggedIn();
 $currentUser = $isLoggedIn ? Auth::currentUser() : null;
 
-// Configure filesystem paths for content directory and menu definition files
+// Configure filesystem path for the content directory
 $contentDir = __DIR__ . '/content';
-$mainMenuPath = __DIR__ . '/content/_main.menu';
-$courseMenuPath = __DIR__ . '/content/_course.menu';
 
 // Detect the base path (subdirectory) where the site is installed, so that all
 // URLs can be generated correctly whether the site lives at the web root or in
@@ -58,15 +56,32 @@ if ($scriptDir === '' || $scriptDir === '.' || $scriptDir === '/' || $scriptDir 
     }
 }
 
-// Load and parse the main site menu and course menu from their definition files
-$mainMenu = MenuLoader::load($mainMenuPath, $contentDir, $basePath);
-$courseMenu = MenuLoader::load($courseMenuPath, $contentDir, $basePath);
+// Load and parse all configured menus from their definition files, separating
+// the header menu (top nav) from sidebar menus (collapsible tree panels)
+$menuDefs = Config::menus();
+$loadedMenus = [];
+$mainMenu = [];
+$sidebarMenus = [];
 
-// Mark menu items that link to member-only pages (front matter: member: yes)
-// so the renderer can show a lock icon to non-logged-in visitors
-if (!$isLoggedIn) {
-    MenuLoader::markMemberOnly($mainMenu, $contentDir);
-    MenuLoader::markMemberOnly($courseMenu, $contentDir);
+foreach ($menuDefs as $key => $def) {
+    $menuFile = $contentDir . '/' . ($def['file'] ?? '');
+    if (!is_file($menuFile)) {
+        continue;
+    }
+    $items = MenuLoader::load($menuFile, $contentDir, $basePath);
+    if (!$isLoggedIn) {
+        MenuLoader::markMemberOnly($items, $contentDir);
+    }
+    $loadedMenus[$key] = $items;
+
+    if (($def['type'] ?? '') === 'header') {
+        $mainMenu = $items;
+    } elseif (($def['type'] ?? '') === 'sidebar') {
+        $sidebarMenus[$key] = [
+            'items' => $items,
+            'label' => $def['label'] ?? $key,
+        ];
+    }
 }
 
 // Parse the incoming request URI into a clean path, stripping the base path
@@ -177,18 +192,39 @@ if ($basePath !== '') {
 }
 
 // Determine the active slug from the resolved markdown file path and mark the
-// corresponding menu items as active in both the main and course menus
+// corresponding menu items as active in all loaded menus
 $activeSlug = null;
 if ($pageExists && $mdRelative !== null) {
     $activeSlug = preg_replace('/\.md$/i', '', ltrim($mdRelative, '/')) ?: null;
 }
 
-MenuLoader::markActive($mainMenu, $activeSlug);
-MenuLoader::markActive($courseMenu, $activeSlug);
+// Mark active items in all loaded menus and update the shared arrays
+foreach ($loadedMenus as $key => &$items) {
+    MenuLoader::markActive($items, $activeSlug);
+}
+unset($items);
+
+// Sync the marked-active data back into $mainMenu and $sidebarMenus
+foreach ($menuDefs as $key => $def) {
+    if (!isset($loadedMenus[$key])) {
+        continue;
+    }
+    if (($def['type'] ?? '') === 'header') {
+        $mainMenu = $loadedMenus[$key];
+    } elseif (($def['type'] ?? '') === 'sidebar' && isset($sidebarMenus[$key])) {
+        $sidebarMenus[$key]['items'] = $loadedMenus[$key];
+    }
+}
 
 // Find the matching menu item for the current page. If the markdown file did
 // not provide a title, fall back to the menu item's title for the page heading.
-$matchedMenuItem = MenuLoader::findBySlug($mainMenu, $activeSlug) ?? MenuLoader::findBySlug($courseMenu, $activeSlug);
+$matchedMenuItem = null;
+foreach ($loadedMenus as $items) {
+    $matchedMenuItem = MenuLoader::findBySlug($items, $activeSlug);
+    if ($matchedMenuItem !== null) {
+        break;
+    }
+}
 
 if ($pageTitle === null && $matchedMenuItem !== null) {
     $pageTitle = $matchedMenuItem['title'] ?? null;
@@ -203,24 +239,36 @@ $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' :
 $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
 $baseHref = rtrim($scheme . '://' . $host . ($basePath === '' ? '' : $basePath), '/') . '/';
 
-// Determine whether to show the course sidebar. The page's front-matter
-// "sidebar" meta can force it on ("course") or off ("none"); the default
-// ("auto") shows it only when the current page appears in the course menu.
+// Determine whether to show a sidebar menu. The page's front-matter "sidebar"
+// meta can name a specific menu key, force off ("none"), or auto-detect ("auto")
+// by checking if the current page appears in any sidebar menu.
 $sidebarPreference = strtolower($meta['sidebar'] ?? 'auto');
-$courseMatch = MenuLoader::findBySlug($courseMenu, $activeSlug);
+$activeSidebarKey = null;
+$activeSidebarMenu = [];
 
-if ($sidebarPreference === 'course') {
-    $showCourseSidebar = true;
-} elseif ($sidebarPreference === 'none') {
-    $showCourseSidebar = false;
-} else {
-    $showCourseSidebar = $courseMatch !== null;
+if ($sidebarPreference === 'none') {
+    // Sidebar explicitly disabled
+} elseif (isset($sidebarMenus[$sidebarPreference])) {
+    // Explicit sidebar key from front matter (e.g. sidebar: course)
+    $activeSidebarKey = $sidebarPreference;
+    $activeSidebarMenu = $sidebarMenus[$sidebarPreference]['items'];
+} elseif ($sidebarPreference === 'auto') {
+    // Auto-detect: use the first sidebar menu that contains the current page
+    foreach ($sidebarMenus as $key => $sidebar) {
+        if (MenuLoader::findBySlug($sidebar['items'], $activeSlug) !== null) {
+            $activeSidebarKey = $key;
+            $activeSidebarMenu = $sidebar['items'];
+            break;
+        }
+    }
 }
 
-// Assemble CSS body classes: "has-sidebar" when the course sidebar is visible,
+$showSidebar = !empty($activeSidebarMenu);
+
+// Assemble CSS body classes: "has-sidebar" when a sidebar menu is visible,
 // plus any custom class specified via the page's front-matter "body_class" meta
 $bodyClasses = [];
-if ($showCourseSidebar) {
+if ($showSidebar) {
     $bodyClasses[] = 'has-sidebar';
 }
 
@@ -255,10 +303,10 @@ if ($pageExists && $activeSlug !== null) {
     <meta name="description" content="<?= htmlspecialchars($meta['description'], ENT_QUOTES, 'UTF-8') ?>">
 <?php endif; ?>
 </head>
-<body<?= $bodyClassAttr !== '' ? ' class="' . htmlspecialchars($bodyClassAttr, ENT_QUOTES, 'UTF-8') . '"' : '' ?>>
+<body<?= $bodyClassAttr !== '' ? ' class="' . htmlspecialchars($bodyClassAttr, ENT_QUOTES, 'UTF-8') . '"' : '' ?><?= $activeSidebarKey !== null ? ' data-active-sidebar="' . htmlspecialchars($activeSidebarKey, ENT_QUOTES, 'UTF-8') . '"' : '' ?>>
 <?php
     // Prepare shared state for included template partials and render the header,
-    // mobile menu panel, and (conditionally) the course sidebar
+    // mobile menu panel, and (conditionally) the sidebar
     $activeSlugForIncludes = $activeSlug;
     $menuMeta = [
         'activeSlug' => $activeSlugForIncludes,
@@ -267,8 +315,8 @@ if ($pageExists && $activeSlug !== null) {
     include __DIR__ . '/includes/header.php';
     include __DIR__ . '/includes/mobile-menu.php';
 
-    if ($showCourseSidebar) {
-        include __DIR__ . '/includes/course-sidebar.php';
+    if ($showSidebar) {
+        include __DIR__ . '/includes/sidebar.php';
     }
 ?>
     <main class="main-content">

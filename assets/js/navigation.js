@@ -10,7 +10,7 @@
     // Centralised mutable state for navigation behaviour
     const state = {
         mobileMenuOpen: false,
-        currentView: 'main', // 'main' or 'course'
+        currentView: 'main',
         defaultView: 'main',
         focusableElements: [],
         lastFocusedElement: null
@@ -20,18 +20,27 @@
     // DOM Elements
     // ===================================
 
-    // Cached references to frequently-accessed DOM elements
+    // Cached references to frequently-accessed DOM elements. Sidebar views
+    // are discovered dynamically from [data-menu-view] attributes.
     const elements = {
         hamburgerBtn: document.querySelector('.hamburger-btn'),
         mobileOverlay: document.querySelector('.mobile-overlay'),
         mobilePanel: document.querySelector('.mobile-menu-panel'),
         backBtn: document.querySelector('.back-btn'),
         mainMenuContent: document.querySelector('[data-menu-view="main"]'),
-        courseMenuContent: document.querySelector('[data-menu-view="course"]'),
-        courseTriggers: Array.from(document.querySelectorAll('.course-trigger')),
+        sidebarViews: {},
+        sidebarTriggers: Array.from(document.querySelectorAll('.sidebar-trigger')),
         themeToggles: Array.from(document.querySelectorAll('.theme-toggle')),
         body: document.body
     };
+
+    // Build a map of sidebar menu views keyed by their data-menu-view value
+    document.querySelectorAll('[data-menu-view]').forEach(function(el) {
+        var key = el.getAttribute('data-menu-view');
+        if (key !== 'main') {
+            elements.sidebarViews[key] = el;
+        }
+    });
 
     // ===================================
     // Mobile Menu Toggle
@@ -91,23 +100,25 @@
     }
 
     // ===================================
-    // View Switching (Main Menu ↔ Course Tree)
+    // View Switching (Main Menu ↔ Sidebar Views)
     // ===================================
     // ----------------------------------------------------------------------------
-    // Switch the mobile panel between the "main" navigation view and the
-    // "course" tree view by toggling ARIA hidden attributes.
+    // Switch the mobile panel between the "main" navigation view and any
+    // sidebar view by toggling ARIA hidden attributes.
     // ----------------------------------------------------------------------------
     function switchView(view) {
         state.currentView = view;
 
-        if (view === 'course') {
-            elements.mainMenuContent.setAttribute('aria-hidden', 'true');
-            elements.courseMenuContent.setAttribute('aria-hidden', 'false');
-            elements.mobilePanel.setAttribute('data-active-view', 'course');
-        } else {
-            elements.mainMenuContent.setAttribute('aria-hidden', 'false');
-            elements.courseMenuContent.setAttribute('aria-hidden', 'true');
-            elements.mobilePanel.setAttribute('data-active-view', 'main');
+        // Hide all views first
+        if (elements.mainMenuContent) {
+            elements.mainMenuContent.setAttribute('aria-hidden', view !== 'main' ? 'true' : 'false');
+        }
+        Object.keys(elements.sidebarViews).forEach(function(key) {
+            elements.sidebarViews[key].setAttribute('aria-hidden', key === view ? 'false' : 'true');
+        });
+
+        if (elements.mobilePanel) {
+            elements.mobilePanel.setAttribute('data-active-view', view);
         }
 
         updateFocusableElements();
@@ -401,14 +412,19 @@
             });
         }
 
-        // Course trigger button
-        if (elements.courseTriggers.length > 0) {
-            elements.courseTriggers.forEach(trigger => {
+        // Sidebar trigger buttons — each has a data-sidebar-key indicating which
+        // sidebar view to slide in, and a data-sidebar-url for navigation fallback.
+        // If the user is already on a page within this sidebar, show the submenu.
+        // Otherwise, navigate to the sidebar's URL first.
+        if (elements.sidebarTriggers.length > 0) {
+            elements.sidebarTriggers.forEach(trigger => {
                 trigger.addEventListener('click', function(e) {
-                    const isCoursePage = elements.body.classList.contains('has-sidebar');
-                    const targetUrl = this.getAttribute('data-course-url') || this.getAttribute('href') || '/course';
+                    const sidebarKey = this.getAttribute('data-sidebar-key');
+                    const targetUrl = this.getAttribute('data-sidebar-url') || this.getAttribute('href') || '/';
+                    const activeSidebar = elements.body.getAttribute('data-active-sidebar');
+                    const isOnSidebarPage = activeSidebar === sidebarKey;
 
-                    if (!isCoursePage) {
+                    if (!isOnSidebarPage) {
                         e.preventDefault();
                         closeMobileMenu();
                         window.location.href = targetUrl;
@@ -416,7 +432,7 @@
                     }
 
                     e.preventDefault();
-                    switchView('course');
+                    switchView(sidebarKey);
                 });
             });
         }
@@ -672,9 +688,9 @@
             elements.mobilePanel.setAttribute('aria-hidden', 'true');
         }
 
-        // Set initial view state - show course menu on course pages
-        const isCoursePage = document.body.classList.contains('has-sidebar');
-        state.defaultView = isCoursePage ? 'course' : 'main';
+        // Set initial view state — if a sidebar is active, show that view
+        const activeSidebar = document.body.getAttribute('data-active-sidebar');
+        state.defaultView = activeSidebar && elements.sidebarViews[activeSidebar] ? activeSidebar : 'main';
         switchView(state.defaultView);
 
         // Auto-expand parent menus containing active items

@@ -90,7 +90,7 @@ final class MenuRenderer
             'toggleButtonClass' => 'tree-toggle-btn',
             'toggleButtonLabel' => 'Toggle submenu',
             'expandActive' => true,
-            'enableCourseTriggerAttributes' => false,
+            'enableSidebarTriggerAttributes' => false,
         ], $config);
 
         return self::renderTreeLevel($items, $config['listClass'], $config);
@@ -211,7 +211,7 @@ final class MenuRenderer
     // ----------------------------------------------------------------------------
     // Render a single tree menu item. Parent items get a link + toggle button
     // wrapper; leaf items get a plain link. Handles active/ancestor CSS classes,
-    // expand state, and optional course-trigger data attributes.
+    // expand state, and optional sidebar-trigger data attributes.
     // ----------------------------------------------------------------------------
     /**
      * @param array<string, mixed> $item
@@ -242,9 +242,12 @@ final class MenuRenderer
         $title = self::titleWithLock(self::esc($item['title']), $item);
         $url = self::esc($item['url'] ?? '#');
 
-        $isCourseTrigger = !empty($config['enableCourseTriggerAttributes']) && !empty($item['courseTrigger']);
-        $courseTriggerUrl = $isCourseTrigger
-            ? self::esc($item['courseTrigger']['url'] ?? $url)
+        $isSidebarTrigger = !empty($config['enableSidebarTriggerAttributes']) && !empty($item['sidebarTrigger']);
+        $sidebarTriggerUrl = $isSidebarTrigger
+            ? self::esc($item['sidebarTrigger']['url'] ?? $url)
+            : '';
+        $sidebarTriggerKey = $isSidebarTrigger
+            ? self::esc($item['sidebarTrigger']['key'] ?? '')
             : '';
 
         // Parent items: render a link + expand/collapse toggle button + child list
@@ -255,13 +258,13 @@ final class MenuRenderer
             if (!empty($item['isActive'])) {
                 $linkClass .= ' active';
             }
-            if ($isCourseTrigger && !str_contains($linkClass, 'course-trigger')) {
-                $linkClass .= ' course-trigger';
+            if ($isSidebarTrigger && !str_contains($linkClass, 'sidebar-trigger')) {
+                $linkClass .= ' sidebar-trigger';
             }
             $ariaCurrent = !empty($item['isActive']) ? ' aria-current="page"' : '';
             $linkAttributes = '';
-            if ($isCourseTrigger) {
-                $linkAttributes .= ' data-action="show-course-menu" data-course-url="' . $courseTriggerUrl . '"';
+            if ($isSidebarTrigger) {
+                $linkAttributes .= ' data-action="show-sidebar-menu" data-sidebar-key="' . $sidebarTriggerKey . '" data-sidebar-url="' . $sidebarTriggerUrl . '"';
             }
             $html .= '<a href="' . $url . '" class="' . $linkClass . '"' . $ariaCurrent . $linkAttributes . '>' . $title . '</a>';
             $html .= '<button class="' . $config['toggleButtonClass'] . '" aria-expanded="' . $expanded . '" aria-label="' . self::esc($config['toggleButtonLabel']) . '">';
@@ -277,13 +280,13 @@ final class MenuRenderer
             if (!empty($item['isActive'])) {
                 $linkClass .= ' active';
             }
-            if ($isCourseTrigger && !str_contains($linkClass, 'course-trigger')) {
-                $linkClass .= ' course-trigger';
+            if ($isSidebarTrigger && !str_contains($linkClass, 'sidebar-trigger')) {
+                $linkClass .= ' sidebar-trigger';
             }
             $ariaCurrent = !empty($item['isActive']) ? ' aria-current="page"' : '';
             $linkAttributes = '';
-            if ($isCourseTrigger) {
-                $linkAttributes .= ' data-action="show-course-menu" data-course-url="' . $courseTriggerUrl . '"';
+            if ($isSidebarTrigger) {
+                $linkAttributes .= ' data-action="show-sidebar-menu" data-sidebar-key="' . $sidebarTriggerKey . '" data-sidebar-url="' . $sidebarTriggerUrl . '"';
             }
             $html .= '<a href="' . $url . '" class="' . $linkClass . '"' . $ariaCurrent . $linkAttributes . '>' . $title . '</a>';
         }

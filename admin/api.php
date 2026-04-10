@@ -613,15 +613,16 @@ function delete_file(array $payload, string $contentDir): void
 }
 
 // ----------------------------------------------------------------------------
-// Check if a relative .md path is referenced in any menu file. Returns the
-// menu name (e.g. "main" or "course") if found, or null if not referenced.
+// Check if a relative .md path is referenced in any configured menu file.
+// Returns the menu label if found, or null if not referenced.
 // ----------------------------------------------------------------------------
 function file_referenced_in_menu(string $relativePath): ?string
 {
-    $menuFiles = [
-        'main' => editor_project_root() . '/content/_main.menu',
-        'course' => editor_project_root() . '/content/_course.menu',
-    ];
+    $menuDefs = \LiteMD\Config::menus();
+    $menuFiles = [];
+    foreach ($menuDefs as $key => $def) {
+        $menuFiles[$def['label'] ?? $key] = editor_project_root() . '/content/' . ($def['file'] ?? '');
+    }
 
     foreach ($menuFiles as $menuName => $menuFile) {
         if (!is_file($menuFile)) {
@@ -825,21 +826,18 @@ function unique_token(int $bytes = 8): string
 }
 
 // ----------------------------------------------------------------------------
-// Map a menu key ("main" or "course") to its absolute file path. Returns
+// Map a menu key to its absolute file path using the site config. Returns
 // null for unrecognized keys.
 // ----------------------------------------------------------------------------
 function menu_file_path(string $menuKey): ?string
 {
-    $menuMap = [
-        'main' => editor_project_root() . '/content/_main.menu',
-        'course' => editor_project_root() . '/content/_course.menu',
-    ];
+    $menus = \LiteMD\Config::menus();
 
-    if (!isset($menuMap[$menuKey])) {
+    if (!isset($menus[$menuKey])) {
         return null;
     }
 
-    return $menuMap[$menuKey];
+    return editor_project_root() . '/content/' . ($menus[$menuKey]['file'] ?? '');
 }
 
 // ----------------------------------------------------------------------------

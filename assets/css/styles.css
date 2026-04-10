@@ -580,8 +580,8 @@ body.theme-dark .theme-toggle-icon--sun {
     padding: 0.6rem var(--spacing-sm);
 }
 
-/* Course trigger button in mobile main menu */
-.course-trigger {
+/* Sidebar trigger button in mobile main menu */
+.sidebar-trigger {
     cursor: pointer;
 }
 
