@@ -352,7 +352,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
     // Save site settings to config.php (only editable keys)
     if ($action === 'advanced-settings-save') {
         $newSettings = (array) ($payload['settings'] ?? []);
-        $allowedKeys = ['site_name', 'admin_title', 'auth_realm', 'storage_prefix', 'max_backups', 'max_log_lines'];
+        $allowedKeys = ['site_name', 'storage_prefix', 'max_backups', 'max_log_lines'];
         $configFile = dirname($contentDir) . '/config.php';
 
         // Load existing config to preserve non-editable keys
@@ -734,8 +734,6 @@ function handle_get_action(string $action, string $contentDir): void
         $config = \LiteMD\Config::load();
         $editable = [
             'site_name'      => $config['site_name'] ?? '',
-            'admin_title'    => $config['admin_title'] ?? '',
-            'auth_realm'     => $config['auth_realm'] ?? 'Content Editor',
             'storage_prefix' => $config['storage_prefix'] ?? 'litemd',
             'max_backups'    => $config['max_backups'] ?? -1,
             'max_log_lines'  => $config['max_log_lines'] ?? -1,

@@ -6,8 +6,6 @@
 return [
     // Site identity
     'site_name'      => 'My Site',          // shown in browser title bar and header
-    'admin_title'    => 'My Site',          // prefix for admin page titles
-    'auth_realm'     => 'Content Editor',   // text shown in HTTP Basic auth popup
     'storage_prefix' => 'litemd',           // prefix for localStorage/cookie keys
 
     // History / backups

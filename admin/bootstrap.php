@@ -142,8 +142,7 @@ function editor_require_auth(): void
     }
 
     // Credentials missing or incorrect: challenge the client
-    $realm = \LiteMD\Config::get('auth_realm', 'Content Editor');
-    header('WWW-Authenticate: Basic realm="' . $realm . '"');
+    header('WWW-Authenticate: Basic realm="Content Editor"');
     http_response_code(401);
     header('Content-Type: text/plain; charset=UTF-8');
     echo 'Authentication required.';

@@ -28,18 +28,6 @@ $pageContent = function () {
                     </label>
 
                     <label class="advanced-field">
-                        <span class="advanced-label">Admin Title</span>
-                        <input type="text" id="setting-admin_title" class="advanced-input" data-key="admin_title">
-                        <span class="advanced-hint">Prefix for admin page titles.</span>
-                    </label>
-
-                    <label class="advanced-field">
-                        <span class="advanced-label">Auth Realm</span>
-                        <input type="text" id="setting-auth_realm" class="advanced-input" data-key="auth_realm">
-                        <span class="advanced-hint">Text shown in the HTTP Basic auth popup.</span>
-                    </label>
-
-                    <label class="advanced-field">
                         <span class="advanced-label">Storage Prefix</span>
                         <input type="text" id="setting-storage_prefix" class="advanced-input" data-key="storage_prefix">
                         <span class="advanced-hint">Prefix for localStorage/cookie keys.</span>
