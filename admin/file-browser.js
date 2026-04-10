@@ -381,13 +381,22 @@ function FileBrowser(config) {
     }
 
     async function moveFiles(paths, destFolder) {
-        // Track menu-blocked files grouped by menu name, and other errors separately
+        // Track menu-blocked files grouped by menu name, other errors, and pages updated by reference rewriting
         var menuBlocked = {};
         var otherErrors = [];
+        var allUpdatedPages = [];
         for (var i = 0; i < paths.length; i++) {
             try {
                 var result = await apiPost(moveAction, { from: paths[i], to: destFolder });
                 onFileMoved(result.from, result.to);
+                // Collect pages whose references were updated
+                if (result.updatedPages && result.updatedPages.length > 0) {
+                    for (var p = 0; p < result.updatedPages.length; p++) {
+                        if (allUpdatedPages.indexOf(result.updatedPages[p]) === -1) {
+                            allUpdatedPages.push(result.updatedPages[p]);
+                        }
+                    }
+                }
             } catch (err) {
                 var msg = err.message || "";
                 var menuMatch = msg.match(/is in the (.+?) menu/);
@@ -411,6 +420,12 @@ function FileBrowser(config) {
         if (messages.length > 0) {
             window.alert(messages.join("\n"));
         }
+
+        // Show notification about updated page references
+        if (allUpdatedPages.length > 0) {
+            window.alert("Updated references in " + allUpdatedPages.length + " page(s):\n" + allUpdatedPages.join("\n"));
+        }
+
         self.clearSelection();
         onRefresh();
     }

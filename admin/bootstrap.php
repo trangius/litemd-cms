@@ -511,8 +511,58 @@ function editor_move_media_file(string $contentDir, string $subdir, string $from
         editor_error_response('Could not move file.', 500);
     }
     $newRelative = $to !== '' ? $to . '/' . basename($destFull) : basename($destFull);
+
+    // Update references in all .md files that link to the old path
+    $updatedPages = editor_update_media_references($contentDir, $subdir, $from, $newRelative);
+
     editor_log('Moved ' . $subdir . '/' . $from . ' to ' . $subdir . '/' . $newRelative);
-    editor_json_response(['ok' => true, 'from' => $from, 'to' => $newRelative]);
+    if (!empty($updatedPages)) {
+        editor_log('Updated references in: ' . implode(', ', $updatedPages));
+    }
+    editor_json_response(['ok' => true, 'from' => $from, 'to' => $newRelative, 'updatedPages' => $updatedPages]);
+}
+
+// ----------------------------------------------------------------------------
+// Scan all .md files in the content directory for references to a moved media
+// file and update them to the new path. Handles both relative paths
+// (e.g. "images/old.webp") and absolute paths (e.g. "/content/images/old.webp").
+// Returns an array of relative paths of pages that were updated.
+// ----------------------------------------------------------------------------
+function editor_update_media_references(string $contentDir, string $subdir, string $oldRelative, string $newRelative): array
+{
+    $mdFiles = editor_list_md_files($contentDir);
+    $updatedPages = [];
+
+    // Build the path variants to search for:
+    // 1. "images/old/path/file.webp" (relative from content root)
+    // 2. "/content/images/old/path/file.webp" (absolute with /content/ prefix)
+    $oldPathRelative = $subdir . '/' . $oldRelative;
+    $newPathRelative = $subdir . '/' . $newRelative;
+    $oldPathAbsolute = '/content/' . $subdir . '/' . $oldRelative;
+    $newPathAbsolute = '/content/' . $subdir . '/' . $newRelative;
+
+    foreach ($mdFiles as $mdRelative) {
+        $mdAbsolute = $contentDir . '/' . $mdRelative;
+        $content = file_get_contents($mdAbsolute);
+        if ($content === false) {
+            continue;
+        }
+
+        // Replace both path variants in one pass
+        $updated = str_replace(
+            [$oldPathAbsolute, $oldPathRelative],
+            [$newPathAbsolute, $newPathRelative],
+            $content
+        );
+
+        // Only write if something actually changed
+        if ($updated !== $content) {
+            file_put_contents($mdAbsolute, $updated, LOCK_EX);
+            $updatedPages[] = $mdRelative;
+        }
+    }
+
+    return $updatedPages;
 }
 
 // ----------------------------------------------------------------------------
