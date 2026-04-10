@@ -927,6 +927,22 @@ body.theme-dark .theme-toggle-icon--sun {
 }
 
 /* ===================================
+   Left/Right Image Layout
+   =================================== */
+.content-image-row {
+    display: flex;
+    gap: 1.5rem;
+    margin-bottom: 1.5rem;
+}
+.content-image-row--reverse {
+    flex-direction: row-reverse;
+}
+.content-image-row img {
+    flex-shrink: 0;
+    align-self: flex-start;
+}
+
+/* ===================================
    Mobile Adjustments
    =================================== */
 @media (max-width: 768px) {
@@ -946,6 +962,15 @@ body.theme-dark .theme-toggle-icon--sun {
     .hamburger-btn {
         width: 24px;
         height: 20px;
+    }
+
+    /* Stack left/right image layouts vertically on mobile */
+    .content-image-row {
+        flex-direction: column;
+    }
+    .content-image-row img {
+        width: 100% !important;
+        max-width: 400px;
     }
 }
 

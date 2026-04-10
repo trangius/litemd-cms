@@ -275,11 +275,11 @@ final class MarkdownRenderer
                 $width = !empty($matches[3]) ? htmlspecialchars($matches[3], ENT_QUOTES, 'UTF-8') : '300px';
                 $content = htmlspecialchars(trim($matches[4]), ENT_QUOTES, 'UTF-8');
 
-                $flexDirection = $type === 'leftimage' ? 'row' : 'row-reverse';
+                $cssClass = $type === 'leftimage' ? 'content-image-row' : 'content-image-row content-image-row--reverse';
 
                 return sprintf(
-                    '<div style="display: flex; gap: 1.5rem; margin-bottom: 1.5rem; flex-direction: %s;">%s<img src="%s" alt="" style="width: %s; flex-shrink: 0; align-self: flex-start;">%s<div markdown="1">%s%s</div>%s</div>',
-                    $flexDirection,
+                    '<div class="%s">%s<img src="%s" alt="" style="width: %s;">%s<div markdown="1">%s%s</div>%s</div>',
+                    $cssClass,
                     "\n",
                     $src,
                     $width,
