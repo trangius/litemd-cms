@@ -387,21 +387,6 @@
         return rendered.join("\n");
     }
 
-    // ----------------------------------------------------------------------------
-    // Keep the syntax-highlight overlay in sync with the textarea scroll
-    // position.
-    // ----------------------------------------------------------------------------
-    function syncEditorScroll() {
-        // Highlighting overlay removed — no-op
-    }
-
-    // ----------------------------------------------------------------------------
-    // Re-render the syntax-highlighted overlay from the current textarea
-    // content and re-sync scrolling.
-    // ----------------------------------------------------------------------------
-    function updateEditorHighlight() {
-        // Highlighting overlay removed — no-op
-    }
 
     // ----------------------------------------------------------------------------
     // Create the shared file browser for the sidebar. Handles folder navigation,
@@ -533,7 +518,6 @@
         state.currentPath = response.path;
         elements.currentFile.textContent = response.path;
         elements.editorText.value = response.content || "";
-        updateEditorHighlight();
         setDirty(false);
         updateEditorButtons();
         fileBrowser.setActivePath(state.currentPath);
@@ -700,7 +684,6 @@
         state.currentPath = null;
         elements.currentFile.textContent = "No file selected";
         elements.editorText.value = "";
-        updateEditorHighlight();
         setDirty(false);
         updateEditorButtons();
         elements.previewFrame.srcdoc = "";
@@ -874,13 +857,10 @@
             if (!state.currentPath) {
                 return;
             }
-            updateEditorHighlight();
             setDirty(true);
             updateEditorButtons();
             scheduleAutoPreview();
         });
-
-        elements.editorText.addEventListener("scroll", syncEditorScroll);
 
         elements.reloadButton.addEventListener("click", function () {
             if (!state.currentPath) {
@@ -930,7 +910,6 @@
         bindFormatToolbar();
         setPreviewVisibility(true);
         updateEditorButtons();
-        updateEditorHighlight();
         var lastFile = restoreEditorSession();
         try {
             await loadFiles(parseInitialFileFromUrl() || lastFile);

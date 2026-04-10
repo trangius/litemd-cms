@@ -22,20 +22,10 @@
 
     // Shared utilities from editor-utils.js
     var setStatus = EditorUtils.setStatus;
+    var escapeHtml = EditorUtils.escapeHtml;
     var apiGet = EditorUtils.apiGet;
     var apiPost = EditorUtils.apiPost;
     var handleError = EditorUtils.handleError;
-
-    // ----------------------------------------------------------------------------
-    // Escape a string for safe HTML insertion.
-    // ----------------------------------------------------------------------------
-    function escapeHtml(value) {
-        return String(value)
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;");
-    }
 
     // ----------------------------------------------------------------------------
     // Filter members by the current search query against email addresses.

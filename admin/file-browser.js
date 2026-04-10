@@ -61,7 +61,7 @@ function FileBrowser(config) {
 
     var folderSvgSmall = '<svg width="14" height="14" viewBox="0 0 20 20"><path d="M2 5a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
 
-    var escapeHtml = window.EditorUtils ? window.EditorUtils.escapeHtml : function (v) { return String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); };
+    var escapeHtml = window.EditorUtils.escapeHtml;
 
     function defaultRenderFileItem(file, isSelected) {
         return '<div class="fb-file-item' + (isSelected ? " selected" : "") + '" data-path="' + escapeHtml(file.path) + '">'
@@ -298,8 +298,11 @@ function FileBrowser(config) {
             });
         });
 
+        // Cache file elements once for click and drag binding
+        var fileElements = gridEl.querySelectorAll("[data-path]");
+
         // Bind file clicks with multi-select
-        gridEl.querySelectorAll("[data-path]").forEach(function (el) {
+        fileElements.forEach(function (el) {
             el.addEventListener("click", function (e) {
                 var path = el.getAttribute("data-path");
                 var file = files.find(function (f) { return f.path === path; });
@@ -332,7 +335,7 @@ function FileBrowser(config) {
 
         // Drag & drop
         if (moveAction) {
-            gridEl.querySelectorAll("[data-path]").forEach(function (el) {
+            fileElements.forEach(function (el) {
                 el.setAttribute("draggable", "true");
                 el.addEventListener("dragstart", function (e) {
                     var path = el.getAttribute("data-path");

@@ -162,7 +162,7 @@
 
     async function init() {
         bindEvents();
-        try { await loadFiles(); } catch (err) {}
+        try { await loadFiles(); } catch (err) { EditorUtils.handleError(err); }
     }
 
     init();

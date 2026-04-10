@@ -351,10 +351,13 @@
                 // Toggle current dropdown
                 this.setAttribute('aria-expanded', !isExpanded);
             });
+        });
 
-            // Close dropdown when clicking outside
-            document.addEventListener('click', function(e) {
-                if (!toggle.closest('.has-dropdown').contains(e.target)) {
+        // Close dropdowns when clicking outside (single listener, not per-toggle)
+        document.addEventListener('click', function(e) {
+            dropdownToggles.forEach(toggle => {
+                const wrapper = toggle.closest('.has-dropdown');
+                if (wrapper && !wrapper.contains(e.target)) {
                     toggle.setAttribute('aria-expanded', 'false');
                 }
             });

@@ -153,7 +153,7 @@
 
     async function init() {
         bindEvents();
-        try { await loadImages(); } catch (err) {}
+        try { await loadImages(); } catch (err) { EditorUtils.handleError(err); }
     }
 
     init();

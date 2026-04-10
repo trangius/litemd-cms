@@ -167,7 +167,8 @@
                     method: "POST", credentials: "same-origin", body: formData,
                 }).then(function (r) { return r.json(); }).then(function (data) {
                     if (data.ok) loadPickerData(data.path);
-                }).catch(function () {});
+                    else window.alert(data.error || "Upload failed.");
+                }).catch(function () { window.alert("Upload failed — network error."); });
             },
             onSelectionChange: function () {},
             onRefresh: function () { loadPickerData(); },
@@ -213,7 +214,7 @@
                     var match = files.find(function (f) { return f.path === autoSelectPath; });
                     if (match) selectPickerFile(match);
                 }
-            }).catch(function () {});
+            }).catch(function () { EditorUtils.handleError(new Error("Failed to load files.")); });
         }
 
         loadPickerData();
