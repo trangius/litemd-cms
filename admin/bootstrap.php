@@ -265,7 +265,11 @@ function editor_log(string $message): void
     $timestamp = date('Y-m-d H:i:s');
     $line = '[' . $timestamp . '] ' . $message . "\n";
     $existing = is_file($logFile) ? (string) file_get_contents($logFile) : '';
-    @file_put_contents($logFile, $line . $existing, LOCK_EX);
+    // Suppress errors — logging itself should never crash the request
+    $result = @file_put_contents($logFile, $line . $existing, LOCK_EX);
+    if ($result === false) {
+        error_log('LiteMD: could not write to editor log: ' . $logFile);
+    }
 }
 
 // ----------------------------------------------------------------------------

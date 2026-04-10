@@ -9,6 +9,14 @@ final class MenuRenderer
     private static string $lockIcon = '<svg class="member-lock-icon" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 
     // ----------------------------------------------------------------------------
+    // Escape a string for safe HTML output using UTF-8 and ENT_QUOTES.
+    // ----------------------------------------------------------------------------
+    private static function esc(string $value): string
+    {
+        return htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
+    }
+
+    // ----------------------------------------------------------------------------
     // Append a lock icon to the title if the menu item is flagged as member-only.
     // ----------------------------------------------------------------------------
     private static function titleWithLock(string $title, array $item): string
@@ -17,6 +25,21 @@ final class MenuRenderer
             return self::$lockIcon . ' ' . $title;
         }
         return $title;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Render a single child link (<li> with anchor) used by both dropdown and
+    // submenu rendering in the header nav.
+    // ----------------------------------------------------------------------------
+    private static function renderChildLink(array $child): string
+    {
+        $childClass = 'nav-link';
+        if (!empty($child['isActive'])) {
+            $childClass .= ' active';
+        }
+        $title = self::titleWithLock(self::esc($child['title']), $child);
+        $url = self::esc($child['url'] ?? '#');
+        return '<a href="' . $url . '" class="' . $childClass . '">' . $title . '</a>';
     }
 
     // ----------------------------------------------------------------------------
@@ -82,7 +105,7 @@ final class MenuRenderer
      *
      * @param array<string, mixed> $item
      */
-    private static function renderHeaderItem(array $item, int $depth = 0): string
+    private static function renderHeaderItem(array $item): string
     {
         $hasChildren = !empty($item['children']);
         $liClasses = [];
@@ -107,7 +130,7 @@ final class MenuRenderer
         if ($hasChildren) {
             // Always start with dropdown closed, let JavaScript handle any opening
             $html .= '<button class="' . $linkClass . ' dropdown-toggle" aria-expanded="false">';
-            $html .= self::titleWithLock(htmlspecialchars($item['title'], ENT_QUOTES, 'UTF-8'), $item);
+            $html .= self::titleWithLock(self::esc($item['title']), $item);
             $html .= '<svg class="dropdown-icon" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">';
             $html .= '<path d="M2 4l4 4 4-4" stroke="currentColor" stroke-width="2" fill="none"/>';
             $html .= '</svg>';
@@ -116,25 +139,17 @@ final class MenuRenderer
             $html .= '<ul class="dropdown-menu">';
             foreach ($item['children'] as $child) {
                 $html .= '<li>';
-                $childClass = 'nav-link';
-                if (!empty($child['isActive'])) {
-                    $childClass .= ' active';
-                }
-                $title = self::titleWithLock(htmlspecialchars($child['title'], ENT_QUOTES, 'UTF-8'), $child);
-                $url = htmlspecialchars($child['url'] ?? '#', ENT_QUOTES, 'UTF-8');
-                $html .= '<a href="' . $url . '" class="' . $childClass . '">' . $title . '</a>';
-
+                $html .= self::renderChildLink($child);
                 if (!empty($child['children'])) {
                     $html .= self::renderHeaderSubmenu($child);
                 }
-
                 $html .= '</li>';
             }
             $html .= '</ul>';
         } else {
             // Leaf items render as a simple anchor link
-            $title = self::titleWithLock(htmlspecialchars($item['title'], ENT_QUOTES, 'UTF-8'), $item);
-            $url = htmlspecialchars($item['url'] ?? '#', ENT_QUOTES, 'UTF-8');
+            $title = self::titleWithLock(self::esc($item['title']), $item);
+            $url = self::esc($item['url'] ?? '#');
             $ariaCurrent = !empty($item['isActive']) ? ' aria-current="page"' : '';
             $html .= '<a href="' . $url . '" class="' . $linkClass . '"' . $ariaCurrent . '>' . $title . '</a>';
         }
@@ -162,13 +177,7 @@ final class MenuRenderer
         $html = '<ul class="dropdown-menu">';
         foreach ($item['children'] as $child) {
             $html .= '<li>';
-            $childClass = 'nav-link';
-            if (!empty($child['isActive'])) {
-                $childClass .= ' active';
-            }
-            $title = self::titleWithLock(htmlspecialchars($child['title'], ENT_QUOTES, 'UTF-8'), $child);
-            $url = htmlspecialchars($child['url'] ?? '#', ENT_QUOTES, 'UTF-8');
-            $html .= '<a href="' . $url . '" class="' . $childClass . '">' . $title . '</a>';
+            $html .= self::renderChildLink($child);
             if (!empty($child['children'])) {
                 $html .= self::renderHeaderSubmenu($child);
             }
@@ -230,12 +239,12 @@ final class MenuRenderer
         }
 
         $html = '<li class="' . implode(' ', $itemClasses) . '">';
-        $title = self::titleWithLock(htmlspecialchars($item['title'], ENT_QUOTES, 'UTF-8'), $item);
-        $url = htmlspecialchars($item['url'] ?? '#', ENT_QUOTES, 'UTF-8');
+        $title = self::titleWithLock(self::esc($item['title']), $item);
+        $url = self::esc($item['url'] ?? '#');
 
         $isCourseTrigger = !empty($config['enableCourseTriggerAttributes']) && !empty($item['courseTrigger']);
         $courseTriggerUrl = $isCourseTrigger
-            ? htmlspecialchars($item['courseTrigger']['url'] ?? $url, ENT_QUOTES, 'UTF-8')
+            ? self::esc($item['courseTrigger']['url'] ?? $url)
             : '';
 
         // Parent items: render a link + expand/collapse toggle button + child list
@@ -255,7 +264,7 @@ final class MenuRenderer
                 $linkAttributes .= ' data-action="show-course-menu" data-course-url="' . $courseTriggerUrl . '"';
             }
             $html .= '<a href="' . $url . '" class="' . $linkClass . '"' . $ariaCurrent . $linkAttributes . '>' . $title . '</a>';
-            $html .= '<button class="' . $config['toggleButtonClass'] . '" aria-expanded="' . $expanded . '" aria-label="' . htmlspecialchars($config['toggleButtonLabel'], ENT_QUOTES, 'UTF-8') . '">';
+            $html .= '<button class="' . $config['toggleButtonClass'] . '" aria-expanded="' . $expanded . '" aria-label="' . self::esc($config['toggleButtonLabel']) . '">';
             $html .= '<svg class="tree-arrow" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">';
             $html .= '<path d="M4 2l4 4-4 4" stroke="currentColor" stroke-width="2" fill="none"/>';
             $html .= '</svg>';
