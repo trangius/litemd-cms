@@ -299,6 +299,9 @@ if ($pageExists && $activeSlug !== null) {
     <title><?= htmlspecialchars($documentTitle, ENT_QUOTES, 'UTF-8') ?></title>
     <base href="<?= htmlspecialchars($baseHref, ENT_QUOTES, 'UTF-8') ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars($assetPrefix . '/assets/css/styles.css', ENT_QUOTES, 'UTF-8') ?>">
+<?php if (is_file($contentDir . '/custom.css')): ?>
+    <link rel="stylesheet" href="<?= htmlspecialchars($basePath . '/content/custom.css', ENT_QUOTES, 'UTF-8') ?>">
+<?php endif; ?>
 <?php if (!empty($meta['description'])): ?>
     <meta name="description" content="<?= htmlspecialchars($meta['description'], ENT_QUOTES, 'UTF-8') ?>">
 <?php endif; ?>

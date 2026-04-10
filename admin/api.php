@@ -349,7 +349,92 @@ function handle_post_action(string $action, array $payload, string $contentDir):
     if ($action === 'file-move') { editor_move_media_file($contentDir, 'files', (string) ($payload['from'] ?? ''), (string) ($payload['to'] ?? '')); return; }
     if ($action === 'file-delete') { editor_delete_media_file($contentDir, 'files', (string) ($payload['path'] ?? '')); return; }
 
+    // Save site settings to config.php (only editable keys)
+    if ($action === 'advanced-settings-save') {
+        $newSettings = (array) ($payload['settings'] ?? []);
+        $allowedKeys = ['site_name', 'admin_title', 'auth_realm', 'storage_prefix', 'max_backups', 'max_log_lines'];
+        $configFile = dirname($contentDir) . '/config.php';
+
+        // Load existing config to preserve non-editable keys
+        $existing = is_file($configFile) ? (array) require $configFile : [];
+        foreach ($allowedKeys as $key) {
+            if (array_key_exists($key, $newSettings)) {
+                $existing[$key] = $newSettings[$key];
+            }
+        }
+
+        // Write config.php with PHP array export
+        $export = "<?php\n\nreturn " . var_export_short($existing) . ";\n";
+        if (!write_atomic($configFile, $export)) {
+            editor_error_response('Could not write config.php.', 500);
+            return;
+        }
+        editor_log('Updated site settings');
+        editor_json_response(['ok' => true]);
+        return;
+    }
+
+    // Save custom CSS to content/custom.css
+    if ($action === 'advanced-css-save') {
+        $css = (string) ($payload['css'] ?? '');
+        $cssFile = $contentDir . '/custom.css';
+        if (!write_atomic($cssFile, $css)) {
+            editor_error_response('Could not write custom.css.', 500);
+            return;
+        }
+        editor_log('Updated custom CSS');
+        editor_json_response(['ok' => true]);
+        return;
+    }
+
+    // Save custom tags to content/custom-tags.json
+    if ($action === 'advanced-tags-save') {
+        $tags = (array) ($payload['tags'] ?? []);
+        // Sanitize: only keep valid tag entries
+        $clean = [];
+        foreach ($tags as $tag) {
+            if (!is_array($tag)) continue;
+            $name = trim((string) ($tag['name'] ?? ''));
+            if ($name === '') continue;
+            $clean[] = [
+                'name'  => $name,
+                'open'  => (string) ($tag['open'] ?? ''),
+                'close' => (string) ($tag['close'] ?? ''),
+            ];
+        }
+        $tagsFile = $contentDir . '/custom-tags.json';
+        $json = json_encode($clean, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+        if (!write_atomic($tagsFile, $json)) {
+            editor_error_response('Could not write custom-tags.json.', 500);
+            return;
+        }
+        editor_log('Updated custom tags (' . count($clean) . ' tags)');
+        editor_json_response(['ok' => true]);
+        return;
+    }
+
     editor_error_response('Unknown action.', 400);
+}
+
+// ----------------------------------------------------------------------------
+// Export a PHP array as a short-syntax string (square brackets instead of
+// array()). Used for writing config.php in a human-readable format.
+// ----------------------------------------------------------------------------
+function var_export_short($value, int $indent = 0): string
+{
+    if (!is_array($value)) {
+        return var_export($value, true);
+    }
+    $pad = str_repeat('    ', $indent);
+    $inner = str_repeat('    ', $indent + 1);
+    $lines = [];
+    // Check if sequential (list) or associative
+    $isSequential = array_keys($value) === range(0, count($value) - 1);
+    foreach ($value as $k => $v) {
+        $key = $isSequential ? '' : var_export($k, true) . ' => ';
+        $lines[] = $inner . $key . var_export_short($v, $indent + 1) . ',';
+    }
+    return "[\n" . implode("\n", $lines) . "\n" . $pad . ']';
 }
 
 // ----------------------------------------------------------------------------
@@ -641,6 +726,44 @@ function handle_get_action(string $action, string $contentDir): void
             'backup' => $backup,
             'content' => $content,
         ]);
+        return;
+    }
+
+    // Return current config.php settings (only editable keys)
+    if ($action === 'advanced-settings-get') {
+        $config = \LiteMD\Config::load();
+        $editable = [
+            'site_name'      => $config['site_name'] ?? '',
+            'admin_title'    => $config['admin_title'] ?? '',
+            'auth_realm'     => $config['auth_realm'] ?? 'Content Editor',
+            'storage_prefix' => $config['storage_prefix'] ?? 'litemd',
+            'max_backups'    => $config['max_backups'] ?? -1,
+            'max_log_lines'  => $config['max_log_lines'] ?? -1,
+        ];
+        editor_json_response(['ok' => true, 'settings' => $editable]);
+        return;
+    }
+
+    // Return custom CSS content from content/custom.css
+    if ($action === 'advanced-css-get') {
+        $cssFile = $contentDir . '/custom.css';
+        $css = is_file($cssFile) ? file_get_contents($cssFile) : '';
+        editor_json_response(['ok' => true, 'css' => $css !== false ? $css : '']);
+        return;
+    }
+
+    // Return custom tags from content/custom-tags.json
+    if ($action === 'advanced-tags-get') {
+        $tagsFile = $contentDir . '/custom-tags.json';
+        $tags = [];
+        if (is_file($tagsFile)) {
+            $raw = file_get_contents($tagsFile);
+            if ($raw !== false) {
+                $decoded = json_decode($raw, true);
+                if (is_array($decoded)) $tags = $decoded;
+            }
+        }
+        editor_json_response(['ok' => true, 'tags' => $tags]);
         return;
     }
 

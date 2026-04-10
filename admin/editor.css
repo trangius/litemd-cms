@@ -1979,3 +1979,244 @@ body {
     justify-content: flex-end;
     gap: 0.5rem;
 }
+
+/* ===================================
+   Advanced Panel
+   =================================== */
+
+/* Sub-tab bar: underline-style tabs below the top nav */
+.advanced-tabs {
+    display: flex;
+    gap: 0;
+    padding: 0 1.25rem;
+    background: #fff;
+    border-bottom: 2px solid #d5d8de;
+}
+
+.advanced-tab {
+    padding: 0.6rem 1rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -2px;
+    color: #526173;
+    cursor: pointer;
+    transition: color 0.15s, border-color 0.15s;
+}
+
+.advanced-tab:hover {
+    color: #0d3a8f;
+}
+
+.advanced-tab.is-active {
+    color: #0f62fe;
+    border-bottom-color: #0f62fe;
+}
+
+/* Panels that swap visibility */
+.advanced-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.advanced-panel[hidden] {
+    display: none !important;
+}
+
+.advanced-panel-inner {
+    flex: 1;
+    overflow: auto;
+    padding: 1.5rem 1.25rem;
+    background: #fff;
+    max-width: 640px;
+}
+
+/* Variant for the CSS editor: full-width, flex column */
+.advanced-panel-editor {
+    max-width: none;
+    display: flex;
+    flex-direction: column;
+}
+
+.advanced-panel-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-shrink: 0;
+}
+
+/* Section heading and description */
+.advanced-section-title {
+    margin: 0 0 0.25rem;
+    font-size: 1.05rem;
+}
+
+.advanced-section-desc {
+    margin: 0 0 1.25rem;
+    font-size: 0.85rem;
+    color: #526173;
+}
+
+.advanced-section-desc code {
+    background: #f0f3f8;
+    padding: 0.1rem 0.35rem;
+    border-radius: 3px;
+    font-size: 0.82rem;
+}
+
+/* Form fields */
+.advanced-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.advanced-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.advanced-label {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #333;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.advanced-input {
+    padding: 0.4rem 0.6rem;
+    font-size: 0.9rem;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    background: #fff;
+    color: #222;
+}
+
+.advanced-input:focus {
+    outline: none;
+    border-color: #4a7cff;
+    box-shadow: 0 0 0 2px rgba(74, 124, 255, 0.15);
+}
+
+.advanced-input-short {
+    max-width: 140px;
+}
+
+.advanced-hint {
+    font-size: 0.78rem;
+    color: #7a8599;
+}
+
+/* Action buttons */
+.advanced-actions {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+}
+
+.advanced-btn {
+    padding: 0.45rem 1rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    border: 1px solid #c4c9d4;
+    border-radius: 4px;
+    background: #fff;
+    color: #1f2933;
+    cursor: pointer;
+    transition: background 0.15s;
+}
+
+.advanced-btn:hover {
+    background: #f0f3f8;
+}
+
+.advanced-btn-primary {
+    background: #0f62fe;
+    border-color: #0f62fe;
+    color: #fff;
+}
+
+.advanced-btn-primary:hover {
+    background: #0050d1;
+}
+
+.advanced-btn-danger {
+    color: #c0392b;
+    border-color: #e0b4ae;
+    font-size: 1.1rem;
+    line-height: 1;
+    padding: 0.3rem 0.6rem;
+}
+
+.advanced-btn-danger:hover {
+    background: #fdf0ef;
+}
+
+/* Code editor textarea (CSS tab) */
+.advanced-code-editor {
+    flex: 1;
+    min-height: 200px;
+    font-family: "Menlo", "Consolas", "Monaco", monospace;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    padding: 0.75rem;
+    border: 1px solid #d5d8de;
+    border-radius: 4px;
+    background: #fafbfc;
+    color: #1f2933;
+    resize: none;
+    tab-size: 2;
+}
+
+.advanced-code-editor:focus {
+    outline: none;
+    border-color: #4a7cff;
+    box-shadow: 0 0 0 2px rgba(74, 124, 255, 0.15);
+}
+
+/* Custom Tags cards */
+.custom-tags-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.custom-tag-card {
+    border: 1px solid #d5d8de;
+    border-radius: 6px;
+    padding: 0.75rem;
+    background: #fafbfc;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.custom-tag-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.5rem;
+}
+
+.custom-tag-field {
+    flex: 1;
+}
+
+.custom-tag-remove {
+    flex-shrink: 0;
+    align-self: flex-end;
+    margin-bottom: 0.05rem;
+}
+
+.advanced-empty {
+    color: #7a8599;
+    font-size: 0.9rem;
+    font-style: italic;
+}

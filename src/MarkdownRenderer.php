@@ -327,7 +327,53 @@ final class MarkdownRenderer
             '/<\s*\/\s*card\s*>/i' => ':::/card',
         ];
 
-        return preg_replace(array_keys($patterns), array_values($patterns), $markdown) ?? $markdown;
+        $markdown = preg_replace(array_keys($patterns), array_values($patterns), $markdown) ?? $markdown;
+
+        // Apply user-defined custom tags from content/custom-tags.json
+        $markdown = $this->applyCustomTagDefinitions($markdown);
+
+        return $markdown;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Apply user-defined custom tags from content/custom-tags.json. Each tag
+    // definition has a name, opening HTML, and closing HTML. The tag
+    // <name>...</name> in markdown is replaced with the defined HTML wrappers.
+    // ----------------------------------------------------------------------------
+    private function applyCustomTagDefinitions(string $markdown): string
+    {
+        $tagsFile = dirname(__DIR__) . '/content/custom-tags.json';
+        if (!is_file($tagsFile)) {
+            return $markdown;
+        }
+
+        $raw = file_get_contents($tagsFile);
+        if ($raw === false) {
+            return $markdown;
+        }
+
+        $tags = json_decode($raw, true);
+        if (!is_array($tags) || empty($tags)) {
+            return $markdown;
+        }
+
+        foreach ($tags as $tag) {
+            if (!is_array($tag) || empty($tag['name'])) continue;
+            $name = preg_quote($tag['name'], '/');
+            $open = $tag['open'] ?? '';
+            $close = $tag['close'] ?? '';
+
+            // Replace <tagname>content</tagname> with the custom HTML wrappers
+            $markdown = preg_replace_callback(
+                '/<\s*' . $name . '\s*>(.*?)<\s*\/\s*' . $name . '\s*>/is',
+                function (array $matches) use ($open, $close): string {
+                    return $open . $matches[1] . $close;
+                },
+                $markdown
+            ) ?? $markdown;
+        }
+
+        return $markdown;
     }
 
     // ----------------------------------------------------------------------------

@@ -13,6 +13,7 @@
     RewriteRule ^admin/help/?$ admin/help.php [L,QSA]
     RewriteRule ^admin/images/?$ admin/images-editor.php [L,QSA]
     RewriteRule ^admin/files/?$ admin/files-editor.php [L,QSA]
+    RewriteRule ^admin/advanced/?$ admin/advanced-editor.php [L,QSA]
     RewriteRule ^admin/api/?$ admin/api.php [L,QSA]
 
     # Redirect legacy PHP endpoints to clean URLs
