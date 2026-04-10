@@ -13,12 +13,12 @@ $pageContent = function () {
             <p>Every page can start with a settings block at the very top. It looks like this:</p>
             <pre class="help-code">---
 title: My Page Title
-sidebar: course
+sidebar: auto
 member: yes
 ---</pre>
             <table class="help-table">
                 <tr><td><strong>title</strong></td><td>The name shown in the browser tab</td></tr>
-                <tr><td><strong>sidebar</strong></td><td>Show the course menu on the side. Use <code>course</code> to show it, <code>none</code> to hide it</td></tr>
+                <tr><td><strong>sidebar</strong></td><td>Which sidebar menu to show. Use a menu key (e.g. <code>course</code>), <code>auto</code> to detect automatically, or <code>none</code> to hide</td></tr>
                 <tr><td><strong>member</strong></td><td>Set to <code>yes</code> to make the page visible only to logged-in members</td></tr>
             </table>
 
