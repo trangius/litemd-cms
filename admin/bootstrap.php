@@ -267,8 +267,20 @@ function editor_log(string $message): void
     $timestamp = date('Y-m-d H:i:s');
     $line = '[' . $timestamp . '] ' . $message . "\n";
     $existing = is_file($logFile) ? (string) file_get_contents($logFile) : '';
+    $combined = $line . $existing;
+
+    // Trim oldest lines beyond the configured limit (-1 = unlimited)
+    $maxLines = (int) \LiteMD\Config::get('max_log_lines', -1);
+    if ($maxLines >= 0) {
+        $lines = explode("\n", rtrim($combined, "\n"));
+        if (count($lines) > $maxLines) {
+            $lines = array_slice($lines, 0, $maxLines);
+            $combined = implode("\n", $lines) . "\n";
+        }
+    }
+
     // Suppress errors — logging itself should never crash the request
-    $result = @file_put_contents($logFile, $line . $existing, LOCK_EX);
+    $result = @file_put_contents($logFile, $combined, LOCK_EX);
     if ($result === false) {
         error_log('LiteMD: could not write to editor log: ' . $logFile);
     }
