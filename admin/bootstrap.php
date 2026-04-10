@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+// Load polyfills first so all PHP compat functions are available everywhere
+require_once dirname(__DIR__) . '/src/polyfills.php';
+
 // ----------------------------------------------------------------------------
 // Return the absolute path to the project root directory (one level up from admin/).
 // ----------------------------------------------------------------------------

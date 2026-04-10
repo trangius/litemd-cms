@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+// Load polyfills first so all PHP compat functions are available everywhere
+require_once __DIR__ . '/src/polyfills.php';
+
 // Load core dependencies: menu system, markdown parser, menu HTML renderer, auth
 require_once __DIR__ . '/src/Menu.php';
 require_once __DIR__ . '/src/MarkdownRenderer.php';
