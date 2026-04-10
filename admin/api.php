@@ -441,11 +441,29 @@ function handle_get_action(string $action, string $contentDir): void
         }
 
         $menuItems = parse_menu_file($menuFile);
+
+        // Collect pages referenced in all OTHER menus so the editor can
+        // exclude them from the "add item" list by default
+        $otherMenuPages = [];
+        $allMenus = MenuLoader::discoverMenus($contentDir);
+        foreach ($allMenus as $otherKey => $otherDef) {
+            if ($otherKey === $menuKey) {
+                continue;
+            }
+            $otherFile = $contentDir . '/' . ($otherDef['file'] ?? '');
+            if (!is_file($otherFile)) {
+                continue;
+            }
+            $otherItems = parse_menu_file($otherFile);
+            collect_menu_paths_recursive($otherItems, $otherMenuPages, $otherDef['label'] ?? $otherKey);
+        }
+
         editor_json_response([
             'ok' => true,
             'menu' => $menuKey,
             'items' => $menuItems,
             'pages' => editor_list_md_files($contentDir),
+            'otherMenuPages' => $otherMenuPages,
         ]);
         return;
     }
@@ -842,6 +860,23 @@ function create_backup(string $absolutePath, string $relativePath, string $conte
     }
 
     return $backupRelativePath;
+}
+
+// ----------------------------------------------------------------------------
+// Recursively collect all page paths from a parsed menu item tree into an
+// associative array mapping path → menu label.
+// ----------------------------------------------------------------------------
+function collect_menu_paths_recursive(array $items, array &$result, string $menuLabel): void
+{
+    foreach ($items as $item) {
+        $path = $item['path'] ?? '';
+        if ($path !== '') {
+            $result[$path] = $menuLabel;
+        }
+        if (!empty($item['children'])) {
+            collect_menu_paths_recursive($item['children'], $result, $menuLabel);
+        }
+    }
 }
 
 // ----------------------------------------------------------------------------

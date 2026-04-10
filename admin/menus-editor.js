@@ -12,6 +12,7 @@
         menuItems: [],
         menuSelectedId: null,
         menuPages: [],
+        otherMenuPages: {},
         autosaveTimer: null,
         menuIdCounter: 1,
     };
@@ -304,6 +305,7 @@
         });
         state.menuItems = assignMenuIds(response.items || []);
         state.menuPages = Array.isArray(response.pages) ? response.pages : [];
+        state.otherMenuPages = response.otherMenuPages || {};
         state.menuSelectedId = state.menuItems[0] ? state.menuItems[0].id : null;
         fillPageSelectOptions(elements.menuItemPath, state.menuPages, false);
         elements.menuSaveStatus.textContent = "";
@@ -461,7 +463,8 @@
     // already in the menu unless the "show all" checkbox is ticked.
     // ----------------------------------------------------------------------------
     function renderAddModalPages() {
-        var inMenu = collectMenuPaths(state.menuItems, {});
+        var inCurrentMenu = collectMenuPaths(state.menuItems, {});
+        var inOtherMenus = state.otherMenuPages || {};
         var showAll = addModal.showAllCheckbox.checked;
 
         var pages = state.menuPages.filter(function (page) {
@@ -470,7 +473,7 @@
             if (basename === "404.md" || basename.charAt(0) === "_") return false;
 
             if (showAll) return true;
-            return !inMenu[page];
+            return !inCurrentMenu[page] && !inOtherMenus[page];
         });
 
         var html = "";
@@ -479,11 +482,12 @@
         } else {
             pages.forEach(function (page) {
                 var isSelected = addModal.selectedPath === page;
-                var inMenuClass = inMenu[page] ? " in-menu" : "";
+                var inAnyMenu = inCurrentMenu[page] || inOtherMenus[page];
+                var inMenuClass = inAnyMenu ? " in-menu" : "";
                 html += '<div class="add-menu-page-item' + (isSelected ? " selected" : "") + inMenuClass + '" data-path="' + page + '">';
                 html += '<svg class="add-menu-page-icon" width="14" height="14" viewBox="0 0 20 20"><path d="M4 3h8l4 4v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 3v4h4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
                 html += '<span>' + page + '</span>';
-                if (inMenu[page]) html += '<span class="add-menu-in-menu-badge">in menu</span>';
+                if (inAnyMenu) html += '<span class="add-menu-in-menu-badge">in menu</span>';
                 html += '</div>';
             });
         }
@@ -564,7 +568,7 @@
 
         elements.menuFileSelect.addEventListener("change", function () {
             state.menuKey = elements.menuFileSelect.value || "";
-            elements.menuDeleteButton.disabled = (state.menuKey === "main");
+            elements.menuDeleteButton.hidden = (state.menuKey === "main");
             loadCurrentMenu().catch(handleError);
         });
 
@@ -658,9 +662,9 @@
         if (menus.length > 0 && !state.menuKey) {
             state.menuKey = menus[0].key;
         }
-        // Select current menu in dropdown and update delete button state
+        // Select current menu in dropdown and hide delete for main menu
         elements.menuFileSelect.value = state.menuKey;
-        elements.menuDeleteButton.disabled = (state.menuKey === "main");
+        elements.menuDeleteButton.hidden = (state.menuKey === "main");
     }
 
     async function init() {

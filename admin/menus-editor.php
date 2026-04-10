@@ -17,8 +17,8 @@ $pageContent = function () {
                     <div class="menu-overflow-wrapper">
                         <button id="menu-overflow-btn" type="button" class="menu-overflow-btn" aria-label="Menu actions" aria-expanded="false">&#x22EE;</button>
                         <div class="menu-overflow-popover" id="menu-overflow-popover" hidden>
-                            <button id="menu-create-btn" type="button">New menu</button>
-                            <button id="menu-delete-btn" type="button" class="danger" disabled>Delete menu</button>
+                            <button id="menu-create-btn" type="button">New sub menu</button>
+                            <button id="menu-delete-btn" type="button" class="danger" hidden>Delete sub menu</button>
                         </div>
                     </div>
                     <span id="menu-save-status" aria-live="polite"></span>
@@ -66,7 +66,7 @@ $pageAfterShell = function () {
 
             <label class="add-menu-checkbox-row">
                 <input type="checkbox" id="add-menu-show-all">
-                Show pages already in menu
+                Show pages already in menus
             </label>
 
             <div class="create-modal-tree" id="add-menu-page-list"></div>
