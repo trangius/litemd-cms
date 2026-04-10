@@ -1,0 +1,943 @@
+// Page editor IIFE — manages the markdown file editor, live preview, syntax
+// highlighting, file tree, and resizable split-pane layout.
+(function () {
+    "use strict";
+
+    // Editor configuration supplied by the server-rendered page
+    const config = window.EDITOR_CONFIG || {};
+
+    // Centralised mutable state for the editor session
+    const state = {
+        files: [],
+        currentPath: null,
+        dirty: false,
+        previewVisible: true,
+        paneRatio: 0.5,
+        isDraggingSplitter: false,
+        previewDebounceTimer: null,
+        previewRequestSeq: 0,
+        previewAppliedSeq: 0,
+    };
+
+    // Cached references to frequently-accessed DOM elements
+    const elements = {
+        currentFile: document.getElementById("current-file"),
+        dirtyIndicator: document.getElementById("dirty-indicator"),
+        statusMessage: document.getElementById("status-message"),
+        editorHighlight: null,
+        editorText: null, // set below after CodeMirror init
+        editorPanes: document.querySelector(".editor-panes"),
+        paneSplitter: document.getElementById("pane-splitter"),
+        previewFrame: document.getElementById("preview-frame"),
+        togglePreviewButton: document.getElementById("toggle-preview-btn"),
+        reloadButton: document.getElementById("reload-btn"),
+        saveButton: document.getElementById("save-btn"),
+        deleteButton: document.getElementById("delete-btn"),
+    };
+
+    // ----------------------------------------------------------------------------
+    // Initialize CodeMirror 6 in place of the textarea. Creates a wrapper object
+    // on elements.editorText that mimics the textarea API so existing code works.
+    // ----------------------------------------------------------------------------
+    (function initCodeMirror() {
+        var textarea = document.getElementById("editor-text");
+        var container = textarea.parentNode;
+        var CM = window.CM;
+
+        var cmView = new CM.EditorView({
+            state: CM.EditorState.create({
+                doc: "",
+                extensions: [
+                    CM.basicSetup,
+                    CM.markdown({ base: { parser: CM.mdParserNoHTML }, completeHTMLTags: false }),
+                    CM.syntaxHighlighting(CM.mdHighlight),
+                    CM.customTagPlugin,
+                    CM.frontMatterPlugin,
+                    CM.EditorView.lineWrapping,
+                    CM.EditorView.updateListener.of(function (update) {
+                        if (update.docChanged && state.currentPath) {
+                            setDirty(true);
+                            updateEditorButtons();
+                            scheduleAutoPreview();
+                        }
+                    }),
+                    CM.keymap.of([{
+                        key: "Mod-s",
+                        run: function () {
+                            clearPreviewDebounce();
+                            saveCurrent().catch(handleError);
+                            return true;
+                        }
+                    }]),
+                ],
+            }),
+            parent: container,
+        });
+
+        // Hide the original textarea
+        textarea.style.display = "none";
+
+        // Create a wrapper that mimics textarea API for existing code
+        elements.editorText = {
+            _cm: cmView,
+            get value() { return cmView.state.doc.toString(); },
+            set value(text) {
+                cmView.dispatch({
+                    changes: { from: 0, to: cmView.state.doc.length, insert: text || "" }
+                });
+            },
+            get selectionStart() { return cmView.state.selection.main.from; },
+            get selectionEnd() { return cmView.state.selection.main.to; },
+            set selectionStart(pos) {
+                cmView.dispatch({ selection: { anchor: pos, head: cmView.state.selection.main.to } });
+            },
+            set selectionEnd(pos) {
+                cmView.dispatch({ selection: { anchor: cmView.state.selection.main.from, head: pos } });
+            },
+            focus: function () { cmView.focus(); },
+            setRangeText: function (text, start, end, mode) {
+                cmView.dispatch({ changes: { from: start, to: end, insert: text } });
+                if (mode === "end") {
+                    var newPos = start + text.length;
+                    cmView.dispatch({ selection: { anchor: newPos } });
+                } else if (mode === "select") {
+                    cmView.dispatch({ selection: { anchor: start, head: start + text.length } });
+                }
+            },
+            dispatchEvent: function () {
+                // No-op — CodeMirror handles its own events via updateListener
+            },
+            addEventListener: function () {
+                // No-op — input/scroll events handled by CodeMirror
+            },
+        };
+    })();
+
+    // Shared utilities from editor-utils.js
+    var setStatus = EditorUtils.setStatus;
+    var escapeHtml = EditorUtils.escapeHtml;
+    var handleError = EditorUtils.handleError;
+
+    // ----------------------------------------------------------------------------
+    // Cancel any pending auto-preview timer so it does not fire.
+    // ----------------------------------------------------------------------------
+    function clearPreviewDebounce() {
+        if (state.previewDebounceTimer !== null) {
+            clearTimeout(state.previewDebounceTimer);
+            state.previewDebounceTimer = null;
+        }
+    }
+
+    // ----------------------------------------------------------------------------
+    // Schedule a debounced auto-preview after the user stops typing (350 ms).
+    // Silently renders the current editor content in the preview pane.
+    // ----------------------------------------------------------------------------
+    function scheduleAutoPreview() {
+        if (!state.currentPath) {
+            return;
+        }
+        clearPreviewDebounce();
+        state.previewDebounceTimer = setTimeout(function () {
+            previewCurrent({ silent: true }).catch(function () {});
+        }, 350);
+    }
+
+    var apiGet = EditorUtils.apiGet;
+    var apiPost = EditorUtils.apiPost;
+
+    // ----------------------------------------------------------------------------
+    // Mark or clear the editor's "dirty" flag and update the UI to reflect
+    // whether there are unsaved changes.
+    // ----------------------------------------------------------------------------
+    function setDirty(isDirty) {
+        state.dirty = isDirty;
+        elements.dirtyIndicator.textContent = isDirty ? "Unsaved changes" : "";
+        elements.saveButton.disabled = !state.currentPath || !isDirty;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Synchronise the enabled/disabled state and labels of the toolbar buttons
+    // (toggle preview, reload, save) with the current editor state.
+    // ----------------------------------------------------------------------------
+    function updateEditorButtons() {
+        const hasFile = !!state.currentPath;
+        elements.togglePreviewButton.disabled = !hasFile;
+        elements.togglePreviewButton.querySelector(".toggle-label").textContent = state.previewVisible ? "Hide Preview" : "Show Preview";
+        elements.reloadButton.disabled = !hasFile;
+        elements.saveButton.disabled = !hasFile || !state.dirty;
+        elements.deleteButton.disabled = !hasFile;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Show or hide the preview pane and re-apply the split-pane grid layout.
+    // ----------------------------------------------------------------------------
+    function setPreviewVisibility(visible) {
+        state.previewVisible = !!visible;
+        elements.editorPanes.classList.toggle("preview-hidden", !state.previewVisible);
+        elements.togglePreviewButton.querySelector(".toggle-label").textContent = state.previewVisible ? "Hide Preview" : "Show Preview";
+        applyPaneSizes();
+    }
+
+    // ----------------------------------------------------------------------------
+    // Clamp a numeric value between a minimum and maximum.
+    // ----------------------------------------------------------------------------
+    function clamp(value, min, max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    // ----------------------------------------------------------------------------
+    // Return true when the viewport is too narrow for a side-by-side layout
+    // (at or below 1000 px).
+    // ----------------------------------------------------------------------------
+    function isNarrowLayout() {
+        return window.matchMedia("(max-width: 1000px)").matches;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Recalculate and apply the CSS grid-template-columns on the editor panes
+    // based on the current pane ratio, enforcing minimum pane widths.
+    // ----------------------------------------------------------------------------
+    function applyPaneSizes() {
+        if (!state.previewVisible || isNarrowLayout()) {
+            elements.editorPanes.style.gridTemplateColumns = "1fr";
+            return;
+        }
+
+        const splitterWidth = 8;
+        const minPaneWidth = 260;
+        const totalWidth = elements.editorPanes.clientWidth;
+        if (!totalWidth || totalWidth <= (minPaneWidth * 2 + splitterWidth)) {
+            elements.editorPanes.style.gridTemplateColumns = "1fr " + splitterWidth + "px 1fr";
+            return;
+        }
+
+        const maxLeft = totalWidth - splitterWidth - minPaneWidth;
+        const leftWidth = clamp(totalWidth * state.paneRatio, minPaneWidth, maxLeft);
+        state.paneRatio = leftWidth / totalWidth;
+        elements.editorPanes.style.gridTemplateColumns = leftWidth + "px " + splitterWidth + "px minmax(" + minPaneWidth + "px, 1fr)";
+    }
+
+    // ----------------------------------------------------------------------------
+    // Persist the current pane ratio to localStorage so it survives page
+    // reloads.
+    // ----------------------------------------------------------------------------
+    function storePaneRatio() {
+        try {
+            localStorage.setItem("litemd.editor.paneRatio", String(state.paneRatio));
+        } catch (error) {}
+    }
+
+    // ----------------------------------------------------------------------------
+    // Restore the pane ratio from localStorage (clamped to 0.25 .. 0.75).
+    // ----------------------------------------------------------------------------
+    function loadPaneRatio() {
+        try {
+            const raw = localStorage.getItem("litemd.editor.paneRatio");
+            if (!raw) {
+                return;
+            }
+            const value = parseFloat(raw);
+            if (!Number.isNaN(value)) {
+                state.paneRatio = clamp(value, 0.25, 0.75);
+            }
+        } catch (error) {}
+    }
+
+    // ----------------------------------------------------------------------------
+    // Recalculate the pane ratio from a pointer X position during a splitter
+    // drag, then immediately apply and persist the new sizes.
+    // ----------------------------------------------------------------------------
+    function updatePaneRatioFromPointer(clientX) {
+        if (!state.previewVisible || isNarrowLayout()) {
+            return;
+        }
+        const rect = elements.editorPanes.getBoundingClientRect();
+        const splitterWidth = 8;
+        const minPaneWidth = 260;
+        const maxLeft = rect.width - splitterWidth - minPaneWidth;
+        const nextLeft = clamp(clientX - rect.left, minPaneWidth, maxLeft);
+        state.paneRatio = nextLeft / rect.width;
+        applyPaneSizes();
+        storePaneRatio();
+    }
+
+    // ----------------------------------------------------------------------------
+    // Begin a splitter drag — capture the pointer and apply the initial
+    // position.
+    // ----------------------------------------------------------------------------
+    function startSplitterDrag(event) {
+        if (!state.previewVisible || isNarrowLayout()) {
+            return;
+        }
+        state.isDraggingSplitter = true;
+        elements.paneSplitter.classList.add("is-dragging");
+        if (typeof elements.paneSplitter.setPointerCapture === "function") {
+            elements.paneSplitter.setPointerCapture(event.pointerId);
+        }
+        updatePaneRatioFromPointer(event.clientX);
+        event.preventDefault();
+    }
+
+    // ----------------------------------------------------------------------------
+    // Handle pointer-move while the splitter is being dragged — update pane
+    // sizes in real time.
+    // ----------------------------------------------------------------------------
+    function onSplitterDrag(event) {
+        if (!state.isDraggingSplitter) {
+            return;
+        }
+        updatePaneRatioFromPointer(event.clientX);
+        event.preventDefault();
+    }
+
+    // ----------------------------------------------------------------------------
+    // End the splitter drag — release pointer capture and clear the dragging
+    // flag.
+    // ----------------------------------------------------------------------------
+    function stopSplitterDrag(event) {
+        if (!state.isDraggingSplitter) {
+            return;
+        }
+        state.isDraggingSplitter = false;
+        elements.paneSplitter.classList.remove("is-dragging");
+        if (event && typeof elements.paneSplitter.releasePointerCapture === "function") {
+            try {
+                elements.paneSplitter.releasePointerCapture(event.pointerId);
+            } catch (error) {}
+        }
+    }
+
+    // ----------------------------------------------------------------------------
+    // Attach pointer and resize event listeners for the split-pane splitter.
+    // ----------------------------------------------------------------------------
+    function bindSplitterEvents() {
+        elements.paneSplitter.addEventListener("pointerdown", startSplitterDrag);
+        window.addEventListener("pointermove", onSplitterDrag);
+        window.addEventListener("pointerup", stopSplitterDrag);
+        window.addEventListener("resize", applyPaneSizes);
+    }
+
+    // ----------------------------------------------------------------------------
+    // Apply syntax-highlighting spans to inline Markdown tokens (code, bold,
+    // italic, links, and HTML tags) within a single already-escaped HTML line.
+    // Uses placeholders to prevent nested replacements from interfering.
+    // ----------------------------------------------------------------------------
+    function applyInlineMarkdownTokens(lineHtml) {
+        const placeholders = [];
+        lineHtml = lineHtml.replace(/`([^`]+)`/g, function (match, code) {
+            const token = "%%CODE" + placeholders.length + "%%";
+            placeholders.push('<span class="md-code-inline">`' + code + "`</span>");
+            return token;
+        });
+        lineHtml = lineHtml.replace(/(\*\*\*|___)(.+?)\1/g, '<span class="md-bold md-italic">$1$2$1</span>');
+        lineHtml = lineHtml.replace(/(\*\*|__)(.+?)\1/g, '<span class="md-bold">$1$2$1</span>');
+        lineHtml = lineHtml.replace(/(\*|_)([^*_][^\n]*?)\1/g, '<span class="md-italic">$1$2$1</span>');
+        lineHtml = lineHtml.replace(/\[([^\]]+)\]\(([^)]+)\)/g, function (match, text, url) {
+            return '<span class="md-link-bracket">[</span><span class="md-link-text">' + text + '</span><span class="md-link-bracket">]</span><span class="md-link-paren">(</span><span class="md-link-url">' + url + '</span><span class="md-link-paren">)</span>';
+        });
+        lineHtml = lineHtml.replace(/(&lt;\/?[a-zA-Z][\w:-]*(?:\s+[^&<>]*?)?\/?&gt;)/g, '<span class="md-tag">$1</span>');
+        lineHtml = lineHtml.replace(/%%CODE(\d+)%%/g, function (match, idx) {
+            return placeholders[Number(idx)] || match;
+        });
+        return lineHtml;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Convert raw Markdown text into syntax-highlighted HTML for the overlay
+    // editor. Handles fenced code blocks, headings, blockquotes, lists,
+    // horizontal rules, and inline tokens.
+    // ----------------------------------------------------------------------------
+    function highlightMarkdown(markdown) {
+        const lines = String(markdown || "").replace(/\r\n?/g, "\n").split("\n");
+        const rendered = [];
+        let inFence = false;
+        for (let i = 0; i < lines.length; i++) {
+            const escaped = escapeHtml(lines[i]);
+            if (/^\s*```/.test(lines[i])) {
+                inFence = !inFence;
+                rendered.push('<span class="md-code-fence">' + escaped + "</span>");
+                continue;
+            }
+            if (inFence) {
+                rendered.push('<span class="md-code-line">' + escaped + "</span>");
+                continue;
+            }
+            if (/^\s*([-*_])(?:\s*\1){2,}\s*$/.test(lines[i])) {
+                rendered.push('<span class="md-hr">' + escaped + "</span>");
+                continue;
+            }
+            const headingMatch = escaped.match(/^(\s{0,3})(#{1,6})(\s+)(.*)$/);
+            if (headingMatch) {
+                const lvl = headingMatch[2].length;
+                rendered.push(headingMatch[1] + '<span class="md-hash">' + headingMatch[2] + "</span>" + headingMatch[3] + '<span class="md-heading-' + lvl + '">' + applyInlineMarkdownTokens(headingMatch[4]) + "</span>");
+                continue;
+            }
+            const quoteMatch = escaped.match(/^(\s*)(>+)(\s?)(.*)$/);
+            if (quoteMatch) {
+                rendered.push(quoteMatch[1] + '<span class="md-quote-marker">' + quoteMatch[2] + "</span>" + quoteMatch[3] + applyInlineMarkdownTokens(quoteMatch[4]));
+                continue;
+            }
+            const listMatch = escaped.match(/^(\s*)([-*+]|\d+\.)(\s+)(.*)$/);
+            if (listMatch) {
+                rendered.push(listMatch[1] + '<span class="md-list-marker">' + listMatch[2] + "</span>" + listMatch[3] + applyInlineMarkdownTokens(listMatch[4]));
+                continue;
+            }
+            rendered.push(applyInlineMarkdownTokens(escaped));
+        }
+        return rendered.join("\n");
+    }
+
+    // ----------------------------------------------------------------------------
+    // Keep the syntax-highlight overlay in sync with the textarea scroll
+    // position.
+    // ----------------------------------------------------------------------------
+    function syncEditorScroll() {
+        // Highlighting overlay removed — no-op
+    }
+
+    // ----------------------------------------------------------------------------
+    // Re-render the syntax-highlighted overlay from the current textarea
+    // content and re-sync scrolling.
+    // ----------------------------------------------------------------------------
+    function updateEditorHighlight() {
+        // Highlighting overlay removed — no-op
+    }
+
+    // ----------------------------------------------------------------------------
+    // Create the shared file browser for the sidebar. Handles folder navigation,
+    // breadcrumb, drag & drop, multi-select, and folder create/delete.
+    // ----------------------------------------------------------------------------
+    var fileBrowser = new FileBrowser({
+        containerEl: document.getElementById("pages-browser-container"),
+        rootLabel: "content",
+        apiUrl: config.apiUrl,
+        primaryAction: "new",
+        primaryLabel: "Page",
+        moveAction: "page-move",
+        createFolderAction: "page-create-folder",
+        deleteFolderAction: "page-delete-folder",
+        renderFileItem: function (file, isSelected, viewMode, isActive) {
+            var cls = "fb-file-item";
+            if (isSelected) cls += " selected";
+            if (isActive) cls += " active";
+            return '<div class="' + cls + '" data-path="' + escapeHtml(file.path) + '">'
+                + '<svg class="fb-file-icon" width="14" height="14" viewBox="0 0 20 20"><path d="M4 3h8l4 4v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 3v4h4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>'
+                + '<span class="fb-file-name">' + escapeHtml(file.name) + '</span>'
+                + '</div>';
+        },
+        onFileClick: function (file) {
+            openFile(file.path).catch(handleError);
+        },
+        onPrimaryAction: function (folder) {
+            createNewFile().catch(handleError);
+        },
+        onSelectionChange: function () {},
+        onRefresh: function () {
+            loadFiles().catch(handleError);
+            if (typeof loadLogTail === "function") loadLogTail();
+        },
+    });
+
+    // ----------------------------------------------------------------------------
+    // Re-render the file browser with current data.
+    // ----------------------------------------------------------------------------
+    function renderFileList() {
+        fileBrowser.render();
+    }
+
+    // ----------------------------------------------------------------------------
+    // Write a full HTML document into the preview iframe's srcdoc, wrapping the
+    // rendered Markdown HTML with the site's stylesheet.
+    // ----------------------------------------------------------------------------
+    function renderPreview(html, title) {
+        const previewTitle = title || state.currentPath || "Preview";
+        const previewDoc = [
+            "<!DOCTYPE html>",
+            "<html lang=\"en\">",
+            "<head>",
+            "<meta charset=\"UTF-8\">",
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">",
+            "<title>" + escapeHtml(previewTitle) + "</title>",
+            "<base href=\"" + escapeHtml(config.previewBaseHref || "../") + "\">",
+            "<link rel=\"stylesheet\" href=\"" + escapeHtml(config.previewCssHref || "../assets/css/styles.css") + "\">",
+            "</head>",
+            "<body>",
+            "<main class=\"main-content\">",
+            html || "",
+            "</main>",
+            "</body>",
+            "</html>",
+        ].join("");
+        elements.previewFrame.srcdoc = previewDoc;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Choose the best file to open by default: "index.md" at the root, then
+    // any nested index.md, then the first file in the list.
+    // ----------------------------------------------------------------------------
+    function preferredDefaultFile(files) {
+        if (!Array.isArray(files) || files.length === 0) {
+            return null;
+        }
+        if (files.indexOf("index.md") !== -1) {
+            return "index.md";
+        }
+        for (let i = 0; i < files.length; i++) {
+            if (/\/index\.md$/i.test(files[i])) {
+                return files[i];
+            }
+        }
+        return files[0];
+    }
+
+    // ----------------------------------------------------------------------------
+    // Fetch the list of available files from the API, render the file tree,
+    // and open the specified path (or a sensible default).
+    // ----------------------------------------------------------------------------
+    async function loadFiles(selectPath) {
+        const response = await apiGet({ action: "list" });
+        state.files = Array.isArray(response.files) ? response.files : [];
+        var pageFolders = Array.isArray(response.folders) ? response.folders : [];
+        fileBrowser.setData(
+            state.files.map(function (f) { return { path: f, name: f.split("/").pop() }; }),
+            pageFolders
+        );
+        renderFileList();
+        const target = selectPath || state.currentPath || preferredDefaultFile(state.files);
+        if (target) {
+            await openFile(target, true);
+            return;
+        }
+        elements.currentFile.textContent = "No markdown files found";
+        setStatus("No markdown files in /content.", "error");
+    }
+
+    // ----------------------------------------------------------------------------
+    // Open a file by path: fetch its content from the API, populate the
+    // editor textarea, update highlighting, and render the preview. Prompts
+    // the user to discard unsaved changes unless `force` is true.
+    // ----------------------------------------------------------------------------
+    async function openFile(path, force) {
+        if (!path) {
+            return;
+        }
+        if (!force && state.dirty) {
+            const shouldContinue = window.confirm("Discard unsaved changes and open another file?");
+            if (!shouldContinue) {
+                return;
+            }
+        }
+
+        // Loading file silently — no status message needed
+        const response = await apiGet({ action: "get", path: path });
+        state.currentPath = response.path;
+        elements.currentFile.textContent = response.path;
+        elements.editorText.value = response.content || "";
+        updateEditorHighlight();
+        setDirty(false);
+        updateEditorButtons();
+        fileBrowser.setActivePath(state.currentPath);
+        fileBrowser.setSelectedPaths([state.currentPath]);
+        renderFileList();
+        await previewCurrent();
+        saveEditorSession();
+    }
+
+    // ----------------------------------------------------------------------------
+    // Save the current file's content to the server via the API. Displays
+    // backup path information on success.
+    // ----------------------------------------------------------------------------
+    async function saveCurrent() {
+        if (!state.currentPath) {
+            return;
+        }
+        // Saving in progress
+        const response = await apiPost("save", {
+            path: state.currentPath,
+            content: elements.editorText.value,
+            csrf: config.csrfToken || "",
+        });
+        setDirty(false);
+        updateEditorButtons();
+        if (response.unchanged) {
+            setStatus("No changes to save.", "ok");
+            return;
+        }
+        const backupText = response.backupPath ? " Backup: " + response.backupPath : "";
+        setStatus("Saved " + state.currentPath + "." + backupText, "ok");
+        loadLogTail();
+    }
+
+    // ----------------------------------------------------------------------------
+    // Send the current editor content to the server for Markdown-to-HTML
+    // rendering, then display the result in the preview iframe. Uses a
+    // sequence counter to discard stale responses.
+    // ----------------------------------------------------------------------------
+    async function previewCurrent(options) {
+        const opts = options || {};
+        if (!state.currentPath) {
+            return;
+        }
+        const requestSeq = ++state.previewRequestSeq;
+        const response = await apiPost("preview", {
+            content: elements.editorText.value,
+        });
+        if (requestSeq < state.previewAppliedSeq) {
+            return;
+        }
+        state.previewAppliedSeq = requestSeq;
+        renderPreview(response.html || "", response.title || state.currentPath);
+    }
+
+    // ----------------------------------------------------------------------------
+    // Extract a "file" query-string parameter from the current URL so the
+    // editor can open a specific file on load.
+    // ----------------------------------------------------------------------------
+    function parseInitialFileFromUrl() {
+        const params = new URLSearchParams(window.location.search);
+        const file = params.get("file");
+        return file && file.trim() !== "" ? file.trim() : null;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Save the current file path and expanded folders to localStorage so the
+    // editor can restore them on the next visit.
+    // ----------------------------------------------------------------------------
+    function saveEditorSession() {
+        try {
+            if (state.currentPath) {
+                localStorage.setItem("litemd.editor.lastFile", state.currentPath);
+            }
+        } catch (e) {}
+    }
+
+    // ----------------------------------------------------------------------------
+    // Restore the last open file path from localStorage, or null if none saved.
+    // ----------------------------------------------------------------------------
+    function restoreEditorSession() {
+        try {
+            return localStorage.getItem("litemd.editor.lastFile") || null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    // ----------------------------------------------------------------------------
+    // Prompt for a file name, create a new .md file in the current folder,
+    // and open it in the editor.
+    // ----------------------------------------------------------------------------
+    async function createNewFile() {
+        var name = window.prompt("New page name (e.g. my-page.md):");
+        if (!name || name.trim() === "") return;
+
+        name = name.trim();
+        if (!/\.md$/i.test(name)) name += ".md";
+
+        // Sanitize
+        var safeName = name.replace(/\.md$/i, "").replace(/[^a-zA-Z0-9_-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
+        if (safeName === "") return;
+        name = safeName + ".md";
+
+        var folder = fileBrowser.getCurrentFolder();
+        var fullPath = folder ? folder + "/" + name : name;
+
+        try {
+            var response = await apiPost("create", {
+                path: fullPath,
+                csrf: config.csrfToken || "",
+            });
+            await loadFiles(response.path);
+            if (typeof loadLogTail === "function") loadLogTail();
+        } catch (error) {
+            window.alert(error.message || "Could not create file.");
+        }
+    }
+
+    // ----------------------------------------------------------------------------
+    // Delete the currently open file after confirming with the user. The API
+    // will reject deletion if the file is referenced in a menu.
+    // ----------------------------------------------------------------------------
+    async function deleteCurrent() {
+        if (!state.currentPath) {
+            return;
+        }
+
+        // Pre-check: ask the API if this file can be deleted (menu reference check)
+        try {
+            await apiPost("delete-check", {
+                path: state.currentPath,
+                csrf: config.csrfToken || "",
+            });
+        } catch (error) {
+            window.alert(error.message || "Could not delete file.");
+            return;
+        }
+
+        // File is safe to delete — ask for confirmation
+        var confirmed = window.confirm(
+            "Are you sure you want to delete \"" + state.currentPath + "\"?\n\n" +
+            "A backup will be created, but the page will be removed from the site."
+        );
+        if (!confirmed) {
+            return;
+        }
+
+        // Proceed with actual deletion
+        try {
+            var response = await apiPost("delete", {
+                path: state.currentPath,
+                csrf: config.csrfToken || "",
+            });
+        } catch (error) {
+            window.alert(error.message || "Could not delete file.");
+            setStatus("Delete cancelled.", "error");
+            return;
+        }
+        var backupText = response.backupPath ? " Backup: " + response.backupPath : "";
+        setStatus("Deleted " + response.path + "." + backupText, "ok");
+        loadLogTail();
+
+        state.currentPath = null;
+        elements.currentFile.textContent = "No file selected";
+        elements.editorText.value = "";
+        updateEditorHighlight();
+        setDirty(false);
+        updateEditorButtons();
+        elements.previewFrame.srcdoc = "";
+        await loadFiles();
+    }
+
+    // ----------------------------------------------------------------------------
+    // Insert text at the cursor position, wrapping any selected text.
+    // If there's a selection, it replaces it with before + selection + after.
+    // If no selection, inserts before + placeholder + after and selects placeholder.
+    // ----------------------------------------------------------------------------
+    function insertAtCursor(before, after, placeholder) {
+        var ta = elements.editorText;
+        var start = ta.selectionStart;
+        var end = ta.selectionEnd;
+        var selected = ta.value.substring(start, end);
+        var text = selected || placeholder || "";
+        var insert = before + text + after;
+
+        ta.focus();
+        ta.setRangeText(insert, start, end, "select");
+
+        // Select just the placeholder/text part so user can type over it
+        ta.selectionStart = start + before.length;
+        ta.selectionEnd = start + before.length + text.length;
+
+        ta.dispatchEvent(new Event("input"));
+    }
+
+    // ----------------------------------------------------------------------------
+    // Insert a prefix at the beginning of the current line (for headings, lists).
+    // ----------------------------------------------------------------------------
+    function insertLinePrefix(prefix) {
+        var ta = elements.editorText;
+        var start = ta.selectionStart;
+        var lineStart = ta.value.lastIndexOf("\n", start - 1) + 1;
+
+        ta.focus();
+        ta.setRangeText(prefix, lineStart, lineStart, "end");
+        ta.dispatchEvent(new Event("input"));
+    }
+
+    // ----------------------------------------------------------------------------
+    // Insert a block of text at the cursor position.
+    // ----------------------------------------------------------------------------
+    function insertBlock(text) {
+        var ta = elements.editorText;
+        var start = ta.selectionStart;
+
+        // Ensure we're on a new line
+        if (start > 0 && ta.value[start - 1] !== "\n") {
+            text = "\n" + text;
+        }
+
+        ta.focus();
+        ta.setRangeText(text, start, ta.selectionEnd, "end");
+        ta.dispatchEvent(new Event("input"));
+    }
+
+    // ----------------------------------------------------------------------------
+    // Handle formatting toolbar button clicks via delegation.
+    // ----------------------------------------------------------------------------
+    function bindFormatToolbar() {
+        var toolbar = document.getElementById("format-toolbar");
+        if (!toolbar) return;
+
+        toolbar.addEventListener("click", function (e) {
+            var btn = e.target.closest("button[data-action]");
+            if (!btn || !state.currentPath) return;
+
+            var action = btn.getAttribute("data-action");
+            switch (action) {
+                case "bold":
+                    insertAtCursor("**", "**", "bold text");
+                    break;
+                case "italic":
+                    insertAtCursor("*", "*", "italic text");
+                    break;
+                case "link":
+                    insertAtCursor("[", "](https://)", "link text");
+                    break;
+                case "image":
+                    openMediaPicker({
+                        title: "Insert Image",
+                        rootLabel: "images",
+                        listAction: "images-list",
+                        listKey: "images",
+                        baseUrl: config.imagesBaseUrl,
+                        showThumbnails: true,
+                        moveAction: "image-move",
+                        createFolderAction: "image-create-folder",
+                        deleteFolderAction: "image-delete-folder",
+                        buttons: [
+                            {
+                                label: "Image",
+                                icon: '<svg class="toolbar-icon" viewBox="0 0 20 20" width="16" height="16"><rect x="2" y="4" width="16" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="7" cy="9" r="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2 14l4-4 3 3 4-5 5 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
+                                callback: function (path, desc) {
+                                    insertBlock("![" + (desc || "image") + "](images/" + path + ")\n");
+                                }
+                            },
+                            {
+                                label: "Left",
+                                icon: '<svg class="toolbar-icon" viewBox="0 0 20 20" width="16" height="16"><rect x="1" y="4" width="8" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/><line x1="12" y1="6" x2="19" y2="6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><line x1="12" y1="9" x2="19" y2="9" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><line x1="12" y1="12" x2="17" y2="12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',
+                                callback: function (path, desc) {
+                                    insertBlock('\n<leftimage src="images/' + path + '" width="250px">\n' + (desc || "Description") + '\n</leftimage>\n');
+                                }
+                            },
+                            {
+                                label: "Right",
+                                icon: '<svg class="toolbar-icon" viewBox="0 0 20 20" width="16" height="16"><line x1="1" y1="6" x2="8" y2="6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><line x1="1" y1="9" x2="8" y2="9" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><line x1="1" y1="12" x2="6" y2="12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><rect x="11" y="4" width="8" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>',
+                                callback: function (path, desc) {
+                                    insertBlock('\n<rightimage src="images/' + path + '" width="250px">\n' + (desc || "Description") + '\n</rightimage>\n');
+                                }
+                            },
+                        ],
+                    });
+                    break;
+                case "file":
+                    openMediaPicker({
+                        title: "Insert File Link",
+                        rootLabel: "files",
+                        listAction: "files-list",
+                        listKey: "files",
+                        baseUrl: config.filesBaseUrl,
+                        showThumbnails: false,
+                        moveAction: "file-move",
+                        createFolderAction: "file-create-folder",
+                        deleteFolderAction: "file-delete-folder",
+                        buttons: [
+                            {
+                                label: "Insert",
+                                icon: '',
+                                callback: function (path, desc) {
+                                    insertAtCursor("[" + (desc || "Download") + "](files/" + path + ")", "", "");
+                                }
+                            },
+                        ],
+                    });
+                    break;
+                case "heading":
+                    insertLinePrefix("## ");
+                    break;
+                case "list":
+                    insertLinePrefix("- ");
+                    break;
+                case "hr":
+                    insertBlock("\n---\n");
+                    break;
+                case "hero":
+                    insertBlock("\n<hero>\n# Title\nSubtitle text\n</hero>\n");
+                    break;
+                case "cards":
+                    insertBlock("\n<cards>\n\n<card>\n### Card Title\nCard description.\n</card>\n\n<card>\n### Card Title\nCard description.\n</card>\n\n</cards>\n");
+                    break;
+                case "btn":
+                    insertAtCursor('<btn href="/">', "</btn>", "Button Text");
+                    break;
+                case "leftimage":
+                    insertBlock('\n<leftimage src="images/" width="250px">\nYour text here.\n</leftimage>\n');
+                    break;
+            }
+        });
+    }
+
+    // ----------------------------------------------------------------------------
+    // Wire up all DOM event listeners: editor input, scroll syncing, toolbar
+    // buttons, keyboard shortcuts, and the splitter.
+    // ----------------------------------------------------------------------------
+    function bindEvents() {
+        elements.editorText.addEventListener("input", function () {
+            if (!state.currentPath) {
+                return;
+            }
+            updateEditorHighlight();
+            setDirty(true);
+            updateEditorButtons();
+            scheduleAutoPreview();
+        });
+
+        elements.editorText.addEventListener("scroll", syncEditorScroll);
+
+        elements.reloadButton.addEventListener("click", function () {
+            if (!state.currentPath) {
+                return;
+            }
+            clearPreviewDebounce();
+            openFile(state.currentPath, false).catch(handleError);
+        });
+
+        elements.togglePreviewButton.addEventListener("click", function () {
+            if (!state.currentPath) {
+                return;
+            }
+            setPreviewVisibility(!state.previewVisible);
+        });
+
+        elements.saveButton.addEventListener("click", function () {
+            clearPreviewDebounce();
+            saveCurrent().catch(handleError);
+        });
+
+        elements.deleteButton.addEventListener("click", function () {
+            clearPreviewDebounce();
+            deleteCurrent().catch(handleError);
+        });
+
+        window.addEventListener("beforeunload", function (event) {
+            if (!state.dirty) {
+                return;
+            }
+            event.preventDefault();
+            event.returnValue = "";
+        });
+
+        bindSplitterEvents();
+    }
+
+    // handleError provided by EditorUtils
+
+    // ----------------------------------------------------------------------------
+    // Initialise the page editor: restore saved pane ratio, bind events, set
+    // default UI state, and load the file list.
+    // ----------------------------------------------------------------------------
+    async function init() {
+        loadPaneRatio();
+        bindEvents();
+        bindFormatToolbar();
+        setPreviewVisibility(true);
+        updateEditorButtons();
+        updateEditorHighlight();
+        var lastFile = restoreEditorSession();
+        try {
+            await loadFiles(parseInitialFileFromUrl() || lastFile);
+        } catch (error) {
+            handleError(error);
+        }
+    }
+
+    init();
+})();

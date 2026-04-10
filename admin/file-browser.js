@@ -1,0 +1,458 @@
+// Shared file browser module — provides a full sidebar UI with toolbar
+// buttons, breadcrumb navigation, folder browsing, multi-select (Ctrl/Shift),
+// drag & drop between folders, and folder create/delete.
+//
+// Usage:
+//   var browser = new FileBrowser({
+//       containerEl:      document.getElementById("my-sidebar"),
+//       rootLabel:        "content",
+//       apiUrl:           "api",
+//       primaryAction:    "new",     // "new" = prompt for name, "upload" = file picker
+//       primaryLabel:     "+ New",
+//       fileAccept:       "image/*", // only for "upload" mode
+//       showViewToggle:   false,     // show thumbs/list toggle
+//       moveAction:       "page-move",
+//       createFolderAction: "page-create-folder",
+//       deleteFolderAction: "page-delete-folder",
+//       renderFileItem:   function(file, isSelected, viewMode) { return "<html>"; },
+//       onFileClick:      function(file) { ... },
+//       onPrimaryAction:  function(name, folder) { ... }, // "new" mode: called with entered name
+//       onUpload:         function(fileObj, folder) { ... }, // "upload" mode: called with File object
+//       onSelectionChange: function(selectedPaths) { ... },
+//       onRefresh:        function() { ... },
+//   });
+//   browser.setData(files, folders);
+//   browser.render();
+
+function FileBrowser(config) {
+    "use strict";
+
+    var self = this;
+
+    // State
+    var files = [];
+    var folders = [];
+    var currentFolder = "";
+    var selectedPaths = [];
+    var lastClickedPath = null;
+    var activePath = null;
+    var viewMode = "list";
+
+    // Config
+    var containerEl = config.containerEl;
+    var rootLabel = config.rootLabel || "files";
+    var apiUrl = config.apiUrl || "api";
+    var primaryAction = config.primaryAction || "new";
+    var primaryLabel = config.primaryLabel || "+ New";
+    var fileAccept = config.fileAccept || "*/*";
+    var showViewToggle = config.showViewToggle || false;
+    var moveAction = config.moveAction || null;
+    var createFolderAction = config.createFolderAction || null;
+    var deleteFolderAction = config.deleteFolderAction || null;
+    var renderFileItem = config.renderFileItem || defaultRenderFileItem;
+    var onFileClick = config.onFileClick || function () {};
+    var onPrimaryAction = config.onPrimaryAction || function () {};
+    var onUpload = config.onUpload || function () {};
+    var onSelectionChange = config.onSelectionChange || function () {};
+    var onRefresh = config.onRefresh || function () {};
+
+    // DOM references (created in buildUI)
+    var breadcrumbEl, gridEl, deleteFolderBtn, uploadInput;
+
+    var folderSvgSmall = '<svg width="14" height="14" viewBox="0 0 20 20"><path d="M2 5a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
+
+    var escapeHtml = window.EditorUtils ? window.EditorUtils.escapeHtml : function (v) { return String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); };
+
+    function defaultRenderFileItem(file, isSelected) {
+        return '<div class="fb-file-item' + (isSelected ? " selected" : "") + '" data-path="' + escapeHtml(file.path) + '">'
+            + '<svg class="fb-file-icon" width="14" height="14" viewBox="0 0 20 20"><path d="M4 3h8l4 4v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 3v4h4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>'
+            + '<span class="fb-file-name">' + escapeHtml(file.name) + '</span>'
+            + '</div>';
+    }
+
+    var apiPost = window.EditorUtils ? window.EditorUtils.apiPost : async function () {};
+
+    // ----------------------------------------------------------------------------
+    // Build the static UI skeleton inside the container.
+    // ----------------------------------------------------------------------------
+    function buildUI() {
+        var html = '';
+
+        // Toolbar row
+        html += '<div class="fb-toolbar">';
+
+        // Primary action button (New or Upload)
+        if (primaryAction === "upload") {
+            html += '<label class="sidebar-action-btn fb-primary-btn" title="Upload">';
+            html += '<svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M10 14V4M6 8l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 14v2a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
+            html += escapeHtml(primaryLabel);
+            html += '<input type="file" class="fb-upload-input" accept="' + escapeHtml(fileAccept) + '" hidden>';
+            html += '</label>';
+        } else {
+            html += '<button type="button" class="sidebar-action-btn fb-new-btn" title="' + escapeHtml(primaryLabel) + '">'
+                + '<svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M4 3h8l4 4v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 3v4h4" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="10" y1="10" x2="10" y2="15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="7.5" y1="12.5" x2="12.5" y2="12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>'
+                + escapeHtml(primaryLabel) + '</button>';
+        }
+
+        // Folder button
+        html += '<button type="button" class="sidebar-action-btn fb-folder-btn" title="New folder">';
+        html += '<svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M2 5a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5z" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="10" y1="8" x2="10" y2="14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="7" y1="11" x2="13" y2="11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+        html += 'Folder</button>';
+
+        // Delete folder button (hidden by default)
+        html += '<button type="button" class="sidebar-action-btn btn-danger fb-delete-folder-btn" title="Delete this folder" hidden disabled>';
+        html += '<svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M5 6h10l-1 11H6L5 6z" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="3" y1="6" x2="17" y2="6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M8 6V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
+        html += 'Del Folder</button>';
+
+        // View toggle (optional, for images)
+        if (showViewToggle) {
+            html += '<div class="fb-view-toggle">';
+            html += '<button type="button" class="view-toggle-btn" data-view="thumbs" title="Thumbnails"><svg width="14" height="14" viewBox="0 0 20 20"><rect x="2" y="2" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="11" y="2" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="2" y="11" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="11" y="11" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>';
+            html += '<button type="button" class="view-toggle-btn active" data-view="list" title="List"><svg width="14" height="14" viewBox="0 0 20 20"><line x1="3" y1="5" x2="17" y2="5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="3" y1="10" x2="17" y2="10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="3" y1="15" x2="17" y2="15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>';
+            html += '</div>';
+        }
+
+        html += '</div>';
+
+        // Breadcrumb
+        html += '<div class="fb-breadcrumb images-breadcrumb"></div>';
+
+        // Grid
+        html += '<div class="fb-grid editor-file-list"></div>';
+
+        containerEl.innerHTML = html;
+
+        // Cache references
+        breadcrumbEl = containerEl.querySelector('.fb-breadcrumb');
+        gridEl = containerEl.querySelector('.fb-grid');
+        deleteFolderBtn = containerEl.querySelector('.fb-delete-folder-btn');
+        uploadInput = containerEl.querySelector('.fb-upload-input');
+
+        // Bind static events
+        var newBtn = containerEl.querySelector('.fb-new-btn');
+        if (newBtn) {
+            newBtn.addEventListener('click', function () { onPrimaryAction(currentFolder); });
+        }
+
+        if (uploadInput) {
+            uploadInput.addEventListener('change', function () {
+                if (uploadInput.files && uploadInput.files[0]) {
+                    onUpload(uploadInput.files[0], currentFolder);
+                    uploadInput.value = "";
+                }
+            });
+        }
+
+        containerEl.querySelector('.fb-folder-btn').addEventListener('click', function () {
+            self.createFolder();
+        });
+
+        deleteFolderBtn.addEventListener('click', function () {
+            self.deleteCurrentFolder();
+        });
+
+        // View toggle
+        if (showViewToggle) {
+            containerEl.querySelectorAll('.view-toggle-btn').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    viewMode = btn.getAttribute('data-view');
+                    containerEl.querySelectorAll('.view-toggle-btn').forEach(function (b) {
+                        b.classList.toggle('active', b === btn);
+                    });
+                    renderGrid();
+                });
+            });
+            // Default to list view
+            viewMode = "list";
+        }
+    }
+
+    // ----------------------------------------------------------------------------
+    // Get subfolders and files for the current folder.
+    // ----------------------------------------------------------------------------
+    function getCurrentContents() {
+        var prefix = currentFolder === "" ? "" : currentFolder + "/";
+        var subfolderSet = {};
+        var currentFiles = [];
+
+        folders.forEach(function (fp) {
+            if (prefix === "") {
+                if (fp.indexOf("/") === -1) subfolderSet[fp] = true;
+            } else {
+                if (fp.indexOf(prefix) !== 0) return;
+                var rem = fp.substring(prefix.length);
+                if (rem.indexOf("/") === -1) subfolderSet[rem] = true;
+            }
+        });
+
+        files.forEach(function (f) {
+            if (prefix !== "" && f.path.indexOf(prefix) !== 0) return;
+            var rem = prefix === "" ? f.path : f.path.substring(prefix.length);
+            if (rem.indexOf("/") === -1) currentFiles.push(f);
+        });
+
+        var folderList = Object.keys(subfolderSet).sort(function (a, b) {
+            return a.localeCompare(b, undefined, { sensitivity: "base" });
+        });
+        currentFiles.sort(function (a, b) {
+            return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+        });
+
+        return { folders: folderList, files: currentFiles };
+    }
+
+    function renderBreadcrumb() {
+        var html = '<span class="breadcrumb-item" data-folder="">' + escapeHtml(rootLabel) + '</span>';
+        if (currentFolder !== "") {
+            var parts = currentFolder.split("/");
+            var acc = "";
+            parts.forEach(function (part) {
+                acc = acc ? acc + "/" + part : part;
+                html += ' <span class="breadcrumb-sep">/</span> ';
+                html += '<span class="breadcrumb-item" data-folder="' + escapeHtml(acc) + '">' + escapeHtml(part) + '</span>';
+            });
+        }
+        breadcrumbEl.innerHTML = html;
+        breadcrumbEl.querySelectorAll(".breadcrumb-item").forEach(function (item) {
+            item.addEventListener("click", function () {
+                currentFolder = item.getAttribute("data-folder") || "";
+                self.clearSelection();
+                self.render();
+            });
+        });
+    }
+
+    function goUp() {
+        var parts = currentFolder.split("/");
+        parts.pop();
+        currentFolder = parts.join("/");
+        self.clearSelection();
+        self.render();
+    }
+
+    function goInto(folderName) {
+        currentFolder = currentFolder ? currentFolder + "/" + folderName : folderName;
+        self.clearSelection();
+        self.render();
+    }
+
+    function renderGrid() {
+        var contents = getCurrentContents();
+        var isEmpty = contents.folders.length === 0 && contents.files.length === 0;
+
+        // Update delete folder button
+        if (deleteFolderBtn) {
+            if (currentFolder === "") {
+                deleteFolderBtn.hidden = true;
+            } else {
+                deleteFolderBtn.hidden = false;
+                deleteFolderBtn.disabled = !isEmpty;
+            }
+        }
+
+        // Set grid class for view mode
+        if (showViewToggle) {
+            gridEl.className = viewMode === "thumbs" ? "fb-grid images-grid images-grid-thumbs" : "fb-grid editor-file-list";
+        }
+
+        var html = "";
+
+        // Parent (..)
+        if (currentFolder !== "") {
+            html += '<div class="fb-folder-item fb-parent-item">';
+            html += folderSvgSmall;
+            html += '<span class="fb-folder-name"><strong>..</strong></span>';
+            html += '</div>';
+        }
+
+        if (isEmpty && currentFolder !== "") {
+            html += '<p class="fb-empty">This folder is empty.</p>';
+        }
+
+        // Subfolders
+        contents.folders.forEach(function (name) {
+            html += '<div class="fb-folder-item" data-folder="' + escapeHtml(name) + '">';
+            html += folderSvgSmall;
+            html += '<span class="fb-folder-name"><strong>' + escapeHtml(name) + '</strong></span>';
+            html += '</div>';
+        });
+
+        // Files
+        contents.files.forEach(function (file) {
+            var isSelected = selectedPaths.indexOf(file.path) !== -1;
+            var isActive = file.path === activePath;
+            html += renderFileItem(file, isSelected, viewMode, isActive);
+        });
+
+        gridEl.innerHTML = html;
+
+        // Bind parent click
+        gridEl.querySelectorAll(".fb-parent-item").forEach(function (el) {
+            el.addEventListener("click", goUp);
+        });
+
+        // Bind folder clicks
+        gridEl.querySelectorAll(".fb-folder-item[data-folder]").forEach(function (el) {
+            el.addEventListener("click", function () {
+                goInto(el.getAttribute("data-folder"));
+            });
+        });
+
+        // Bind file clicks with multi-select
+        gridEl.querySelectorAll("[data-path]").forEach(function (el) {
+            el.addEventListener("click", function (e) {
+                var path = el.getAttribute("data-path");
+                var file = files.find(function (f) { return f.path === path; });
+                if (!file) return;
+
+                if (e.ctrlKey || e.metaKey) {
+                    var idx = selectedPaths.indexOf(path);
+                    if (idx !== -1) { selectedPaths.splice(idx, 1); } else { selectedPaths.push(path); }
+                    lastClickedPath = path;
+                    onSelectionChange(selectedPaths);
+                    renderGrid();
+                } else if (e.shiftKey && lastClickedPath) {
+                    var filePaths = contents.files.map(function (f) { return f.path; });
+                    var si = filePaths.indexOf(lastClickedPath);
+                    var ei = filePaths.indexOf(path);
+                    if (si !== -1 && ei !== -1) {
+                        selectedPaths = filePaths.slice(Math.min(si, ei), Math.max(si, ei) + 1);
+                    }
+                    onSelectionChange(selectedPaths);
+                    renderGrid();
+                } else {
+                    selectedPaths = [path];
+                    lastClickedPath = path;
+                    onSelectionChange(selectedPaths);
+                    onFileClick(file);
+                    renderGrid();
+                }
+            });
+        });
+
+        // Drag & drop
+        if (moveAction) {
+            gridEl.querySelectorAll("[data-path]").forEach(function (el) {
+                el.setAttribute("draggable", "true");
+                el.addEventListener("dragstart", function (e) {
+                    var path = el.getAttribute("data-path");
+                    var paths = (selectedPaths.indexOf(path) !== -1 && selectedPaths.length > 1) ? selectedPaths : [path];
+                    e.dataTransfer.setData("text/plain", JSON.stringify(paths));
+                    el.classList.add("dragging");
+                });
+                el.addEventListener("dragend", function () { el.classList.remove("dragging"); });
+            });
+
+            gridEl.querySelectorAll(".fb-folder-item, .fb-parent-item").forEach(function (el) {
+                el.addEventListener("dragover", function (e) { e.preventDefault(); el.classList.add("drop-target"); });
+                el.addEventListener("dragleave", function () { el.classList.remove("drop-target"); });
+                el.addEventListener("drop", function (e) {
+                    e.preventDefault();
+                    el.classList.remove("drop-target");
+                    var raw = e.dataTransfer.getData("text/plain");
+                    if (!raw) return;
+                    var paths;
+                    try { paths = JSON.parse(raw); } catch (_) { paths = [raw]; }
+                    if (!Array.isArray(paths) || paths.length === 0) return;
+
+                    var dest;
+                    if (el.classList.contains("fb-parent-item")) {
+                        var parts = currentFolder.split("/");
+                        parts.pop();
+                        dest = parts.join("/");
+                    } else {
+                        var fn = el.getAttribute("data-folder");
+                        dest = currentFolder ? currentFolder + "/" + fn : fn;
+                    }
+                    moveFiles(paths, dest);
+                });
+            });
+        }
+    }
+
+    async function moveFiles(paths, destFolder) {
+        try {
+            for (var i = 0; i < paths.length; i++) {
+                await apiPost(moveAction, { from: paths[i], to: destFolder });
+            }
+            self.clearSelection();
+            onRefresh();
+        } catch (err) {
+            window.alert(err.message || "Could not move file.");
+            onRefresh();
+        }
+    }
+
+    async function createFolder() {
+        if (!createFolderAction) return;
+        var name = window.prompt("New folder name:");
+        if (!name || name.trim() === "") return;
+        name = name.trim().replace(/[^a-zA-Z0-9_-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
+        if (name === "") return;
+
+        var fullPath = currentFolder ? currentFolder + "/" + name : name;
+        try {
+            await apiPost(createFolderAction, { path: fullPath });
+            currentFolder = fullPath;
+            onRefresh();
+        } catch (err) {
+            window.alert(err.message || "Could not create folder.");
+        }
+    }
+
+    async function deleteCurrentFolder() {
+        if (!deleteFolderAction || currentFolder === "") return;
+        if (!window.confirm("Delete folder \"" + currentFolder + "\"?")) return;
+        try {
+            await apiPost(deleteFolderAction, { path: currentFolder });
+            var parts = currentFolder.split("/");
+            parts.pop();
+            currentFolder = parts.join("/");
+            onRefresh();
+        } catch (err) {
+            window.alert(err.message || "Could not delete folder.");
+        }
+    }
+
+    // ---- Build the UI on construction ----
+    buildUI();
+
+    // ---- Public API ----
+
+    self.setData = function (newFiles, newFolders) {
+        files = newFiles || [];
+        folders = newFolders || [];
+    };
+
+    self.render = function () {
+        renderBreadcrumb();
+        renderGrid();
+    };
+
+    self.clearSelection = function () {
+        selectedPaths = [];
+        lastClickedPath = null;
+        onSelectionChange([]);
+    };
+
+    self.getSelectedPaths = function () { return selectedPaths.slice(); };
+    self.getCurrentFolder = function () { return currentFolder; };
+
+    self.setActivePath = function (path) {
+        activePath = path || null;
+    };
+
+    self.setSelectedPaths = function (paths) {
+        selectedPaths = Array.isArray(paths) ? paths.slice() : [];
+        lastClickedPath = selectedPaths.length ? selectedPaths[selectedPaths.length - 1] : null;
+    };
+    self.getViewMode = function () { return viewMode; };
+
+    self.createFolder = function () {
+        createFolder().catch(function (err) { window.alert(err.message || "Could not create folder."); });
+    };
+
+    self.deleteCurrentFolder = function () {
+        deleteCurrentFolder().catch(function (err) { window.alert(err.message || "Could not delete folder."); });
+    };
+}

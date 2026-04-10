@@ -1,0 +1,541 @@
+<?php
+
+declare(strict_types=1);
+
+// ----------------------------------------------------------------------------
+// Return the absolute path to the project root directory (one level up from admin/).
+// ----------------------------------------------------------------------------
+function editor_project_root(): string
+{
+    return dirname(__DIR__);
+}
+
+// ----------------------------------------------------------------------------
+// Resolve and return the absolute path to the content/ directory, throwing
+// a RuntimeException if the directory does not exist.
+// ----------------------------------------------------------------------------
+function editor_content_dir(): string
+{
+    $contentDir = realpath(editor_project_root() . '/content');
+    if ($contentDir === false || !is_dir($contentDir)) {
+        throw new RuntimeException('Content directory is unavailable.');
+    }
+
+    return str_replace('\\', '/', $contentDir);
+}
+
+// ----------------------------------------------------------------------------
+// Auto-detect the URL base path from the current script name so the editor
+// works correctly in subdirectory deployments (e.g. /blog).
+// ----------------------------------------------------------------------------
+function editor_detect_base_path(): string
+{
+    // Derive the directory from the current script's path
+    $scriptName = $_SERVER['SCRIPT_NAME'] ?? '';
+    $scriptDir = str_replace('\\', '/', dirname($scriptName));
+
+    if ($scriptDir === '' || $scriptDir === '.' || $scriptDir === '/' || $scriptDir === '\\') {
+        return '';
+    }
+
+    // Strip the trailing /admin segment since we want the project root path
+    if (substr($scriptDir, -strlen('/admin')) === '/admin') {
+        $scriptDir = substr($scriptDir, 0, -strlen('/admin')) ?: '';
+    }
+
+    $trimmed = trim($scriptDir, '/');
+    if ($trimmed === '') {
+        return '';
+    }
+
+    return '/' . $trimmed;
+}
+
+// ----------------------------------------------------------------------------
+// Rewrite root-relative href and src attributes in rendered HTML to include
+// the base path prefix, so assets and links resolve correctly in subdirectories.
+// ----------------------------------------------------------------------------
+function editor_apply_base_path_to_html(string $html, string $basePath): string
+{
+    if ($basePath === '') {
+        return $html;
+    }
+
+    // Build regex patterns that match root-relative URLs not already prefixed
+    $prefix = rtrim($basePath, '/') . '/';
+    $escapedPrefix = preg_quote(ltrim($prefix, '/'), '#');
+    $patterns = [
+        '#href="/(?!' . $escapedPrefix . ')#i',
+        '#href=\'/(?!' . $escapedPrefix . ')#i',
+        '#src="/(?!' . $escapedPrefix . ')#i',
+        '#src=\'/(?!' . $escapedPrefix . ')#i',
+    ];
+    $replacements = [
+        'href="' . $prefix,
+        'href=\'' . $prefix,
+        'src="' . $prefix,
+        'src=\'' . $prefix,
+    ];
+
+    return preg_replace($patterns, $replacements, $html) ?? $html;
+}
+
+// ----------------------------------------------------------------------------
+// Load editor credentials from config.php or environment variables.
+// Returns a [username, password] tuple; either may be empty if unconfigured.
+// ----------------------------------------------------------------------------
+/**
+ * @return array{0:string,1:string}
+ */
+function editor_auth_credentials(): array
+{
+    static $config = null;
+    if ($config === null) {
+        $configFile = __DIR__ . '/config.php';
+        $config = is_file($configFile) ? (array) require $configFile : [];
+    }
+
+    // Support both new keys (EDITOR_USER) and legacy keys (MIDL_EDITOR_USER)
+    $user = (string) ($config['EDITOR_USER'] ?? $config['MIDL_EDITOR_USER'] ?? getenv('EDITOR_USER') ?: getenv('MIDL_EDITOR_USER') ?: '');
+    $pass = (string) ($config['EDITOR_PASS'] ?? $config['MIDL_EDITOR_PASS'] ?? getenv('EDITOR_PASS') ?: getenv('MIDL_EDITOR_PASS') ?: '');
+
+    return [$user, $pass];
+}
+
+// ----------------------------------------------------------------------------
+// Check whether both a username and password have been configured for
+// HTTP Basic authentication. Returns false if either is empty.
+// ----------------------------------------------------------------------------
+function editor_auth_is_configured(): bool
+{
+    [$user, $pass] = editor_auth_credentials();
+
+    return $user !== '' && $pass !== '';
+}
+
+// ----------------------------------------------------------------------------
+// Enforce HTTP Basic authentication. If credentials are configured and the
+// request does not provide valid ones, send a 401 response and halt.
+// ----------------------------------------------------------------------------
+function editor_require_auth(): void
+{
+    [$expectedUser, $expectedPass] = editor_auth_credentials();
+
+    if ($expectedUser === '' || $expectedPass === '') {
+        return;
+    }
+
+    // Compare provided credentials against expected using constant-time comparison
+    [$providedUser, $providedPass] = editor_provided_auth_credentials();
+
+    $authorized = is_string($providedUser)
+        && is_string($providedPass)
+        && hash_equals($expectedUser, $providedUser)
+        && hash_equals($expectedPass, $providedPass);
+
+    if ($authorized) {
+        return;
+    }
+
+    // Credentials missing or incorrect: challenge the client
+    header('WWW-Authenticate: Basic realm="Content Editor"');
+    http_response_code(401);
+    header('Content-Type: text/plain; charset=UTF-8');
+    echo 'Authentication required.';
+    exit;
+}
+
+// ----------------------------------------------------------------------------
+// Extract the user-provided HTTP Basic credentials from PHP_AUTH_* server
+// variables or the raw Authorization header (for CGI/FastCGI environments).
+// ----------------------------------------------------------------------------
+/**
+ * @return array{0:?string,1:?string}
+ */
+function editor_provided_auth_credentials(): array
+{
+    $user = $_SERVER['PHP_AUTH_USER'] ?? null;
+    $pass = $_SERVER['PHP_AUTH_PW'] ?? null;
+
+    if (is_string($user) && is_string($pass)) {
+        return [$user, $pass];
+    }
+
+    // Fall back to parsing the raw Authorization header (CGI/FastCGI workaround)
+    $header = editor_get_authorization_header();
+    if ($header === null || stripos($header, 'basic ') !== 0) {
+        return [null, null];
+    }
+
+    // Decode the base64-encoded "user:pass" value
+    $encoded = trim(substr($header, 6));
+    if ($encoded === '') {
+        return [null, null];
+    }
+
+    $decoded = base64_decode($encoded, true);
+    if (!is_string($decoded) || strpos($decoded, ':') === false) {
+        return [null, null];
+    }
+
+    [$decodedUser, $decodedPass] = explode(':', $decoded, 2);
+
+    return [$decodedUser, $decodedPass];
+}
+
+// ----------------------------------------------------------------------------
+// Retrieve the Authorization header from multiple possible server variables,
+// falling back to apache_request_headers() for Apache mod_php environments.
+// ----------------------------------------------------------------------------
+function editor_get_authorization_header(): ?string
+{
+    // Check common server variable locations for the Authorization header
+    $candidates = [
+        $_SERVER['HTTP_AUTHORIZATION'] ?? null,
+        $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? null,
+        $_SERVER['Authorization'] ?? null,
+    ];
+
+    foreach ($candidates as $candidate) {
+        if (is_string($candidate) && $candidate !== '') {
+            return $candidate;
+        }
+    }
+
+    // Last resort: use Apache's own header reader if available
+    if (function_exists('apache_request_headers')) {
+        $headers = apache_request_headers();
+        if (is_array($headers)) {
+            foreach ($headers as $name => $value) {
+                if (!is_string($name) || !is_string($value)) {
+                    continue;
+                }
+                if (strtolower($name) === 'authorization' && $value !== '') {
+                    return $value;
+                }
+            }
+        }
+    }
+
+    return null;
+}
+
+// ----------------------------------------------------------------------------
+// Send a JSON response with the given payload and HTTP status code, then exit.
+// Disables caching to ensure the editor always gets fresh data.
+// ----------------------------------------------------------------------------
+/**
+ * @param array<string, mixed> $payload
+ */
+function editor_json_response(array $payload, int $status = 200): void
+{
+    http_response_code($status);
+    header('Content-Type: application/json; charset=UTF-8');
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    echo json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+// ----------------------------------------------------------------------------
+// Convenience wrapper to send a JSON error response with ok=false and exit.
+// ----------------------------------------------------------------------------
+function editor_error_response(string $message, int $status = 400): void
+{
+    // 500+ = real system error, anything else = user mistake / validation
+    if ($status >= 500) {
+        editor_log('ERROR: ' . $message);
+    } else {
+        editor_log('Warning: ' . $message);
+    }
+    editor_json_response([
+        'ok' => false,
+        'error' => $message,
+    ], $status);
+}
+
+// ----------------------------------------------------------------------------
+// Prepend a timestamped message to the top of the editor activity log file.
+// ----------------------------------------------------------------------------
+function editor_log(string $message): void
+{
+    $logFile = __DIR__ . '/editor.log';
+    $timestamp = date('Y-m-d H:i:s');
+    $line = '[' . $timestamp . '] ' . $message . "\n";
+    $existing = is_file($logFile) ? (string) file_get_contents($logFile) : '';
+    @file_put_contents($logFile, $line . $existing, LOCK_EX);
+}
+
+// ----------------------------------------------------------------------------
+// Read the first N lines from the editor activity log file (newest first).
+// ----------------------------------------------------------------------------
+function editor_log_tail(int $lines = 20): array
+{
+    $logFile = __DIR__ . '/editor.log';
+    if (!is_file($logFile)) {
+        return [];
+    }
+
+    $all = file($logFile, FILE_IGNORE_NEW_LINES);
+    if ($all === false) {
+        return [];
+    }
+
+    return array_values(array_slice($all, 0, $lines));
+}
+
+// ----------------------------------------------------------------------------
+// Sanitize and validate a user-supplied relative markdown path. Rejects
+// paths with directory traversal, non-.md extensions, or unsafe characters.
+// ----------------------------------------------------------------------------
+function editor_normalize_relative_md_path(string $path): ?string
+{
+    $normalized = str_replace('\\', '/', trim($path));
+    $normalized = ltrim($normalized, '/');
+    $normalized = preg_replace('#/+#', '/', $normalized) ?? $normalized;
+
+    if ($normalized === '') {
+        return null;
+    }
+
+    if (substr(strtolower($normalized), -3) !== '.md') {
+        return null;
+    }
+
+    if (strpos($normalized, '..') !== false) {
+        return null;
+    }
+
+    if (preg_match('#^[A-Za-z0-9._/-]+$#', $normalized) !== 1) {
+        return null;
+    }
+
+    return $normalized;
+}
+
+// ----------------------------------------------------------------------------
+// Resolve a relative markdown path to an existing file within the content
+// directory. Returns both relative and absolute paths, or null if the file
+// does not exist or escapes the content directory boundary.
+// ----------------------------------------------------------------------------
+/**
+ * @return array{relative:string,absolute:string}|null
+ */
+function editor_resolve_existing_md_path(string $path, string $contentDir): ?array
+{
+    $relative = editor_normalize_relative_md_path($path);
+    if ($relative === null) {
+        return null;
+    }
+
+    // Resolve symlinks and verify the file exists
+    $candidate = $contentDir . '/' . $relative;
+    $realPath = realpath($candidate);
+
+    if ($realPath === false || !is_file($realPath)) {
+        return null;
+    }
+
+    // Ensure the resolved path is actually inside the content directory (prevent symlink escape)
+    $absolute = str_replace('\\', '/', $realPath);
+    $contentPrefix = rtrim($contentDir, '/') . '/';
+
+    if (strpos($absolute, $contentPrefix) !== 0) {
+        return null;
+    }
+
+    return [
+        'relative' => $relative,
+        'absolute' => $absolute,
+    ];
+}
+
+// ----------------------------------------------------------------------------
+// Recursively list all .md files under the content directory, excluding
+// the .backups/ folder. Returns sorted relative paths.
+// ----------------------------------------------------------------------------
+/**
+ * @return array<int, string>
+ */
+function editor_list_md_files(string $contentDir): array
+{
+    $files = [];
+
+    // Walk the content directory tree, collecting relative paths of .md files
+    $iterator = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($contentDir, FilesystemIterator::SKIP_DOTS)
+    );
+
+    $contentPrefixLength = strlen(rtrim($contentDir, '/')) + 1;
+
+    /** @var SplFileInfo $file */
+    foreach ($iterator as $file) {
+        if (!$file->isFile()) {
+            continue;
+        }
+
+        if (strtolower($file->getExtension()) !== 'md') {
+            continue;
+        }
+
+        $absolute = str_replace('\\', '/', $file->getPathname());
+        if (strpos($absolute, '/.backups/') !== false) {
+            continue;
+        }
+
+        $relative = substr($absolute, $contentPrefixLength);
+        if (!is_string($relative) || $relative === '') {
+            continue;
+        }
+
+        $files[] = $relative;
+    }
+
+    sort($files, SORT_NATURAL | SORT_FLAG_CASE);
+
+    return $files;
+}
+
+// ----------------------------------------------------------------------------
+// List all files and folders under a media subdirectory (e.g. images, files).
+// Optionally filters by allowed extensions. Returns ['files' => [...], 'folders' => [...]].
+// ----------------------------------------------------------------------------
+function editor_list_media_dir(string $contentDir, string $subdir, ?array $allowedExts = null): array
+{
+    $baseDir = $contentDir . '/' . $subdir;
+    $files = [];
+    $folders = [];
+    if (!is_dir($baseDir)) {
+        return ['files' => $files, 'folders' => $folders];
+    }
+
+    $prefixLen = strlen(rtrim($baseDir, '/')) + 1;
+    $iterator = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($baseDir, FilesystemIterator::SKIP_DOTS),
+        RecursiveIteratorIterator::SELF_FIRST
+    );
+    foreach ($iterator as $item) {
+        $absolute = str_replace('\\', '/', $item->getPathname());
+        $relative = substr($absolute, $prefixLen);
+        if ($item->isDir()) {
+            $folders[] = $relative;
+            continue;
+        }
+        if ($allowedExts !== null) {
+            $ext = strtolower($item->getExtension());
+            if (!in_array($ext, $allowedExts, true)) continue;
+        }
+        $files[] = [
+            'path' => $relative,
+            'name' => $item->getBasename(),
+            'size' => $item->getSize(),
+            'modified' => date(DATE_ATOM, $item->getMTime()),
+        ];
+    }
+
+    usort($files, function ($a, $b) { return strcasecmp($a['path'], $b['path']); });
+    sort($folders, SORT_NATURAL | SORT_FLAG_CASE);
+    return ['files' => $files, 'folders' => $folders];
+}
+
+// ----------------------------------------------------------------------------
+// Delete a file within a media subdirectory. Validates path safety.
+// ----------------------------------------------------------------------------
+function editor_delete_media_file(string $contentDir, string $subdir, string $path): void
+{
+    if ($path === '' || strpos($path, '..') !== false) {
+        editor_error_response('Invalid file path.', 400);
+    }
+    $baseDir = $contentDir . '/' . $subdir;
+    $fullPath = realpath($baseDir . '/' . ltrim($path, '/'));
+    if ($fullPath === false || !is_file($fullPath) || strpos($fullPath, realpath($baseDir)) !== 0) {
+        editor_error_response('File not found.', 404);
+    }
+    if (!unlink($fullPath)) {
+        editor_error_response('Could not delete file.', 500);
+    }
+    editor_log('Deleted ' . $subdir . '/' . $path);
+    editor_json_response(['ok' => true, 'path' => $path]);
+}
+
+// ----------------------------------------------------------------------------
+// Move a file within a media subdirectory to a different folder.
+// ----------------------------------------------------------------------------
+function editor_move_media_file(string $contentDir, string $subdir, string $from, string $to): void
+{
+    if ($from === '' || strpos($from, '..') !== false) {
+        editor_error_response('Invalid source path.', 400);
+    }
+    $to = str_replace('\\', '/', trim($to, '/'));
+    if ($to !== '' && (strpos($to, '..') !== false || preg_match('#[^a-zA-Z0-9_/-]#', $to))) {
+        editor_error_response('Invalid destination folder.', 400);
+    }
+    $baseDir = $contentDir . '/' . $subdir;
+    $srcFull = realpath($baseDir . '/' . ltrim($from, '/'));
+    if ($srcFull === false || !is_file($srcFull) || strpos($srcFull, realpath($baseDir)) !== 0) {
+        editor_error_response('File not found.', 404);
+    }
+    $destDir = $to !== '' ? $baseDir . '/' . $to : $baseDir;
+    if (!is_dir($destDir)) {
+        editor_error_response('Destination folder not found.', 404);
+    }
+    $fileName = basename($srcFull);
+    $destFull = $destDir . '/' . $fileName;
+    $baseName = pathinfo($fileName, PATHINFO_FILENAME);
+    $ext = pathinfo($fileName, PATHINFO_EXTENSION);
+    $counter = 1;
+    while (is_file($destFull)) {
+        $destFull = $destDir . '/' . $baseName . '-' . $counter . '.' . $ext;
+        $counter++;
+    }
+    if (!rename($srcFull, $destFull)) {
+        editor_error_response('Could not move file.', 500);
+    }
+    $newRelative = $to !== '' ? $to . '/' . basename($destFull) : basename($destFull);
+    editor_log('Moved ' . $subdir . '/' . $from . ' to ' . $subdir . '/' . $newRelative);
+    editor_json_response(['ok' => true, 'from' => $from, 'to' => $newRelative]);
+}
+
+// ----------------------------------------------------------------------------
+// Create a subfolder within a media subdirectory.
+// ----------------------------------------------------------------------------
+function editor_create_media_folder(string $contentDir, string $subdir, string $path): void
+{
+    $path = str_replace('\\', '/', trim($path, '/'));
+    if ($path === '' || strpos($path, '..') !== false || preg_match('#[^a-zA-Z0-9_/-]#', $path)) {
+        editor_error_response('Invalid folder name.', 400);
+    }
+    $targetDir = $contentDir . '/' . $subdir . '/' . $path;
+    if (is_dir($targetDir)) {
+        editor_error_response('Folder already exists.', 400);
+    }
+    if (!mkdir($targetDir, 0775, true)) {
+        editor_error_response('Could not create folder.', 500);
+    }
+    editor_log('Created ' . $subdir . ' folder ' . $path);
+    editor_json_response(['ok' => true, 'path' => $path]);
+}
+
+// ----------------------------------------------------------------------------
+// Delete an empty subfolder within a media subdirectory.
+// ----------------------------------------------------------------------------
+function editor_delete_media_folder(string $contentDir, string $subdir, string $path): void
+{
+    $path = str_replace('\\', '/', trim($path, '/'));
+    if ($path === '' || strpos($path, '..') !== false) {
+        editor_error_response('Invalid folder path.', 400);
+    }
+    $baseDir = $contentDir . '/' . $subdir;
+    $targetDir = realpath($baseDir . '/' . $path);
+    if ($targetDir === false || !is_dir($targetDir) || strpos($targetDir, realpath($baseDir)) !== 0 || $targetDir === realpath($baseDir)) {
+        editor_error_response('Folder not found.', 404);
+    }
+    $entries = array_diff(scandir($targetDir) ?: [], ['.', '..']);
+    if (!empty($entries)) {
+        editor_error_response('Folder is not empty.', 400);
+    }
+    if (!rmdir($targetDir)) {
+        editor_error_response('Could not delete folder.', 500);
+    }
+    editor_log('Deleted ' . $subdir . ' folder ' . $path);
+    editor_json_response(['ok' => true, 'path' => $path]);
+}

@@ -1,0 +1,6 @@
+admin/config.php
+admin/editor.log
+content/
+.claude/
+CLAUDE.md
+REVIEW.md

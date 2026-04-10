@@ -1,0 +1,607 @@
+// Menu editor IIFE — manages loading, editing, reordering, and saving of
+// site navigation menus via a tree UI and detail panel.
+(function () {
+    "use strict";
+
+    // Editor configuration supplied by the server-rendered page
+    const config = window.EDITOR_CONFIG || {};
+
+    // Centralised mutable state for the menu editor session
+    const state = {
+        menuKey: "main",
+        menuItems: [],
+        menuSelectedId: null,
+        menuPages: [],
+        menuDirty: false,
+        menuIdCounter: 1,
+    };
+
+    // Cached references to frequently-accessed DOM elements
+    const elements = {
+        statusMessage: document.getElementById("status-message"),
+        menuFileSelect: document.getElementById("menu-file-select"),
+        menuReloadButton: document.getElementById("menu-reload-btn"),
+        menuSaveButton: document.getElementById("menu-save-btn"),
+        menuDirtyIndicator: document.getElementById("menu-dirty-indicator"),
+        menuAddButton: document.getElementById("menu-add-btn"),
+        menuTree: document.getElementById("menu-tree"),
+        menuItemTitle: document.getElementById("menu-item-title"),
+        menuItemPath: document.getElementById("menu-item-path"),
+        menuMoveUpButton: document.getElementById("menu-move-up-btn"),
+        menuMoveDownButton: document.getElementById("menu-move-down-btn"),
+        menuRemoveButton: document.getElementById("menu-remove-btn"),
+    };
+
+    // Shared utilities from editor-utils.js
+    var setStatus = EditorUtils.setStatus;
+    var apiGet = EditorUtils.apiGet;
+    var apiPost = EditorUtils.apiPost;
+    var handleError = EditorUtils.handleError;
+
+    // ----------------------------------------------------------------------------
+    // Synchronise the enabled/disabled state of all menu toolbar and detail
+    // panel buttons based on whether an item is selected and whether there are
+    // unsaved changes.
+    // ----------------------------------------------------------------------------
+    function updateMenuButtons() {
+        const hasSelection = !!state.menuSelectedId;
+        elements.menuSaveButton.disabled = !state.menuDirty;
+        elements.menuDirtyIndicator.textContent = state.menuDirty ? "Unsaved menu changes" : "";
+        elements.menuItemTitle.disabled = !hasSelection;
+        elements.menuItemPath.disabled = !hasSelection;
+        elements.menuMoveUpButton.disabled = !hasSelection;
+        elements.menuMoveDownButton.disabled = !hasSelection;
+        elements.menuRemoveButton.disabled = !hasSelection;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Generate a unique client-side ID for a menu item (used for selection
+    // tracking, not persisted to the server).
+    // ----------------------------------------------------------------------------
+    function nextMenuId() {
+        const id = "menu-item-" + state.menuIdCounter;
+        state.menuIdCounter += 1;
+        return id;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Recursively assign unique client-side IDs to a tree of menu items loaded
+    // from the server (which does not include IDs).
+    // ----------------------------------------------------------------------------
+    function assignMenuIds(items) {
+        if (!Array.isArray(items)) {
+            return [];
+        }
+        return items.map(function (item) {
+            return {
+                id: nextMenuId(),
+                title: String(item.title || ""),
+                path: String(item.path || ""),
+                children: assignMenuIds(item.children || []),
+            };
+        });
+    }
+
+    // ----------------------------------------------------------------------------
+    // Deep-clone the menu item tree, stripping client-side IDs so the result
+    // is suitable for sending to the server API.
+    // ----------------------------------------------------------------------------
+    function cloneMenuForApi(items) {
+        return items.map(function (item) {
+            return {
+                title: item.title,
+                path: item.path,
+                children: cloneMenuForApi(item.children || []),
+            };
+        });
+    }
+
+    // ----------------------------------------------------------------------------
+    // Flatten a nested menu tree into a single array (depth-first) for easy
+    // iteration.
+    // ----------------------------------------------------------------------------
+    function flattenMenuItems(items, target) {
+        for (let i = 0; i < items.length; i++) {
+            target.push(items[i]);
+            flattenMenuItems(items[i].children || [], target);
+        }
+    }
+
+    // ----------------------------------------------------------------------------
+    // Search the menu tree for a node by its client-side ID. Returns an object
+    // with the node, its parent, its index among siblings, and the siblings
+    // array, or null if not found.
+    // ----------------------------------------------------------------------------
+    function findMenuNode(items, id, parent) {
+        for (let i = 0; i < items.length; i++) {
+            const node = items[i];
+            if (node.id === id) {
+                return { node: node, parent: parent, index: i, siblings: items };
+            }
+            const found = findMenuNode(node.children || [], id, node);
+            if (found) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Convenience wrapper: find and return the info object for the currently
+    // selected menu item, or null if nothing is selected.
+    // ----------------------------------------------------------------------------
+    function selectedMenuNodeInfo() {
+        if (!state.menuSelectedId) {
+            return null;
+        }
+        return findMenuNode(state.menuItems, state.menuSelectedId, null);
+    }
+
+    // ----------------------------------------------------------------------------
+    // Derive a human-readable title from a file path by taking the filename,
+    // stripping the .md extension, and title-casing words.
+    // ----------------------------------------------------------------------------
+    function labelFromPath(path) {
+        const base = String(path || "").split("/").pop() || "";
+        return base.replace(/\.md$/i, "").replace(/[-_]/g, " ").replace(/\b\w/g, function (c) {
+            return c.toUpperCase();
+        });
+    }
+
+    // ----------------------------------------------------------------------------
+    // Mark or clear the menu's "dirty" flag and refresh button states.
+    // ----------------------------------------------------------------------------
+    function setMenuDirty(value) {
+        state.menuDirty = !!value;
+        updateMenuButtons();
+    }
+
+    // ----------------------------------------------------------------------------
+    // If there are unsaved changes, prompt the user with a confirm dialog.
+    // Returns true if it is safe to proceed (no changes or user confirmed).
+    // ----------------------------------------------------------------------------
+    function confirmDiscardMenuChanges() {
+        if (!state.menuDirty) {
+            return true;
+        }
+        return window.confirm("Discard unsaved menu changes?");
+    }
+
+    // ----------------------------------------------------------------------------
+    // Populate a <select> element with <option> elements for each available
+    // page path. Optionally includes a blank placeholder option.
+    // ----------------------------------------------------------------------------
+    function fillPageSelectOptions(selectEl, pages, includeBlank) {
+        selectEl.innerHTML = "";
+        if (includeBlank) {
+            const blank = document.createElement("option");
+            blank.value = "";
+            blank.textContent = "Select page...";
+            selectEl.appendChild(blank);
+        }
+        pages.forEach(function (page) {
+            const option = document.createElement("option");
+            option.value = page;
+            option.textContent = page;
+            selectEl.appendChild(option);
+        });
+    }
+
+    // ----------------------------------------------------------------------------
+    // Ensure a <select> contains an <option> for the given value, adding one
+    // dynamically if it is missing (handles paths not in the page list).
+    // ----------------------------------------------------------------------------
+    function ensureSelectHasValue(selectEl, value) {
+        const target = String(value || "");
+        if (target === "") {
+            return;
+        }
+        const options = Array.from(selectEl.options || []);
+        const found = options.some(function (opt) {
+            return opt.value === target;
+        });
+        if (!found) {
+            const option = document.createElement("option");
+            option.value = target;
+            option.textContent = target;
+            selectEl.appendChild(option);
+        }
+    }
+
+    // ----------------------------------------------------------------------------
+    // Rebuild the menu tree DOM from state.menuItems, highlighting the
+    // currently selected item. Uses a recursive inner renderLevel function.
+    // ----------------------------------------------------------------------------
+    function renderMenuTree() {
+        elements.menuTree.innerHTML = "";
+        if (!Array.isArray(state.menuItems) || state.menuItems.length === 0) {
+            const li = document.createElement("li");
+            li.className = "tree-empty";
+            li.textContent = "This menu is empty.";
+            elements.menuTree.appendChild(li);
+            return;
+        }
+
+        function renderLevel(items, container) {
+            items.forEach(function (item) {
+                const li = document.createElement("li");
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "menu-item-btn";
+                if (item.id === state.menuSelectedId) {
+                    button.classList.add("active");
+                }
+                button.textContent = item.title + "  (" + item.path + ")";
+                button.addEventListener("click", function () {
+                    state.menuSelectedId = item.id;
+                    renderMenuTree();
+                    renderMenuDetails();
+                    updateMenuButtons();
+                });
+                li.appendChild(button);
+                if (item.children && item.children.length > 0) {
+                    const sub = document.createElement("ul");
+                    renderLevel(item.children, sub);
+                    li.appendChild(sub);
+                }
+                container.appendChild(li);
+            });
+        }
+
+        renderLevel(state.menuItems, elements.menuTree);
+    }
+
+    // ----------------------------------------------------------------------------
+    // Populate the detail panel (title input, path select) with the currently
+    // selected menu item's data, or clear it if nothing is selected.
+    // ----------------------------------------------------------------------------
+    function renderMenuDetails() {
+        const info = selectedMenuNodeInfo();
+        if (!info) {
+            elements.menuItemTitle.value = "";
+            elements.menuItemPath.value = "";
+            updateMenuButtons();
+            return;
+        }
+        elements.menuItemTitle.value = info.node.title || "";
+        ensureSelectHasValue(elements.menuItemPath, info.node.path || "");
+        elements.menuItemPath.value = info.node.path || "";
+        updateMenuButtons();
+    }
+
+    // ----------------------------------------------------------------------------
+    // Fetch the selected menu from the server, assign client-side IDs, populate
+    // the page selects, and render the tree and detail views.
+    // ----------------------------------------------------------------------------
+    async function loadCurrentMenu() {
+        elements.menuFileSelect.value = state.menuKey;
+        // Loading menu silently
+        const response = await apiGet({
+            action: "menu-get",
+            menu: state.menuKey,
+        });
+        state.menuItems = assignMenuIds(response.items || []);
+        state.menuPages = Array.isArray(response.pages) ? response.pages : [];
+        state.menuSelectedId = state.menuItems[0] ? state.menuItems[0].id : null;
+        fillPageSelectOptions(elements.menuItemPath, state.menuPages, false);
+        setMenuDirty(false);
+        renderMenuTree();
+        renderMenuDetails();
+        // Menu loaded
+    }
+
+    // ----------------------------------------------------------------------------
+    // Save the current menu tree to the server via the API, stripping
+    // client-side IDs before sending.
+    // ----------------------------------------------------------------------------
+    async function saveCurrentMenu() {
+        // Saving menu
+        await apiPost("menu-save", {
+            menu: state.menuKey,
+            items: cloneMenuForApi(state.menuItems || []),
+            csrf: config.csrfToken || "",
+        });
+        setMenuDirty(false);
+        setStatus("Menu saved.", "ok");
+        loadLogTail();
+    }
+
+    // ----------------------------------------------------------------------------
+    // Add a new menu item using the currently selected page path. When
+    // `asChild` is true, the item is appended as a child of the selected node;
+    // otherwise it is added at the root level.
+    // ----------------------------------------------------------------------------
+    function addMenuItem(asChild, path) {
+        if (!path || path === "") {
+            return;
+        }
+
+        const newItem = {
+            id: nextMenuId(),
+            title: labelFromPath(path),
+            path: path,
+            children: [],
+        };
+
+        if (asChild) {
+            const info = selectedMenuNodeInfo();
+            if (!info) {
+                return;
+            }
+            info.node.children = info.node.children || [];
+            info.node.children.push(newItem);
+        } else {
+            state.menuItems.push(newItem);
+        }
+
+        state.menuSelectedId = newItem.id;
+        setMenuDirty(true);
+        renderMenuTree();
+        renderMenuDetails();
+    }
+
+    // ----------------------------------------------------------------------------
+    // Remove the currently selected menu item (and all its children) after
+    // user confirmation, then re-select the first remaining item.
+    // ----------------------------------------------------------------------------
+    function removeSelectedMenuItem() {
+        const info = selectedMenuNodeInfo();
+        if (!info) {
+            return;
+        }
+        if (!window.confirm("Remove this menu item and all its children?")) {
+            return;
+        }
+        info.siblings.splice(info.index, 1);
+        state.menuSelectedId = null;
+        const flattened = [];
+        flattenMenuItems(state.menuItems, flattened);
+        if (flattened[0]) {
+            state.menuSelectedId = flattened[0].id;
+        }
+        setMenuDirty(true);
+        renderMenuTree();
+        renderMenuDetails();
+    }
+
+    // ----------------------------------------------------------------------------
+    // Swap the selected menu item with its adjacent sibling in the given
+    // direction (-1 = up, +1 = down) within the same nesting level.
+    // ----------------------------------------------------------------------------
+    function moveSelectedMenuItem(direction) {
+        const info = selectedMenuNodeInfo();
+        if (!info) {
+            return;
+        }
+        const targetIndex = info.index + direction;
+        if (targetIndex < 0 || targetIndex >= info.siblings.length) {
+            return;
+        }
+        const temp = info.siblings[info.index];
+        info.siblings[info.index] = info.siblings[targetIndex];
+        info.siblings[targetIndex] = temp;
+        setMenuDirty(true);
+        renderMenuTree();
+    }
+
+    // ===================================
+    // Add Menu Item Modal
+    // ===================================
+    var addModal = {
+        overlay: document.getElementById("add-menu-modal"),
+        pageList: document.getElementById("add-menu-page-list"),
+        showAllCheckbox: document.getElementById("add-menu-show-all"),
+        hint: document.getElementById("add-menu-hint"),
+        addRootBtn: document.getElementById("add-menu-add-root"),
+        addChildBtn: document.getElementById("add-menu-add-child"),
+        cancelBtn: document.getElementById("add-menu-cancel"),
+        selectedPath: null,
+    };
+
+    // ----------------------------------------------------------------------------
+    // Collect all page paths currently referenced anywhere in the menu tree.
+    // ----------------------------------------------------------------------------
+    function collectMenuPaths(items, set) {
+        for (var i = 0; i < items.length; i++) {
+            if (items[i].path) set[items[i].path] = true;
+            if (items[i].children) collectMenuPaths(items[i].children, set);
+        }
+        return set;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Open the add-menu-item modal: reset state, render page list, show overlay.
+    // ----------------------------------------------------------------------------
+    function openAddModal() {
+        addModal.selectedPath = null;
+        addModal.hint.textContent = "";
+        addModal.showAllCheckbox.checked = false;
+        renderAddModalPages();
+        updateAddModalButtons();
+        addModal.overlay.hidden = false;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Close the add-menu-item modal without doing anything.
+    // ----------------------------------------------------------------------------
+    function closeAddModal() {
+        addModal.overlay.hidden = true;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Update the enabled/disabled state of the Add Root and Add Child buttons.
+    // ----------------------------------------------------------------------------
+    function updateAddModalButtons() {
+        var hasPage = !!addModal.selectedPath;
+        addModal.addRootBtn.disabled = !hasPage;
+        addModal.addChildBtn.disabled = !hasPage || !state.menuSelectedId;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Render the scrollable page list inside the modal, filtering out pages
+    // already in the menu unless the "show all" checkbox is ticked.
+    // ----------------------------------------------------------------------------
+    function renderAddModalPages() {
+        var inMenu = collectMenuPaths(state.menuItems, {});
+        var showAll = addModal.showAllCheckbox.checked;
+
+        var pages = state.menuPages.filter(function (page) {
+            // Hide special/internal pages that should never be in a menu
+            var basename = page.split("/").pop();
+            if (basename === "404.md" || basename.charAt(0) === "_") return false;
+
+            // Main menu: exclude course/ pages. Course menu: only course/ pages.
+            var isCourse = page.indexOf("course/") === 0;
+            if (state.menuKey === "main" && isCourse) return false;
+            if (state.menuKey === "course" && !isCourse) return false;
+
+            if (showAll) return true;
+            return !inMenu[page];
+        });
+
+        var html = "";
+        if (pages.length === 0) {
+            html = '<div class="add-menu-empty">No pages available to add.</div>';
+        } else {
+            pages.forEach(function (page) {
+                var isSelected = addModal.selectedPath === page;
+                var inMenuClass = inMenu[page] ? " in-menu" : "";
+                html += '<div class="add-menu-page-item' + (isSelected ? " selected" : "") + inMenuClass + '" data-path="' + page + '">';
+                html += '<svg class="add-menu-page-icon" width="14" height="14" viewBox="0 0 20 20"><path d="M4 3h8l4 4v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 3v4h4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
+                html += '<span>' + page + '</span>';
+                if (inMenu[page]) html += '<span class="add-menu-in-menu-badge">in menu</span>';
+                html += '</div>';
+            });
+        }
+
+        addModal.pageList.innerHTML = html;
+
+        // Bind click handlers to page items
+        addModal.pageList.querySelectorAll(".add-menu-page-item").forEach(function (item) {
+            item.addEventListener("click", function () {
+                addModal.selectedPath = item.getAttribute("data-path");
+                renderAddModalPages();
+                updateAddModalButtons();
+            });
+        });
+    }
+
+    // ----------------------------------------------------------------------------
+    // Submit: add the selected page as a root or child menu item, then close.
+    // ----------------------------------------------------------------------------
+    function submitAddModal(asChild) {
+        if (!addModal.selectedPath) {
+            addModal.hint.textContent = "Please select a page first.";
+            return;
+        }
+        addMenuItem(asChild, addModal.selectedPath);
+        closeAddModal();
+    }
+
+    // ----------------------------------------------------------------------------
+    // Bind all add-modal event listeners.
+    // ----------------------------------------------------------------------------
+    function bindAddModalEvents() {
+        addModal.cancelBtn.addEventListener("click", closeAddModal);
+
+        addModal.addRootBtn.addEventListener("click", function () {
+            submitAddModal(false);
+        });
+
+        addModal.addChildBtn.addEventListener("click", function () {
+            submitAddModal(true);
+        });
+
+        addModal.showAllCheckbox.addEventListener("change", function () {
+            addModal.selectedPath = null;
+            renderAddModalPages();
+            updateAddModalButtons();
+        });
+
+        addModal.overlay.addEventListener("click", function (e) {
+            if (e.target === addModal.overlay) closeAddModal();
+        });
+
+        document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape" && !addModal.overlay.hidden) {
+                closeAddModal();
+            }
+        });
+    }
+
+    // ----------------------------------------------------------------------------
+    // Wire up all DOM event listeners: menu file selector, reload/save buttons,
+    // add/remove/move item buttons, and inline title/path editing.
+    // ----------------------------------------------------------------------------
+    function bindEvents() {
+        elements.menuFileSelect.addEventListener("change", function () {
+            if (!confirmDiscardMenuChanges()) {
+                elements.menuFileSelect.value = state.menuKey;
+                return;
+            }
+            state.menuKey = elements.menuFileSelect.value || "main";
+            loadCurrentMenu().catch(handleError);
+        });
+
+        elements.menuReloadButton.addEventListener("click", function () {
+            if (!confirmDiscardMenuChanges()) {
+                return;
+            }
+            loadCurrentMenu().catch(handleError);
+        });
+
+        elements.menuSaveButton.addEventListener("click", function () {
+            saveCurrentMenu().catch(handleError);
+        });
+
+        elements.menuAddButton.addEventListener("click", openAddModal);
+
+        elements.menuRemoveButton.addEventListener("click", removeSelectedMenuItem);
+        elements.menuMoveUpButton.addEventListener("click", function () {
+            moveSelectedMenuItem(-1);
+        });
+        elements.menuMoveDownButton.addEventListener("click", function () {
+            moveSelectedMenuItem(1);
+        });
+
+        elements.menuItemTitle.addEventListener("input", function () {
+            const info = selectedMenuNodeInfo();
+            if (!info) {
+                return;
+            }
+            info.node.title = elements.menuItemTitle.value;
+            setMenuDirty(true);
+            renderMenuTree();
+        });
+
+        elements.menuItemPath.addEventListener("change", function () {
+            const info = selectedMenuNodeInfo();
+            if (!info) {
+                return;
+            }
+            info.node.path = elements.menuItemPath.value;
+            setMenuDirty(true);
+            renderMenuTree();
+        });
+    }
+
+    // ----------------------------------------------------------------------------
+    // handleError provided by EditorUtils
+
+    // ----------------------------------------------------------------------------
+    // Initialise the menu editor: bind events, set initial button states, and
+    // load the default menu from the server.
+    // ----------------------------------------------------------------------------
+    async function init() {
+        bindEvents();
+        bindAddModalEvents();
+        updateMenuButtons();
+        try {
+            await loadCurrentMenu();
+        } catch (error) {
+            handleError(error);
+        }
+    }
+
+    init();
+})();

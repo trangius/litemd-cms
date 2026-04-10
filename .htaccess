@@ -1,0 +1,38 @@
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # Auth API endpoint
+    RewriteRule ^auth/?$ auth.php [L,QSA]
+
+    # Editor endpoints
+    RewriteRule ^admin/editor/?$ admin/editor.php [L,QSA]
+    RewriteRule ^admin/menus/?$ admin/menus-editor.php [L,QSA]
+    RewriteRule ^admin/members/?$ admin/members-editor.php [L,QSA]
+    RewriteRule ^admin/help/?$ admin/help.php [L,QSA]
+    RewriteRule ^admin/images/?$ admin/images-editor.php [L,QSA]
+    RewriteRule ^admin/files/?$ admin/files-editor.php [L,QSA]
+    RewriteRule ^admin/api/?$ admin/api.php [L,QSA]
+
+    # Redirect legacy PHP endpoints to clean URLs
+    RewriteCond %{REQUEST_URI} !/admin/(editor|menus-editor|api)\.php$ [NC]
+    RewriteCond %{THE_REQUEST} \s/+([^\s]+)\.php[?\s] [NC]
+    RewriteRule ^ /%1 [R=301,L]
+
+    # Redirect legacy HTML endpoints to clean URLs
+    RewriteCond %{THE_REQUEST} \s/+([^\s]+)\.html[?\s] [NC]
+    RewriteRule ^ /%1 [R=301,L]
+
+    # Map images/ and files/ to content/images/ and content/files/
+    RewriteRule ^images/(.*)$ content/images/$1 [L]
+    RewriteRule ^files/(.*)$ content/files/$1 [L]
+
+    # Serve existing files and directories directly
+    RewriteCond %{REQUEST_FILENAME} -f [OR]
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteRule ^ - [L]
+
+    # Route everything else through the front controller
+    RewriteRule ^ index.php [L]
+</IfModule>
