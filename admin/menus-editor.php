@@ -1,7 +1,7 @@
 <?php
 $pageTitle = 'Menu Editor';
 $pageHeading = 'Menu Editor';
-$pageDesc = 'Edit <code>_main.menu</code> and <code>_course.menu</code> visually.';
+$pageDesc = 'Edit site navigation menus visually.';
 $activeTab = 'menus';
 $pageScripts = ['menus-editor.js'];
 
@@ -12,8 +12,7 @@ $pageContent = function () {
                 <div class="menu-toolbar-left">
                     <label for="menu-file-select">Menu file:</label>
                     <select id="menu-file-select">
-                        <option value="main">Main Menu (_main.menu)</option>
-                        <option value="course">Course Menu (_course.menu)</option>
+                        <!-- Populated dynamically from config -->
                     </select>
                     <span id="menu-dirty-indicator" aria-live="polite"></span>
                 </div>

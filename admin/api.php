@@ -375,6 +375,22 @@ function handle_get_action(string $action, string $contentDir): void
         return;
     }
 
+    // Return the list of configured menus for the menu editor dropdown
+    if ($action === 'menu-list') {
+        $menus = \LiteMD\Config::menus();
+        $menuList = [];
+        foreach ($menus as $key => $def) {
+            $menuList[] = [
+                'key'   => $key,
+                'label' => $def['label'] ?? $key,
+                'type'  => $def['type'] ?? '',
+                'file'  => $def['file'] ?? '',
+            ];
+        }
+        editor_json_response(['ok' => true, 'menus' => $menuList]);
+        return;
+    }
+
     // Retrieve parsed menu structure and available pages for the menu editor
     if ($action === 'menu-get') {
         $menuKey = (string) ($_GET['menu'] ?? 'main');

@@ -8,7 +8,7 @@
 
     // Centralised mutable state for the menu editor session
     const state = {
-        menuKey: "main",
+        menuKey: "",
         menuItems: [],
         menuSelectedId: null,
         menuPages: [],
@@ -450,11 +450,6 @@
             var basename = page.split("/").pop();
             if (basename === "404.md" || basename.charAt(0) === "_") return false;
 
-            // Main menu: exclude course/ pages. Course menu: only course/ pages.
-            var isCourse = page.indexOf("course/") === 0;
-            if (state.menuKey === "main" && isCourse) return false;
-            if (state.menuKey === "course" && !isCourse) return false;
-
             if (showAll) return true;
             return !inMenu[page];
         });
@@ -539,7 +534,7 @@
                 elements.menuFileSelect.value = state.menuKey;
                 return;
             }
-            state.menuKey = elements.menuFileSelect.value || "main";
+            state.menuKey = elements.menuFileSelect.value || "";
             loadCurrentMenu().catch(handleError);
         });
 
@@ -592,11 +587,31 @@
     // Initialise the menu editor: bind events, set initial button states, and
     // load the default menu from the server.
     // ----------------------------------------------------------------------------
+    // ----------------------------------------------------------------------------
+    // Fetch configured menus from the API and populate the dropdown select.
+    // ----------------------------------------------------------------------------
+    async function populateMenuDropdown() {
+        var response = await apiGet({ action: "menu-list" });
+        var menus = response.menus || [];
+        elements.menuFileSelect.innerHTML = "";
+        menus.forEach(function (menu) {
+            var option = document.createElement("option");
+            option.value = menu.key;
+            option.textContent = menu.label + " (" + menu.file + ")";
+            elements.menuFileSelect.appendChild(option);
+        });
+        // Default to first available menu
+        if (menus.length > 0 && !state.menuKey) {
+            state.menuKey = menus[0].key;
+        }
+    }
+
     async function init() {
         bindEvents();
         bindAddModalEvents();
         updateMenuButtons();
         try {
+            await populateMenuDropdown();
             await loadCurrentMenu();
         } catch (error) {
             handleError(error);
