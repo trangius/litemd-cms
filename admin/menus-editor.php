@@ -14,8 +14,13 @@ $pageContent = function () {
                     <select id="menu-file-select">
                         <!-- Populated dynamically from discovered menu files -->
                     </select>
-                    <button id="menu-create-btn" type="button" title="Create new sidebar menu">+ New</button>
-                    <button id="menu-delete-btn" type="button" class="danger" title="Delete this menu">Delete</button>
+                    <div class="menu-overflow-wrapper">
+                        <button id="menu-overflow-btn" type="button" class="menu-overflow-btn" aria-label="Menu actions" aria-expanded="false">&#x22EE;</button>
+                        <div class="menu-overflow-popover" id="menu-overflow-popover" hidden>
+                            <button id="menu-create-btn" type="button">New menu</button>
+                            <button id="menu-delete-btn" type="button" class="danger" disabled>Delete menu</button>
+                        </div>
+                    </div>
                     <span id="menu-dirty-indicator" aria-live="polite"></span>
                 </div>
                 <div class="menu-toolbar-actions">
@@ -28,7 +33,7 @@ $pageContent = function () {
                 <aside class="menu-tree-panel">
                     <div class="sidebar-header">
                         <span class="menu-tree-label">Menu Items</span>
-                        <button id="menu-add-btn" type="button" class="sidebar-action-btn" title="Add page to menu">+ New</button>
+                        <button id="menu-add-btn" type="button" class="sidebar-action-btn" title="Add page to menu"><svg class="toolbar-icon" viewBox="0 0 20 20"><line x1="3" y1="5" x2="11" y2="5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="3" y1="10" x2="9" y2="10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="3" y1="15" x2="11" y2="15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="15" y1="7" x2="15" y2="13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="12" y1="10" x2="18" y2="10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>New menu item</button>
                     </div>
                     <ul id="menu-tree"></ul>
                 </aside>
@@ -49,7 +54,7 @@ $pageContent = function () {
                         <button id="menu-remove-btn" type="button" class="danger"><svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M5 6h10l-1 11H6L5 6z" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="3" y1="6" x2="17" y2="6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M8 6V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Remove</button>
                     </div>
 
-                    <p class="menu-help-text">Select an item in the tree to edit. Use "+ New" to add pages to the menu.</p>
+                    <p class="menu-help-text">Select an item in the tree to edit. Use "+ New menu item" to add pages.</p>
                 </section>
             </div>
 

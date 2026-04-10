@@ -20,6 +20,8 @@
     const elements = {
         statusMessage: document.getElementById("status-message"),
         menuFileSelect: document.getElementById("menu-file-select"),
+        menuOverflowBtn: document.getElementById("menu-overflow-btn"),
+        menuOverflowPopover: document.getElementById("menu-overflow-popover"),
         menuCreateButton: document.getElementById("menu-create-btn"),
         menuDeleteButton: document.getElementById("menu-delete-btn"),
         menuReloadButton: document.getElementById("menu-reload-btn"),
@@ -531,6 +533,20 @@
     // add/remove/move item buttons, and inline title/path editing.
     // ----------------------------------------------------------------------------
     function bindEvents() {
+        // Toggle the overflow popover (kebab menu)
+        elements.menuOverflowBtn.addEventListener("click", function (e) {
+            e.stopPropagation();
+            var open = elements.menuOverflowPopover.hidden;
+            elements.menuOverflowPopover.hidden = !open;
+            elements.menuOverflowBtn.setAttribute("aria-expanded", String(open));
+        });
+
+        // Close overflow popover when clicking outside
+        document.addEventListener("click", function () {
+            elements.menuOverflowPopover.hidden = true;
+            elements.menuOverflowBtn.setAttribute("aria-expanded", "false");
+        });
+
         elements.menuFileSelect.addEventListener("change", function () {
             if (!confirmDiscardMenuChanges()) {
                 elements.menuFileSelect.value = state.menuKey;
@@ -543,6 +559,7 @@
 
         // Create a new sidebar menu
         elements.menuCreateButton.addEventListener("click", function () {
+            elements.menuOverflowPopover.hidden = true;
             var name = window.prompt("New menu name (e.g. tutorials):");
             if (!name || name.trim() === "") return;
             name = name.trim().toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
@@ -561,6 +578,7 @@
 
         // Delete the current sidebar menu (not allowed for main)
         elements.menuDeleteButton.addEventListener("click", function () {
+            elements.menuOverflowPopover.hidden = true;
             if (state.menuKey === "main") return;
             if (!window.confirm("Delete the \"" + state.menuKey + "\" menu? This cannot be undone.")) return;
             apiPost("menu-delete", { key: state.menuKey, csrf: config.csrfToken || "" })

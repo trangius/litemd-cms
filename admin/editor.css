@@ -998,6 +998,58 @@ body {
     font-size: 0.9rem;
 }
 
+/* Overflow (kebab) menu for create/delete actions */
+.menu-overflow-wrapper {
+    position: relative;
+    display: inline-block;
+}
+.menu-overflow-btn {
+    background: none;
+    border: 1px solid #c4c9d4;
+    border-radius: 4px;
+    padding: 0.25rem 0.5rem;
+    font-size: 1.1rem;
+    line-height: 1;
+    cursor: pointer;
+    color: #616e7c;
+}
+.menu-overflow-btn:hover {
+    background: #f0f2f5;
+}
+.menu-overflow-popover {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    margin-top: 4px;
+    background: #fff;
+    border: 1px solid #c4c9d4;
+    border-radius: 4px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    z-index: 50;
+    min-width: 140px;
+}
+.menu-overflow-popover button {
+    display: block;
+    width: 100%;
+    text-align: left;
+    background: none;
+    border: none;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.85rem;
+    cursor: pointer;
+    color: #1f2933;
+}
+.menu-overflow-popover button:hover:not(:disabled) {
+    background: #f0f2f5;
+}
+.menu-overflow-popover button.danger {
+    color: #b42318;
+}
+.menu-overflow-popover button:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
 .menu-toolbar-actions {
     display: flex;
     gap: 0.5rem;
