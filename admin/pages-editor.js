@@ -17,6 +17,7 @@
         previewDebounceTimer: null,
         previewRequestSeq: 0,
         previewAppliedSeq: 0,
+        justMoved: false,
     };
 
     // Cached references to frequently-accessed DOM elements
@@ -430,6 +431,16 @@
                 updateEditorButtons();
             }
         },
+        onFileMoved: function (fromPath, toPath) {
+            // Update the editor path if the currently open file was moved,
+            // preserving any unsaved content in the editor
+            if (state.currentPath === fromPath) {
+                state.justMoved = true;
+                state.currentPath = toPath;
+                elements.currentFile.textContent = toPath;
+                fileBrowser.setActivePath(toPath);
+            }
+        },
         onRefresh: function () {
             loadFiles().catch(handleError);
             if (typeof loadLogTail === "function") loadLogTail();
@@ -501,6 +512,13 @@
             pageFolders
         );
         renderFileList();
+
+        // After a move, keep the editor content as-is — just refresh the sidebar
+        if (state.justMoved) {
+            state.justMoved = false;
+            return;
+        }
+
         const target = selectPath || state.currentPath || preferredDefaultFile(state.files);
         if (target) {
             await openFile(target, true);

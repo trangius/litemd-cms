@@ -20,6 +20,7 @@
 //       onUpload:         function(fileObj, folder) { ... }, // "upload" mode: called with File object
 //       onSelectionChange: function(selectedPaths) { ... },
 //       onFolderChange:   function(folder, contents) { ... }, // called after navigating to a folder
+//       onFileMoved:      function(fromPath, toPath) { ... }, // called after each successful move
 //       onRefresh:        function() { ... },
 //   });
 //   browser.setData(files, folders);
@@ -56,6 +57,7 @@ function FileBrowser(config) {
     var onUpload = config.onUpload || function () {};
     var onSelectionChange = config.onSelectionChange || function () {};
     var onRefresh = config.onRefresh || function () {};
+    var onFileMoved = config.onFileMoved || function () {};
 
     // DOM references (created in buildUI)
     var breadcrumbEl, gridEl, deleteFolderBtn, uploadInput;
@@ -384,7 +386,8 @@ function FileBrowser(config) {
         var otherErrors = [];
         for (var i = 0; i < paths.length; i++) {
             try {
-                await apiPost(moveAction, { from: paths[i], to: destFolder });
+                var result = await apiPost(moveAction, { from: paths[i], to: destFolder });
+                onFileMoved(result.from, result.to);
             } catch (err) {
                 var msg = err.message || "";
                 var menuMatch = msg.match(/is in the (.+?) menu/);
