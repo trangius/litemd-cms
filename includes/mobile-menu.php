@@ -48,7 +48,7 @@ foreach ($sidebarMenus as $sidebarKey => $sidebar) {
 // Render the main menu as a tree list for the mobile panel, with sidebar
 // trigger data-attributes enabled so JS can handle the slide transition
 $mainMenuHtml = MenuRenderer::renderTreeMenu($mobileMainMenu, [
-    'expandActive' => false,
+    'expandActive' => true,
     'enableSidebarTriggerAttributes' => true,
 ]);
 

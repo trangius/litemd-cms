@@ -320,23 +320,45 @@
         allTreeToggles.forEach(toggle => {
             toggle.addEventListener('click', function(e) {
                 e.preventDefault();
-                const treeItem = this.closest('.tree-item');
-                const isExpanded = this.getAttribute('aria-expanded') === 'true';
-
-                if (isExpanded) {
-                    this.setAttribute('aria-expanded', 'false');
-                    treeItem.classList.remove('expanded');
-                } else {
-                    this.setAttribute('aria-expanded', 'true');
-                    treeItem.classList.add('expanded');
-                }
-
-                // Update focusable elements if in mobile menu
-                if (state.mobileMenuOpen) {
-                    updateFocusableElements();
-                }
+                toggleTreeItem(this);
             });
         });
+
+        // In the mobile panel, clicking a parent item's link text expands
+        // the submenu AND navigates to the page
+        if (elements.mobilePanel) {
+            const mobileParentLinks = elements.mobilePanel.querySelectorAll('.tree-parent > .tree-link-wrapper > .tree-link');
+            mobileParentLinks.forEach(link => {
+                link.addEventListener('click', function() {
+                    // Expand the submenu — the default link navigation still fires
+                    const toggleBtn = this.closest('.tree-link-wrapper').querySelector('.tree-toggle-btn');
+                    if (toggleBtn && toggleBtn.getAttribute('aria-expanded') !== 'true') {
+                        toggleTreeItem(toggleBtn);
+                    }
+                });
+            });
+        }
+    }
+
+    // ----------------------------------------------------------------------------
+    // Toggle a tree item's expanded/collapsed state via its toggle button.
+    // ----------------------------------------------------------------------------
+    function toggleTreeItem(toggleBtn) {
+        const treeItem = toggleBtn.closest('.tree-item');
+        const isExpanded = toggleBtn.getAttribute('aria-expanded') === 'true';
+
+        if (isExpanded) {
+            toggleBtn.setAttribute('aria-expanded', 'false');
+            treeItem.classList.remove('expanded');
+        } else {
+            toggleBtn.setAttribute('aria-expanded', 'true');
+            treeItem.classList.add('expanded');
+        }
+
+        // Update focusable elements if in mobile menu
+        if (state.mobileMenuOpen) {
+            updateFocusableElements();
+        }
     }
 
     // ===================================
