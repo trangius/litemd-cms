@@ -30,6 +30,7 @@
         paneSplitter: document.getElementById("pane-splitter"),
         previewFrame: document.getElementById("preview-frame"),
         togglePreviewButton: document.getElementById("toggle-preview-btn"),
+        historyButton: document.getElementById("history-btn"),
         reloadButton: document.getElementById("reload-btn"),
         saveButton: document.getElementById("save-btn"),
         deleteButton: document.getElementById("delete-btn"),
@@ -163,6 +164,7 @@
         const hasFile = !!state.currentPath;
         elements.togglePreviewButton.disabled = !hasFile;
         elements.togglePreviewButton.querySelector(".toggle-label").textContent = state.previewVisible ? "Hide Preview" : "Show Preview";
+        elements.historyButton.disabled = !hasFile;
         elements.reloadButton.disabled = !hasFile;
         elements.saveButton.disabled = !hasFile || !state.dirty;
         elements.deleteButton.disabled = !hasFile;
@@ -859,6 +861,280 @@
         });
     }
 
+    // ========================================================================
+    // File History Modal — shows backup versions for the current file,
+    // lets the user preview old content and restore a previous version.
+    // ========================================================================
+
+    var historyOverlay = null;
+    var historyState = { versions: [], selectedBackup: null, viewMode: "markdown", cachedContent: "" };
+    var formatSize = EditorUtils.formatSize;
+
+    // ----------------------------------------------------------------------------
+    // Create the history modal DOM (once, reused across calls).
+    // ----------------------------------------------------------------------------
+    function ensureHistoryModal() {
+        if (historyOverlay) return;
+
+        historyOverlay = document.createElement("div");
+        historyOverlay.className = "create-modal-overlay";
+        historyOverlay.hidden = true;
+        historyOverlay.innerHTML =
+            '<div class="create-modal history-modal">' +
+                '<div class="history-header">' +
+                    '<h3 class="history-title">File History</h3>' +
+                    '<button type="button" class="media-picker-close">&times;</button>' +
+                '</div>' +
+                '<div class="history-list"></div>' +
+                '<div class="history-view-toggle" hidden>' +
+                    '<button type="button" data-view="markdown" class="active">Markdown</button>' +
+                    '<button type="button" data-view="rendered">Rendered</button>' +
+                '</div>' +
+                '<div class="history-content-wrap" hidden>' +
+                    '<pre class="history-content"></pre>' +
+                    '<iframe class="history-preview-frame" hidden></iframe>' +
+                '</div>' +
+                '<div class="history-actions">' +
+                    '<button type="button" class="create-modal-btn" data-action="close">Close</button>' +
+                    '<button type="button" class="create-modal-btn create-modal-btn-primary history-restore-btn" disabled>Restore</button>' +
+                '</div>' +
+            '</div>';
+
+        document.body.appendChild(historyOverlay);
+
+        // Close on overlay background click or close button
+        historyOverlay.addEventListener("click", function (e) {
+            if (e.target === historyOverlay) closeHistory();
+        });
+        historyOverlay.querySelector(".media-picker-close").addEventListener("click", closeHistory);
+        historyOverlay.querySelector('[data-action="close"]').addEventListener("click", closeHistory);
+
+        // Close on Escape
+        document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape" && historyOverlay && !historyOverlay.hidden) closeHistory();
+        });
+
+        // Delegate clicks on version items in the list
+        historyOverlay.querySelector(".history-list").addEventListener("click", function (e) {
+            var item = e.target.closest(".history-item");
+            if (!item) return;
+            var backup = item.getAttribute("data-backup");
+            if (backup) viewHistoryVersion(backup);
+        });
+
+        // Restore button
+        historyOverlay.querySelector(".history-restore-btn").addEventListener("click", function () {
+            restoreHistoryVersion();
+        });
+
+        // View mode toggle (Markdown / Rendered)
+        historyOverlay.querySelector(".history-view-toggle").addEventListener("click", function (e) {
+            var btn = e.target.closest("button[data-view]");
+            if (!btn) return;
+            var mode = btn.getAttribute("data-view");
+            if (mode === historyState.viewMode) return;
+            setHistoryViewMode(mode);
+        });
+    }
+
+    // ----------------------------------------------------------------------------
+    // Close the history modal and reset selection state.
+    // ----------------------------------------------------------------------------
+    function closeHistory() {
+        if (historyOverlay) historyOverlay.hidden = true;
+        historyState.versions = [];
+        historyState.selectedBackup = null;
+        historyState.cachedContent = "";
+    }
+
+    // ----------------------------------------------------------------------------
+    // Switch the history content view between raw markdown and rendered preview.
+    // Renders via the preview API when switching to "rendered" mode.
+    // ----------------------------------------------------------------------------
+    function setHistoryViewMode(mode) {
+        historyState.viewMode = mode;
+
+        // Update toggle button active states
+        var toggleBtns = historyOverlay.querySelectorAll(".history-view-toggle button");
+        for (var i = 0; i < toggleBtns.length; i++) {
+            toggleBtns[i].classList.toggle("active", toggleBtns[i].getAttribute("data-view") === mode);
+        }
+
+        var contentEl = historyOverlay.querySelector(".history-content");
+        var iframeEl = historyOverlay.querySelector(".history-preview-frame");
+
+        if (mode === "markdown") {
+            contentEl.hidden = false;
+            iframeEl.hidden = true;
+        } else {
+            contentEl.hidden = true;
+            iframeEl.hidden = false;
+            renderHistoryPreview(historyState.cachedContent);
+        }
+    }
+
+    // ----------------------------------------------------------------------------
+    // Render markdown content into the history preview iframe using the same
+    // HTML wrapper as the main editor preview.
+    // ----------------------------------------------------------------------------
+    function renderHistoryPreview(markdownContent) {
+        var iframeEl = historyOverlay.querySelector(".history-preview-frame");
+        iframeEl.srcdoc = "";
+
+        apiPost("preview", { content: markdownContent }).then(function (response) {
+            var doc = [
+                "<!DOCTYPE html>",
+                "<html lang=\"en\">",
+                "<head>",
+                "<meta charset=\"UTF-8\">",
+                "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">",
+                "<base href=\"" + escapeHtml(config.previewBaseHref || "../") + "\">",
+                "<link rel=\"stylesheet\" href=\"" + escapeHtml(config.previewCssHref || "../assets/css/styles.css") + "\">",
+                "</head>",
+                "<body>",
+                "<main class=\"main-content\">",
+                response.html || "",
+                "</main>",
+                "</body>",
+                "</html>",
+            ].join("");
+            iframeEl.srcdoc = doc;
+        }).catch(function () {
+            iframeEl.srcdoc = "<p style='padding:1rem;color:#666'>Could not render preview.</p>";
+        });
+    }
+
+    // ----------------------------------------------------------------------------
+    // Open the history modal for the current file: fetch backup versions from
+    // the API and render them as a list sorted newest-first.
+    // ----------------------------------------------------------------------------
+    async function openHistory() {
+        if (!state.currentPath) return;
+        ensureHistoryModal();
+
+        historyState.selectedBackup = null;
+        var restoreBtn = historyOverlay.querySelector(".history-restore-btn");
+        restoreBtn.disabled = true;
+
+        // Update title
+        historyOverlay.querySelector(".history-title").textContent = "File History \u2014 " + state.currentPath;
+
+        // Reset view mode to markdown and hide content until a version is selected
+        historyState.viewMode = "markdown";
+        historyState.cachedContent = "";
+        var toggleBtns = historyOverlay.querySelectorAll(".history-view-toggle button");
+        for (var i = 0; i < toggleBtns.length; i++) {
+            toggleBtns[i].classList.toggle("active", toggleBtns[i].getAttribute("data-view") === "markdown");
+        }
+        historyOverlay.querySelector(".history-view-toggle").hidden = true;
+        var contentWrap = historyOverlay.querySelector(".history-content-wrap");
+        contentWrap.hidden = true;
+
+        // Show modal with loading state
+        var listEl = historyOverlay.querySelector(".history-list");
+        listEl.innerHTML = '<div class="history-empty">Loading\u2026</div>';
+        historyOverlay.hidden = false;
+
+        // Fetch versions from API
+        try {
+            var response = await apiGet({ action: "history-list", path: state.currentPath });
+            historyState.versions = response.versions || [];
+        } catch (err) {
+            listEl.innerHTML = '<div class="history-empty">Could not load history.</div>';
+            return;
+        }
+
+        // Render the list
+        if (historyState.versions.length === 0) {
+            listEl.innerHTML = '<div class="history-empty">No previous versions found.</div>';
+            return;
+        }
+
+        var html = "";
+        for (var i = 0; i < historyState.versions.length; i++) {
+            var v = historyState.versions[i];
+            html += '<div class="history-item" data-backup="' + escapeHtml(v.backup) + '">'
+                + '<span class="history-item-date">' + escapeHtml(v.date) + '</span>'
+                + '<span class="history-item-size">' + formatSize(v.size) + '</span>'
+                + '</div>';
+        }
+        listEl.innerHTML = html;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Fetch and display the content of a selected backup version. Highlights
+    // the active item in the list and shows the content in a read-only preview.
+    // ----------------------------------------------------------------------------
+    async function viewHistoryVersion(backupPath) {
+        historyState.selectedBackup = backupPath;
+
+        // Highlight the active item
+        var items = historyOverlay.querySelectorAll(".history-item");
+        for (var i = 0; i < items.length; i++) {
+            items[i].classList.toggle("active", items[i].getAttribute("data-backup") === backupPath);
+        }
+
+        // Enable restore button and show the view toggle
+        historyOverlay.querySelector(".history-restore-btn").disabled = false;
+        historyOverlay.querySelector(".history-view-toggle").hidden = false;
+
+        // Show content area with loading text
+        var contentWrap = historyOverlay.querySelector(".history-content-wrap");
+        var contentEl = historyOverlay.querySelector(".history-content");
+        var iframeEl = historyOverlay.querySelector(".history-preview-frame");
+        contentEl.textContent = "Loading\u2026";
+        contentEl.hidden = false;
+        iframeEl.hidden = true;
+        contentWrap.hidden = false;
+
+        // Fetch content
+        try {
+            var response = await apiGet({ action: "history-get", backup: backupPath });
+            historyState.cachedContent = response.content || "";
+            contentEl.textContent = historyState.cachedContent || "(empty file)";
+
+            // If currently in rendered mode, trigger the render
+            if (historyState.viewMode === "rendered") {
+                setHistoryViewMode("rendered");
+            }
+        } catch (err) {
+            historyState.cachedContent = "";
+            contentEl.textContent = "Could not load this version.";
+        }
+    }
+
+    // ----------------------------------------------------------------------------
+    // Restore the selected backup version: saves the current file as a new
+    // backup, then overwrites it with the old version's content.
+    // ----------------------------------------------------------------------------
+    async function restoreHistoryVersion() {
+        if (!state.currentPath || !historyState.selectedBackup) return;
+
+        var confirmed = window.confirm(
+            "Restore this version?\n\n" +
+            "Your current version will be saved to history first, so nothing is lost."
+        );
+        if (!confirmed) return;
+
+        try {
+            var response = await apiPost("history-restore", {
+                path: state.currentPath,
+                backup: historyState.selectedBackup,
+                csrf: config.csrfToken || "",
+            });
+
+            // Load the restored content into the editor
+            elements.editorText.value = response.content || "";
+            setDirty(false);
+            updateEditorButtons();
+            await previewCurrent();
+            setStatus("Restored " + state.currentPath + ". Previous version backed up.", "ok");
+            closeHistory();
+        } catch (err) {
+            handleError(err);
+        }
+    }
+
     // ----------------------------------------------------------------------------
     // Wire up all DOM event listeners: editor input, scroll syncing, toolbar
     // buttons, keyboard shortcuts, and the splitter.
@@ -871,6 +1147,11 @@
             setDirty(true);
             updateEditorButtons();
             scheduleAutoPreview();
+        });
+
+        elements.historyButton.addEventListener("click", function () {
+            if (!state.currentPath) return;
+            openHistory().catch(handleError);
         });
 
         elements.reloadButton.addEventListener("click", function () {

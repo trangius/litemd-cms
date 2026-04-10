@@ -1838,3 +1838,144 @@ body {
         max-height: 50vh;
     }
 }
+
+/* ===================================
+   File History Modal
+   =================================== */
+.history-modal {
+    width: 1024px;
+    max-width: 95vw;
+    height: 80vh;
+    max-height: 80vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.history-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.75rem;
+}
+
+.history-header h3 {
+    margin: 0;
+    font-size: 1.1rem;
+}
+
+.history-empty {
+    padding: 2rem;
+    text-align: center;
+    color: #526173;
+    font-size: 0.95rem;
+}
+
+.history-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    border: 1px solid #d5d8de;
+    border-radius: 4px;
+    margin-bottom: 0.75rem;
+}
+
+.history-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.5rem 0.75rem;
+    cursor: pointer;
+    border-bottom: 1px solid #eef0f3;
+    font-size: 0.9rem;
+}
+
+.history-item:last-child {
+    border-bottom: none;
+}
+
+.history-item:hover {
+    background: #f0f3f8;
+}
+
+.history-item.active {
+    background: #e0ecff;
+    font-weight: 600;
+}
+
+.history-item-date {
+    color: #1f2933;
+}
+
+.history-item-size {
+    color: #526173;
+    font-size: 0.82rem;
+    flex-shrink: 0;
+    margin-left: 1rem;
+}
+
+.history-view-toggle {
+    display: flex;
+    gap: 0;
+    margin-bottom: 0.5rem;
+}
+
+.history-view-toggle button {
+    padding: 0.35rem 0.75rem;
+    font-size: 0.82rem;
+    border: 1px solid #c4c9d4;
+    background: #fff;
+    color: #526173;
+    cursor: pointer;
+}
+
+.history-view-toggle button:first-child {
+    border-radius: 4px 0 0 4px;
+}
+
+.history-view-toggle button:last-child {
+    border-radius: 0 4px 4px 0;
+    border-left: none;
+}
+
+.history-view-toggle button.active {
+    background: #0f62fe;
+    color: #fff;
+    border-color: #0f62fe;
+}
+
+.history-view-toggle button.active + button {
+    border-left: 1px solid #c4c9d4;
+}
+
+.history-content-wrap {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    border: 1px solid #d5d8de;
+    border-radius: 4px;
+    background: #fafbfc;
+    margin-bottom: 0.75rem;
+}
+
+.history-content {
+    margin: 0;
+    padding: 0.75rem;
+    font-family: "Menlo", "Consolas", "Monaco", monospace;
+    font-size: 0.82rem;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: #1f2933;
+}
+
+.history-preview-frame {
+    width: 100%;
+    height: 100%;
+    border: none;
+}
+
+.history-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+}

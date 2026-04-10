@@ -273,6 +273,66 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         return;
     }
 
+    // Restore a backup version: save current file as backup first, then overwrite with the old version
+    if ($action === 'history-restore') {
+        $csrf = (string) ($payload['csrf'] ?? '');
+        $sessionCsrf = $_SESSION['editor_csrf'] ?? '';
+        if (!is_string($sessionCsrf) || $sessionCsrf === '' || !hash_equals($sessionCsrf, $csrf)) {
+            editor_error_response('Invalid CSRF token.', 403);
+            return;
+        }
+
+        $path = (string) ($payload['path'] ?? '');
+        $backup = (string) ($payload['backup'] ?? '');
+
+        // Validate the current file
+        $resolved = editor_resolve_existing_md_path($path, $contentDir);
+        if ($resolved === null) {
+            editor_error_response('Invalid markdown path.', 400);
+            return;
+        }
+
+        // Validate the backup path
+        if ($backup === '' || strpos($backup, '..') !== false || strpos($backup, '.backups/') !== 0 || !preg_match('/\.md\.bak$/', $backup)) {
+            editor_error_response('Invalid backup path.', 400);
+            return;
+        }
+        $absoluteBackup = rtrim($contentDir, '/') . '/' . $backup;
+        if (!is_file($absoluteBackup)) {
+            editor_error_response('Backup file not found.', 404);
+            return;
+        }
+
+        // Read the old version's content
+        $backupContent = file_get_contents($absoluteBackup);
+        if ($backupContent === false) {
+            editor_error_response('Could not read backup file.', 500);
+            return;
+        }
+
+        // Save current version as a backup before overwriting
+        $currentBackup = create_backup($resolved['absolute'], $resolved['relative'], $contentDir);
+        if ($currentBackup === null) {
+            editor_error_response('Could not create backup of current version.', 500);
+            return;
+        }
+
+        // Overwrite current file with the old version
+        if (!write_atomic($resolved['absolute'], $backupContent)) {
+            editor_error_response('Could not restore file.', 500);
+            return;
+        }
+
+        editor_log('Restored ' . $resolved['relative'] . ' from ' . $backup);
+        editor_json_response([
+            'ok' => true,
+            'path' => $resolved['relative'],
+            'content' => $backupContent,
+            'backupOfCurrent' => $currentBackup,
+        ]);
+        return;
+    }
+
     // Media folder/file actions — images and files share the same logic
     if ($action === 'image-create-folder') { editor_create_media_folder($contentDir, 'images', (string) ($payload['path'] ?? '')); return; }
     if ($action === 'image-delete-folder') { editor_delete_media_folder($contentDir, 'images', (string) ($payload['path'] ?? '')); return; }
@@ -500,6 +560,81 @@ function handle_get_action(string $action, string $contentDir): void
     if ($action === 'files-list') {
         $result = editor_list_media_dir($contentDir, 'files');
         editor_json_response(['ok' => true, 'files' => $result['files'], 'folders' => $result['folders']]);
+        return;
+    }
+
+    // List all backup versions for a specific .md file, newest first
+    if ($action === 'history-list') {
+        $requestedPath = (string) ($_GET['path'] ?? '');
+        $resolved = editor_resolve_existing_md_path($requestedPath, $contentDir);
+        if ($resolved === null) {
+            editor_error_response('Invalid markdown path.', 400);
+            return;
+        }
+
+        $relativePath = $resolved['relative'];
+        $relativeDir = dirname($relativePath);
+        $relativeDir = $relativeDir === '.' ? '' : $relativeDir;
+        $baseName = basename($relativePath, '.md');
+
+        $backupDir = rtrim($contentDir, '/') . '/.backups/' . ($relativeDir === '' ? '' : $relativeDir . '/');
+        $pattern = $baseName . '--*.md.bak';
+
+        $versions = [];
+        if (is_dir($backupDir)) {
+            $matches = glob($backupDir . $pattern);
+            if ($matches) {
+                // Sort by modification time, newest first
+                usort($matches, function ($a, $b) {
+                    return filemtime($b) - filemtime($a);
+                });
+                foreach ($matches as $file) {
+                    $fileName = basename($file);
+                    $timestampStr = '';
+                    if (preg_match('/--(\d{8}-\d{6})\.md\.bak$/', $fileName, $m)) {
+                        $timestampStr = $m[1];
+                    }
+                    $backupRelDir = '.backups/' . ($relativeDir === '' ? '' : $relativeDir . '/');
+                    $versions[] = [
+                        'backup' => $backupRelDir . $fileName,
+                        'timestamp' => $timestampStr,
+                        'date' => date('Y-m-d H:i:s', filemtime($file)),
+                        'size' => filesize($file),
+                    ];
+                }
+            }
+        }
+
+        editor_json_response([
+            'ok' => true,
+            'path' => $relativePath,
+            'versions' => $versions,
+        ]);
+        return;
+    }
+
+    // Get the content of a specific backup file (read-only)
+    if ($action === 'history-get') {
+        $backup = (string) ($_GET['backup'] ?? '');
+        if ($backup === '' || strpos($backup, '..') !== false || strpos($backup, '.backups/') !== 0 || !preg_match('/\.md\.bak$/', $backup)) {
+            editor_error_response('Invalid backup path.', 400);
+            return;
+        }
+        $absoluteBackup = rtrim($contentDir, '/') . '/' . $backup;
+        if (!is_file($absoluteBackup)) {
+            editor_error_response('Backup file not found.', 404);
+            return;
+        }
+        $content = file_get_contents($absoluteBackup);
+        if ($content === false) {
+            editor_error_response('Could not read backup file.', 500);
+            return;
+        }
+        editor_json_response([
+            'ok' => true,
+            'backup' => $backup,
+            'content' => $content,
+        ]);
         return;
     }
 
