@@ -994,6 +994,23 @@ function create_backup(string $absolutePath, string $relativePath, string $conte
         return null;
     }
 
+    // Delete oldest backups beyond the per-file limit (-1 = unlimited)
+    $maxBackups = (int) \LiteMD\Config::get('max_backups', -1);
+    if ($maxBackups >= 0) {
+        $pattern = $backupDirectory . '/' . $baseName . '--*.md.bak';
+        $existing = glob($pattern);
+        if ($existing && count($existing) > $maxBackups) {
+            // Sort oldest first by modification time
+            usort($existing, function ($a, $b) {
+                return filemtime($a) - filemtime($b);
+            });
+            $toDelete = count($existing) - $maxBackups;
+            for ($i = 0; $i < $toDelete; $i++) {
+                @unlink($existing[$i]);
+            }
+        }
+    }
+
     return $backupRelativePath;
 }
 

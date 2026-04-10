@@ -10,6 +10,9 @@ return [
     'auth_realm'     => 'Content Editor',   // text shown in HTTP Basic auth popup
     'storage_prefix' => 'litemd',           // prefix for localStorage/cookie keys
 
+    // History / backups
+    'max_backups'    => 50,                // per-file backup limit; oldest auto-deleted. -1 = unlimited (default)
+
     // Menus are auto-discovered from content/_*.menu files:
     //   _main.menu   → header navigation (always required)
     //   _*.menu      → sidebar menus (e.g. _course.menu → key "course")
