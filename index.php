@@ -343,6 +343,9 @@ if ($pageExists && $activeSlug !== null) {
         echo "    <style>:root { " . implode('; ', $themeDecls) . "; }</style>\n";
     }
 ?>
+<?php if (is_file(__DIR__ . '/custom/assets/css/custom.css')): ?>
+    <link rel="stylesheet" href="<?= htmlspecialchars($assetPrefix . '/custom/assets/css/custom.css', ENT_QUOTES, 'UTF-8') ?>">
+<?php endif; ?>
 <?php if (is_file($contentDir . '/custom.css')): ?>
     <link rel="stylesheet" href="<?= htmlspecialchars($basePath . '/content/custom.css', ENT_QUOTES, 'UTF-8') ?>">
 <?php endif; ?>
@@ -372,5 +375,8 @@ if ($pageExists && $activeSlug !== null) {
         <?= $contentHtml ?>
     </main>
     <script src="<?= htmlspecialchars($assetPrefix . '/assets/js/navigation.js', ENT_QUOTES, 'UTF-8') ?>"></script>
+<?php if (is_file(__DIR__ . '/custom/assets/js/custom.js')): ?>
+    <script src="<?= htmlspecialchars($assetPrefix . '/custom/assets/js/custom.js', ENT_QUOTES, 'UTF-8') ?>"></script>
+<?php endif; ?>
 </body>
 </html>
