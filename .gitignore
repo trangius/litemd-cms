@@ -2,6 +2,7 @@ config.php
 admin/config.php
 admin/editor.log
 content/
+custom/
 .claude/
 CLAUDE.md
 REVIEW.md

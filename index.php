@@ -5,18 +5,20 @@ declare(strict_types=1);
 // Load polyfills first so all PHP compat functions are available everywhere
 require_once __DIR__ . '/src/polyfills.php';
 
-// Load core dependencies: config, menu system, markdown parser, menu HTML renderer, auth
+// Load core dependencies: config, menu system, markdown parser, menu HTML renderer, auth, theme overlay resolver
 require_once __DIR__ . '/src/Config.php';
 require_once __DIR__ . '/src/Menu.php';
 require_once __DIR__ . '/src/MarkdownRenderer.php';
 require_once __DIR__ . '/src/MenuRenderer.php';
 require_once __DIR__ . '/src/Auth.php';
+require_once __DIR__ . '/src/Theme.php';
 
 use LiteMD\Config;
 use LiteMD\MarkdownRenderer;
 use LiteMD\MenuLoader;
 use LiteMD\MenuRenderer;
 use LiteMD\Auth;
+use LiteMD\Theme;
 
 // Start session and check authentication status
 Auth::start();
@@ -315,11 +317,13 @@ if ($pageExists && $activeSlug !== null) {
         'activeSlug' => $activeSlugForIncludes,
         'pageExists' => $pageExists,
     ];
-    include __DIR__ . '/includes/header.php';
-    include __DIR__ . '/includes/mobile-menu.php';
+    // Render core layout partials through the Theme resolver, so any of them
+    // can be shadowed by a same-named file in custom/includes/ without editing core
+    Theme::include('header.php');
+    Theme::include('mobile-menu.php');
 
     if ($showSidebar) {
-        include __DIR__ . '/includes/sidebar.php';
+        Theme::include('sidebar.php');
     }
 ?>
     <main class="main-content">
