@@ -301,6 +301,48 @@ if ($pageExists && $activeSlug !== null) {
     <title><?= htmlspecialchars($documentTitle, ENT_QUOTES, 'UTF-8') ?></title>
     <base href="<?= htmlspecialchars($baseHref, ENT_QUOTES, 'UTF-8') ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars($assetPrefix . '/assets/css/styles.css', ENT_QUOTES, 'UTF-8') ?>">
+<?php
+    // Inline theme tokens from config.php's optional `theme` section. Each key
+    // maps to a CSS custom property declared at :root in styles.css. Because
+    // this <style> block is emitted after the main stylesheet link, it overrides
+    // the defaults without anyone having to edit a CSS file. Missing keys fall
+    // through to the defaults in assets/css/styles.css.
+    $themeConfig = (array) Config::get('theme', []);
+    $themeMap = [
+        'primary_base'   => '--primary-base',
+        'primary_dark'   => '--primary-dark',
+        'primary_light'  => '--primary-light',
+        'text'           => '--text',
+        'text_light'     => '--text-light',
+        'background'     => '--background',
+        'background_alt' => '--background-alt',
+        'border'         => '--border',
+        'font_heading'   => '--font-heading',
+        'font_body'      => '--font-body',
+        'border_radius'  => '--border-radius',
+    ];
+
+    // Build the list of CSS variable declarations from whichever known keys
+    // are present in the config; skip everything we don't recognize so a typo
+    // can't inject arbitrary properties
+    $themeDecls = [];
+    foreach ($themeMap as $configKey => $cssVar) {
+        if (isset($themeConfig[$configKey]) && $themeConfig[$configKey] !== '') {
+            // Style tag contents are raw text in HTML5, so htmlspecialchars
+            // would leave literal &quot; inside the CSS and break font values.
+            // Emit values verbatim, but defensively strip "</" so a malformed
+            // config can never close the <style> tag and break out into HTML.
+            $value = str_replace('</', '', (string) $themeConfig[$configKey]);
+            $themeDecls[] = $cssVar . ': ' . $value;
+        }
+    }
+
+    // Only emit the <style> block when at least one token is overridden, so
+    // default sites stay clean and have no extra markup in <head>
+    if (!empty($themeDecls)) {
+        echo "    <style>:root { " . implode('; ', $themeDecls) . "; }</style>\n";
+    }
+?>
 <?php if (is_file($contentDir . '/custom.css')): ?>
     <link rel="stylesheet" href="<?= htmlspecialchars($basePath . '/content/custom.css', ENT_QUOTES, 'UTF-8') ?>">
 <?php endif; ?>
