@@ -51,10 +51,11 @@
     }
 
     // ----------------------------------------------------------------------------
-    // Perform a POST request to the editor API. Refreshes the log after every
-    // call. Returns parsed JSON or throws.
+    // Low-level POST to the editor API. Returns [response, payload] without
+    // any error throwing, so callers can inspect the status before deciding
+    // whether to retry.
     // ----------------------------------------------------------------------------
-    async function apiPost(action, body) {
+    async function rawApiPost(action, body) {
         const response = await fetch(config.apiUrl + "?action=" + encodeURIComponent(action), {
             method: "POST",
             credentials: "same-origin",
@@ -67,9 +68,56 @@
         const payload = await response.json().catch(function () {
             return { ok: false, error: "Invalid response from server." };
         });
+        return [response, payload];
+    }
+
+    // ----------------------------------------------------------------------------
+    // Perform a POST request to the editor API. Refreshes the log after every
+    // call. If the server rejects the request with an Invalid CSRF token error
+    // (can happen when the editor tab has been idle long enough for the
+    // session-stored token to be rotated or GC'd), transparently fetch a fresh
+    // token, update the request body and the shared EDITOR_CONFIG, and retry
+    // the call once so the user never loses their draft. Returns parsed JSON
+    // or throws.
+    // ----------------------------------------------------------------------------
+    async function apiPost(action, body) {
+        const requestBody = body || {};
+        let [response, payload] = await rawApiPost(action, requestBody);
+
+        // Detect a stale CSRF token and try to recover transparently
+        const looksLikeCsrfFailure = response.status === 403
+            && payload && typeof payload.error === "string"
+            && /csrf/i.test(payload.error);
+
+        if (looksLikeCsrfFailure) {
+            try {
+                const refresh = await fetch(config.apiUrl + "?action=csrf-refresh", {
+                    credentials: "same-origin",
+                    headers: { Accept: "application/json" },
+                });
+                const refreshPayload = await refresh.json().catch(function () { return null; });
+                if (refresh.ok && refreshPayload && refreshPayload.ok && refreshPayload.csrf) {
+                    // Update shared config so all future requests use the new token
+                    config.csrfToken = refreshPayload.csrf;
+                    if (Object.prototype.hasOwnProperty.call(requestBody, "csrf")) {
+                        requestBody.csrf = refreshPayload.csrf;
+                    }
+                    [response, payload] = await rawApiPost(action, requestBody);
+                }
+            } catch (e) {
+                // Fall through to the normal error handling below
+            }
+        }
+
         if (typeof loadLogTail === "function") loadLogTail();
         if (!response.ok || !payload.ok) {
-            throw new Error(payload.error || "Request failed.");
+            let errorMessage = payload.error || "Request failed.";
+            // Friendlier message if the retry also failed — the draft is still
+            // in the editor, so we tell the user it's safe to refresh
+            if (response.status === 403 && /csrf/i.test(errorMessage)) {
+                errorMessage = "Your session expired. Refresh the page to continue — your draft is still in the editor, so copy it first if you want to be safe.";
+            }
+            throw new Error(errorMessage);
         }
         return payload;
     }

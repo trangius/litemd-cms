@@ -14,19 +14,9 @@ require_once __DIR__ . '/../bootstrap.php';
 
 editor_require_auth();
 
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
-}
+editor_start_session();
 
-if (!isset($_SESSION['editor_csrf']) || !is_string($_SESSION['editor_csrf']) || $_SESSION['editor_csrf'] === '') {
-    try {
-        $_SESSION['editor_csrf'] = bin2hex(random_bytes(32));
-    } catch (Exception $e) {
-        $_SESSION['editor_csrf'] = sha1(uniqid('', true));
-    }
-}
-
-$csrfToken = $_SESSION['editor_csrf'];
+$csrfToken = editor_get_or_create_csrf();
 $authConfigured = editor_auth_is_configured();
 $basePath = editor_detect_base_path();
 

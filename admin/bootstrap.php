@@ -85,6 +85,64 @@ function editor_apply_base_path_to_html(string $html, string $basePath): string
 }
 
 // ----------------------------------------------------------------------------
+// Start the admin PHP session with an extended lifetime, an isolated save
+// path, and secure cookie parameters. Must be called before any $_SESSION
+// access. The long lifetime (7 days) prevents idle editor tabs from silently
+// dropping the CSRF token; the isolated save path stops other sites sharing
+// the same PHP session directory from garbage-collecting our session files
+// with their own (possibly shorter) gc_maxlifetime setting.
+// ----------------------------------------------------------------------------
+function editor_start_session(): void
+{
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        return;
+    }
+
+    // 7 days — long enough that idle editor tabs never silently lose their CSRF token
+    $lifetime = 7 * 24 * 60 * 60;
+
+    // Isolate our session files so other XAMPP sites' GC can't sweep them
+    $sessionDir = __DIR__ . '/.sessions';
+    if (!is_dir($sessionDir)) {
+        @mkdir($sessionDir, 0700, true);
+    }
+    if (is_dir($sessionDir) && is_writable($sessionDir)) {
+        session_save_path($sessionDir);
+    }
+
+    // These ini settings must be applied before session_start() to take effect
+    @ini_set('session.gc_maxlifetime', (string) $lifetime);
+    @ini_set('session.cookie_lifetime', (string) $lifetime);
+
+    session_set_cookie_params([
+        'lifetime' => $lifetime,
+        'path'     => '/',
+        'secure'   => !empty($_SERVER['HTTPS']),
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+
+    session_start();
+}
+
+// ----------------------------------------------------------------------------
+// Return the current session's CSRF token, generating and storing a new one
+// if none exists yet. Requires an active session (call editor_start_session first).
+// ----------------------------------------------------------------------------
+function editor_get_or_create_csrf(): string
+{
+    if (!isset($_SESSION['editor_csrf']) || !is_string($_SESSION['editor_csrf']) || $_SESSION['editor_csrf'] === '') {
+        try {
+            $_SESSION['editor_csrf'] = bin2hex(random_bytes(32));
+        } catch (Exception $e) {
+            $_SESSION['editor_csrf'] = sha1(uniqid('', true));
+        }
+    }
+
+    return $_SESSION['editor_csrf'];
+}
+
+// ----------------------------------------------------------------------------
 // Load editor credentials from config.php or environment variables.
 // Returns a [username, password] tuple; either may be empty if unconfigured.
 // ----------------------------------------------------------------------------

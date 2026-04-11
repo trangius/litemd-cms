@@ -14,9 +14,7 @@ use LiteMD\Database;
 // Authenticate the request before processing any API action
 editor_require_auth();
 
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
-}
+editor_start_session();
 
 // Resolve the content directory; abort early if unavailable
 try {
@@ -486,6 +484,16 @@ function handle_media_upload(string $contentDir, string $subdir, ?array $allowed
 // ----------------------------------------------------------------------------
 function handle_get_action(string $action, string $contentDir): void
 {
+    // Return a fresh CSRF token so the client can transparently recover from
+    // a rare stale-token situation (e.g. session file rotated) without losing work
+    if ($action === 'csrf-refresh') {
+        editor_json_response([
+            'ok'   => true,
+            'csrf' => editor_get_or_create_csrf(),
+        ]);
+        return;
+    }
+
     if ($action === 'list') {
         // List all .md files and all subdirectories under content/
         $files = editor_list_md_files($contentDir);

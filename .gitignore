@@ -1,6 +1,7 @@
 config.php
 admin/config.php
 admin/editor.log
+admin/.sessions/
 content/
 custom/
 .claude/
