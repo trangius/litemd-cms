@@ -349,6 +349,15 @@ if ($pageExists && $activeSlug !== null) {
         echo "    <style>:root { " . implode('; ', $themeDecls) . "; }</style>\n";
     }
 ?>
+<?php
+    // If an active theme ships its own custom.css, load it before the site-level
+    // custom.css so site rules cascade on top of theme rules. Silently skipped
+    // when no theme is active or the file does not exist.
+    $activeTheme = Theme::getActive();
+    if ($activeTheme !== null && is_file(__DIR__ . '/custom/themes/' . $activeTheme . '/assets/css/custom.css')):
+?>
+    <link rel="stylesheet" href="<?= htmlspecialchars($assetPrefix . '/custom/themes/' . $activeTheme . '/assets/css/custom.css', ENT_QUOTES, 'UTF-8') ?>">
+<?php endif; ?>
 <?php if (is_file(__DIR__ . '/custom/assets/css/custom.css')): ?>
     <link rel="stylesheet" href="<?= htmlspecialchars($assetPrefix . '/custom/assets/css/custom.css', ENT_QUOTES, 'UTF-8') ?>">
 <?php endif; ?>
@@ -388,6 +397,13 @@ if ($pageExists && $activeSlug !== null) {
         <?= $contentHtml ?>
     </main>
     <script src="<?= htmlspecialchars($assetPrefix . '/assets/js/navigation.js', ENT_QUOTES, 'UTF-8') ?>"></script>
+<?php
+    // If an active theme ships its own custom.js, load it before the site-level
+    // custom.js so the site script runs after and can override theme behavior
+    if ($activeTheme !== null && is_file(__DIR__ . '/custom/themes/' . $activeTheme . '/assets/js/custom.js')):
+?>
+    <script src="<?= htmlspecialchars($assetPrefix . '/custom/themes/' . $activeTheme . '/assets/js/custom.js', ENT_QUOTES, 'UTF-8') ?>"></script>
+<?php endif; ?>
 <?php if (is_file(__DIR__ . '/custom/assets/js/custom.js')): ?>
     <script src="<?= htmlspecialchars($assetPrefix . '/custom/assets/js/custom.js', ENT_QUOTES, 'UTF-8') ?>"></script>
 <?php endif; ?>
