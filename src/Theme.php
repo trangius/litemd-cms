@@ -86,14 +86,38 @@ final class Theme
 
     // ----------------------------------------------------------------------------
     // Same as include(), but silently returns if the partial does not exist in
-    // either location. Used for optional injection slots like head-extra.php
-    // and body-end.php where the downstream site may or may not provide one.
+    // either location. Kept for backward compatibility; new code should prefer
+    // includeStack() for injection slots so both theme- and site-level files
+    // can fire.
     // ----------------------------------------------------------------------------
     public static function includeOptional(string $name): void
     {
         $resolved = self::resolve($name);
         if ($resolved !== null) {
             self::requireWithGlobals($resolved);
+        }
+    }
+
+    // ----------------------------------------------------------------------------
+    // Run an injection slot at every layer that defines it. Unlike include(),
+    // this is additive: the active theme's version runs first (if any), then
+    // the site-level version (if any). Used by head-extra.php and body-end.php
+    // so a theme can preload a webfont AND a site can fire its analytics on
+    // the same page without one stomping on the other. No-op when neither
+    // file exists. Theme runs first so site code can override theme behavior.
+    // ----------------------------------------------------------------------------
+    public static function includeStack(string $name): void
+    {
+        self::validateName($name);
+
+        $themePath = self::themePath($name);
+        if ($themePath !== null) {
+            self::requireWithGlobals($themePath);
+        }
+
+        $sitePath = self::sitePath($name);
+        if ($sitePath !== null) {
+            self::requireWithGlobals($sitePath);
         }
     }
 
@@ -122,39 +146,57 @@ final class Theme
     //   3. includes/<name>                              — core fallback
     // Site overrides win over theme overrides so a downstream site can patch
     // a single partial without forking the whole theme it has selected.
-    // Rejects any name containing path separators or parent-directory segments
-    // as a defense against path traversal even though only core code calls this.
     // ----------------------------------------------------------------------------
     private static function resolve(string $name): ?string
+    {
+        self::validateName($name);
+        return self::sitePath($name)
+            ?? self::themePath($name)
+            ?? self::corePath($name);
+    }
+
+    // ----------------------------------------------------------------------------
+    // Reject any name containing path separators or parent-directory segments
+    // as a defense against path traversal even though only core code calls
+    // through this class. Throws on any unsafe input.
+    // ----------------------------------------------------------------------------
+    private static function validateName(string $name): void
     {
         if ($name === '' || strpos($name, '..') !== false || strpos($name, '/') !== false || strpos($name, '\\') !== false) {
             throw new \InvalidArgumentException("Invalid theme partial name: {$name}");
         }
+    }
 
-        $root = dirname(__DIR__);
+    // ----------------------------------------------------------------------------
+    // Return the absolute path to a partial under custom/includes/ if the file
+    // exists, else null. Site-level overrides have the highest precedence.
+    // ----------------------------------------------------------------------------
+    private static function sitePath(string $name): ?string
+    {
+        $path = dirname(__DIR__) . '/custom/includes/' . $name;
+        return is_file($path) ? $path : null;
+    }
 
-        // Site-level override has the highest precedence — site stays in
-        // control even when an active theme also provides this partial
-        $siteOverlay = $root . '/custom/includes/' . $name;
-        if (is_file($siteOverlay)) {
-            return $siteOverlay;
+    // ----------------------------------------------------------------------------
+    // Return the absolute path to a partial under the active theme's
+    // includes/ directory if a theme is active and the file exists, else null.
+    // ----------------------------------------------------------------------------
+    private static function themePath(string $name): ?string
+    {
+        if (self::$activeTheme === null) {
+            return null;
         }
+        $path = dirname(__DIR__) . '/custom/themes/' . self::$activeTheme . '/includes/' . $name;
+        return is_file($path) ? $path : null;
+    }
 
-        // Active theme override is checked next, only when a theme is actually
-        // selected; this is what lets a theme ship its own header.php / etc.
-        if (self::$activeTheme !== null) {
-            $themeOverlay = $root . '/custom/themes/' . self::$activeTheme . '/includes/' . $name;
-            if (is_file($themeOverlay)) {
-                return $themeOverlay;
-            }
-        }
-
-        // Core fallback last
-        $core = $root . '/includes/' . $name;
-        if (is_file($core)) {
-            return $core;
-        }
-
-        return null;
+    // ----------------------------------------------------------------------------
+    // Return the absolute path to the core includes/<name> if it exists, else
+    // null. This is the last-resort fallback when no override is defined.
+    // ----------------------------------------------------------------------------
+    private static function corePath(string $name): ?string
+    {
+        $path = dirname(__DIR__) . '/includes/' . $name;
+        return is_file($path) ? $path : null;
     }
 }

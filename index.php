@@ -368,11 +368,11 @@ if ($pageExists && $activeSlug !== null) {
     <meta name="description" content="<?= htmlspecialchars($meta['description'], ENT_QUOTES, 'UTF-8') ?>">
 <?php endif; ?>
 <?php
-    // Optional injection slot: anything in custom/includes/head-extra.php is
-    // emitted right before </head>. Lets downstream sites add analytics tags,
-    // web fonts, or extra meta without overriding a whole core partial. Silent
-    // no-op when the file does not exist.
-    Theme::includeOptional('head-extra.php');
+    // Injection slot before </head>: runs the active theme's head-extra.php
+    // first (if any) and then the site's head-extra.php (if any). Both fire
+    // when both exist, so a theme can preload a webfont AND a site can fire
+    // its analytics on the same page. Silent no-op when neither file exists.
+    Theme::includeStack('head-extra.php');
 ?>
 </head>
 <body<?= $bodyClassAttr !== '' ? ' class="' . htmlspecialchars($bodyClassAttr, ENT_QUOTES, 'UTF-8') . '"' : '' ?><?= $activeSidebarKey !== null ? ' data-active-sidebar="' . htmlspecialchars($activeSidebarKey, ENT_QUOTES, 'UTF-8') . '"' : '' ?>>
@@ -408,11 +408,12 @@ if ($pageExists && $activeSlug !== null) {
     <script src="<?= htmlspecialchars($assetPrefix . '/custom/assets/js/custom.js', ENT_QUOTES, 'UTF-8') ?>"></script>
 <?php endif; ?>
 <?php
-    // Optional injection slot: anything in custom/includes/body-end.php is
-    // emitted right before </body>. Lets downstream sites add chat widgets,
-    // trackers, or other late-loading scripts without overriding a whole
-    // core partial. Silent no-op when the file does not exist.
-    Theme::includeOptional('body-end.php');
+    // Injection slot before </body>: runs the active theme's body-end.php
+    // first (if any) and then the site's body-end.php (if any). Both fire
+    // when both exist, so a theme can drop in late-loading scripts AND a
+    // site can attach its chat widget on the same page. Silent no-op when
+    // neither file exists.
+    Theme::includeStack('body-end.php');
 ?>
 </body>
 </html>
