@@ -302,12 +302,18 @@ if ($pageExists && $activeSlug !== null) {
     <base href="<?= htmlspecialchars($baseHref, ENT_QUOTES, 'UTF-8') ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars($assetPrefix . '/assets/css/styles.css', ENT_QUOTES, 'UTF-8') ?>">
 <?php
-    // Inline theme tokens from config.php's optional `theme` section. Each key
-    // maps to a CSS custom property declared at :root in styles.css. Because
-    // this <style> block is emitted after the main stylesheet link, it overrides
-    // the defaults without anyone having to edit a CSS file. Missing keys fall
-    // through to the defaults in assets/css/styles.css.
-    $themeConfig = (array) Config::get('theme', []);
+    // Inline theme tokens. Each key maps to a CSS custom property declared at
+    // :root in styles.css. The final token map is the active theme's theme.php
+    // array merged with config.php's theme_overrides on top — so a site can
+    // pick a theme and still tweak individual colors without forking the theme.
+    // Because this <style> block is emitted after the main stylesheet link, it
+    // overrides the defaults without anyone having to edit a CSS file. Missing
+    // keys fall through to the defaults in assets/css/styles.css.
+    Theme::setActive(is_string(Config::get('theme')) ? (string) Config::get('theme') : null);
+    $themeConfig = array_merge(
+        Theme::tokens(),
+        (array) Config::get('theme_overrides', [])
+    );
     $themeMap = [
         'primary_base'   => '--primary-base',
         'primary_dark'   => '--primary-dark',

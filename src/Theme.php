@@ -10,11 +10,66 @@ namespace LiteMD;
 // The resolver checks the overlay first and falls back to core, so the core
 // repo never has to be edited and `git pull` upgrades stay painless.
 //
+// Also tracks the active named theme (a folder under custom/themes/<name>/).
+// When a theme is active, its theme.php contributes color/font tokens that
+// the front controller merges with theme_overrides from config.php.
+//
 // This class only handles the public-site includes/ directory. The admin area
 // has its own admin/includes/ directory which is not part of this overlay.
 // ----------------------------------------------------------------------------
 final class Theme
 {
+    // The name of the currently active theme folder under custom/themes/, or
+    // null when no theme is selected. Set once at front controller startup.
+    private static ?string $activeTheme = null;
+
+    // ----------------------------------------------------------------------------
+    // Set the active theme name from config. Validates the name to make sure
+    // it cannot escape custom/themes/ via traversal characters. Passing null,
+    // an empty string, or an unsafe name silently clears the active theme so
+    // the page still renders with no theme rather than crashing.
+    // ----------------------------------------------------------------------------
+    public static function setActive(?string $name): void
+    {
+        if ($name === null || $name === '') {
+            self::$activeTheme = null;
+            return;
+        }
+        if (strpos($name, '..') !== false || strpos($name, '/') !== false || strpos($name, '\\') !== false) {
+            self::$activeTheme = null;
+            return;
+        }
+        self::$activeTheme = $name;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Return the active theme name, or null if none is set.
+    // ----------------------------------------------------------------------------
+    public static function getActive(): ?string
+    {
+        return self::$activeTheme;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Load and return the active theme's color/font token array from its
+    // theme.php file. Returns an empty array if no theme is active, or the
+    // theme folder has no theme.php, or the file does not return an array.
+    // The returned array is intended to be array_merge'd with config.php's
+    // theme_overrides to produce the final inline <style> tokens.
+    // ----------------------------------------------------------------------------
+    public static function tokens(): array
+    {
+        if (self::$activeTheme === null) {
+            return [];
+        }
+        $file = dirname(__DIR__) . '/custom/themes/' . self::$activeTheme . '/theme.php';
+        if (!is_file($file)) {
+            return [];
+        }
+        $tokens = require $file;
+        return is_array($tokens) ? $tokens : [];
+    }
+
     // ----------------------------------------------------------------------------
     // Include a partial by name. Looks in custom/includes/ first, falls back to
     // the core includes/ directory. Throws if neither file exists, since this

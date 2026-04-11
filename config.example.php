@@ -17,12 +17,18 @@ return [
     //   _*.menu      → sidebar menus (e.g. _course.menu → key "course")
     // Create and manage menus through the admin menu editor.
 
-    // Theme tokens. Any key you set here overrides the matching CSS custom
-    // property declared at :root in assets/css/styles.css. All keys are
-    // optional — leave the whole 'theme' block out and the site uses the
-    // built-in defaults. Values are emitted verbatim into a <style> tag in
-    // <head>, so they must be valid CSS values (colors, font stacks, lengths).
-    // 'theme' => [
+    // Active theme. Names a folder under custom/themes/<name>/. The theme can
+    // ship its own colors/fonts (theme.php), CSS (assets/css/custom.css), JS,
+    // and even layout overrides (includes/header.php, etc.). Leave unset or
+    // null to use the built-in defaults from assets/css/styles.css.
+    // 'theme' => 'ocean',
+
+    // Per-site token overrides. Merged on top of whatever the active theme
+    // (if any) provides, so you can use a theme and still tweak individual
+    // colors or fonts without forking the theme folder. All keys are optional;
+    // values are emitted verbatim into a <style> tag in <head>, so they must
+    // be valid CSS values (colors, font stacks, lengths).
+    // 'theme_overrides' => [
     //     'primary_base'   => '#637cad',                  // accent color (links, buttons, active states)
     //     'primary_dark'   => '#4d629a',                  // hover/active variant of primary
     //     'primary_light'  => '#8396bd',                  // softer variant of primary
