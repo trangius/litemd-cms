@@ -352,6 +352,13 @@ if ($pageExists && $activeSlug !== null) {
 <?php if (!empty($meta['description'])): ?>
     <meta name="description" content="<?= htmlspecialchars($meta['description'], ENT_QUOTES, 'UTF-8') ?>">
 <?php endif; ?>
+<?php
+    // Optional injection slot: anything in custom/includes/head-extra.php is
+    // emitted right before </head>. Lets downstream sites add analytics tags,
+    // web fonts, or extra meta without overriding a whole core partial. Silent
+    // no-op when the file does not exist.
+    Theme::includeOptional('head-extra.php');
+?>
 </head>
 <body<?= $bodyClassAttr !== '' ? ' class="' . htmlspecialchars($bodyClassAttr, ENT_QUOTES, 'UTF-8') . '"' : '' ?><?= $activeSidebarKey !== null ? ' data-active-sidebar="' . htmlspecialchars($activeSidebarKey, ENT_QUOTES, 'UTF-8') . '"' : '' ?>>
 <?php
@@ -378,5 +385,12 @@ if ($pageExists && $activeSlug !== null) {
 <?php if (is_file(__DIR__ . '/custom/assets/js/custom.js')): ?>
     <script src="<?= htmlspecialchars($assetPrefix . '/custom/assets/js/custom.js', ENT_QUOTES, 'UTF-8') ?>"></script>
 <?php endif; ?>
+<?php
+    // Optional injection slot: anything in custom/includes/body-end.php is
+    // emitted right before </body>. Lets downstream sites add chat widgets,
+    // trackers, or other late-loading scripts without overriding a whole
+    // core partial. Silent no-op when the file does not exist.
+    Theme::includeOptional('body-end.php');
+?>
 </body>
 </html>
