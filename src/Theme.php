@@ -115,10 +115,15 @@ final class Theme
     }
 
     // ----------------------------------------------------------------------------
-    // Resolve a partial name to an absolute path. Returns the overlay path if
-    // present, otherwise the core path if present, otherwise null. Rejects any
-    // name containing path separators or parent-directory segments as a defense
-    // against path traversal even though only core code calls this.
+    // Resolve a partial name to an absolute path. Checks three locations in
+    // order, returning the first one that exists:
+    //   1. custom/includes/<name>                       — site override (wins)
+    //   2. custom/themes/<active>/includes/<name>       — active theme override
+    //   3. includes/<name>                              — core fallback
+    // Site overrides win over theme overrides so a downstream site can patch
+    // a single partial without forking the whole theme it has selected.
+    // Rejects any name containing path separators or parent-directory segments
+    // as a defense against path traversal even though only core code calls this.
     // ----------------------------------------------------------------------------
     private static function resolve(string $name): ?string
     {
@@ -127,11 +132,24 @@ final class Theme
         }
 
         $root = dirname(__DIR__);
-        $overlay = $root . '/custom/includes/' . $name;
-        if (is_file($overlay)) {
-            return $overlay;
+
+        // Site-level override has the highest precedence — site stays in
+        // control even when an active theme also provides this partial
+        $siteOverlay = $root . '/custom/includes/' . $name;
+        if (is_file($siteOverlay)) {
+            return $siteOverlay;
         }
 
+        // Active theme override is checked next, only when a theme is actually
+        // selected; this is what lets a theme ship its own header.php / etc.
+        if (self::$activeTheme !== null) {
+            $themeOverlay = $root . '/custom/themes/' . self::$activeTheme . '/includes/' . $name;
+            if (is_file($themeOverlay)) {
+                return $themeOverlay;
+            }
+        }
+
+        // Core fallback last
         $core = $root . '/includes/' . $name;
         if (is_file($core)) {
             return $core;
