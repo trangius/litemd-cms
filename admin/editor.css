@@ -2575,7 +2575,6 @@ body {
     border-color: #0f62fe;
 }
 .theme-card.is-active {
-    order: -1;
 }
 .theme-card.is-previewing {
     border-color: #888;

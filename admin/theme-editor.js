@@ -87,7 +87,14 @@
         if (!container) return;
         container.innerHTML = "";
 
-        themes.forEach(function (theme) {
+        // Put the active theme first so it always appears at the top
+        var sorted = themes.slice().sort(function (a, b) {
+            if (a.name === activeThemeName) return -1;
+            if (b.name === activeThemeName) return 1;
+            return 0;
+        });
+
+        sorted.forEach(function (theme) {
             var isActive = theme.name === activeThemeName;
 
             var card = document.createElement("div");
@@ -181,8 +188,40 @@
                 activeThemeName = themeName;
                 // Force the Customize tab to reload with the new theme's defaults
                 state.designLoaded = false;
-                // Re-render the card list to update active badges
-                loadThemes();
+
+                // Animate the activated card sliding to the top before re-rendering
+                var card = document.querySelector('.theme-card[data-theme="' + themeName + '"]');
+                var container = document.getElementById("themes-list");
+                if (card && container && container.firstElementChild !== card) {
+                    var cardRect = card.getBoundingClientRect();
+                    var firstRect = container.firstElementChild.getBoundingClientRect();
+                    var dy = cardRect.top - firstRect.top;
+
+                    // Slide the activated card up
+                    card.style.transition = "transform 0.35s ease";
+                    card.style.transform = "translateY(-" + dy + "px)";
+                    card.style.zIndex = "1";
+                    card.style.position = "relative";
+
+                    // Push the cards above it down to make room
+                    var siblings = Array.from(container.children);
+                    var cardIndex = siblings.indexOf(card);
+                    for (var i = 0; i < cardIndex; i++) {
+                        var sib = siblings[i];
+                        var sibHeight = sib.getBoundingClientRect().height;
+                        var gap = parseFloat(getComputedStyle(container).gap) || 0;
+                        sib.style.transition = "transform 0.35s ease";
+                        sib.style.transform = "translateY(" + (cardRect.height + gap) + "px)";
+                    }
+
+                    // After animation, re-render with new order
+                    setTimeout(function () {
+                        loadThemes();
+                    }, 380);
+                } else {
+                    loadThemes();
+                }
+
                 Utils.setStatus("Theme '" + themeName + "' activated.", "ok");
             })
             .catch(function (err) {
