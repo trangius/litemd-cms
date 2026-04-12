@@ -47,6 +47,8 @@ $pageContent = function () {
                     <div class="menu-actions-row">
                         <button id="menu-move-up-btn" type="button"><svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M10 4v12M5 9l5-5 5 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Move Up</button>
                         <button id="menu-move-down-btn" type="button"><svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M10 16V4M5 11l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Move Down</button>
+                        <button id="menu-move-out-btn" type="button"><svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M16 10H4M9 5l-5 5 5 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Move Out</button>
+                        <button id="menu-move-in-btn" type="button"><svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M4 10h12M11 5l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Move In</button>
                         <button id="menu-remove-btn" type="button" class="danger"><svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M5 6h10l-1 11H6L5 6z" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="3" y1="6" x2="17" y2="6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M8 6V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Remove</button>
                     </div>
 

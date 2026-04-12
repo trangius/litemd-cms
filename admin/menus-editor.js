@@ -32,6 +32,8 @@
         menuItemPath: document.getElementById("menu-item-path"),
         menuMoveUpButton: document.getElementById("menu-move-up-btn"),
         menuMoveDownButton: document.getElementById("menu-move-down-btn"),
+        menuMoveOutButton: document.getElementById("menu-move-out-btn"),
+        menuMoveInButton: document.getElementById("menu-move-in-btn"),
         menuRemoveButton: document.getElementById("menu-remove-btn"),
     };
 
@@ -49,8 +51,15 @@
         const hasSelection = !!state.menuSelectedId;
         elements.menuItemTitle.disabled = !hasSelection;
         elements.menuItemPath.disabled = !hasSelection;
-        elements.menuMoveUpButton.disabled = !hasSelection;
-        elements.menuMoveDownButton.disabled = !hasSelection;
+
+        // Enable/disable move and indent buttons based on the selected item's
+        // position in the tree: up/down need room in siblings, in needs a
+        // previous sibling to nest under, out needs a parent to escape from.
+        const info = hasSelection ? selectedMenuNodeInfo() : null;
+        elements.menuMoveUpButton.disabled = !info || info.index === 0;
+        elements.menuMoveDownButton.disabled = !info || info.index >= info.siblings.length - 1;
+        elements.menuMoveOutButton.disabled = !info || info.parent === null;
+        elements.menuMoveInButton.disabled = !info || info.index === 0;
         elements.menuRemoveButton.disabled = !hasSelection;
     }
 
@@ -405,6 +414,47 @@
         renderMenuTree();
     }
 
+    // ----------------------------------------------------------------------------
+    // Indent (move in) the selected menu item: make it the last child of its
+    // previous sibling. Only possible when the item is not first among siblings.
+    // ----------------------------------------------------------------------------
+    function indentSelectedMenuItem() {
+        const info = selectedMenuNodeInfo();
+        if (!info || info.index === 0) {
+            return;
+        }
+        const prevSibling = info.siblings[info.index - 1];
+        info.siblings.splice(info.index, 1);
+        if (!prevSibling.children) {
+            prevSibling.children = [];
+        }
+        prevSibling.children.push(info.node);
+        triggerAutosave();
+        renderMenuTree();
+        renderMenuDetails();
+    }
+
+    // ----------------------------------------------------------------------------
+    // Outdent (move out) the selected menu item: move it up one nesting level,
+    // inserting it right after its current parent in the parent's siblings array.
+    // Only possible when the item has a parent (is not at root level).
+    // ----------------------------------------------------------------------------
+    function outdentSelectedMenuItem() {
+        const info = selectedMenuNodeInfo();
+        if (!info || info.parent === null) {
+            return;
+        }
+        const parentInfo = findMenuNode(state.menuItems, info.parent.id, null);
+        if (!parentInfo) {
+            return;
+        }
+        info.siblings.splice(info.index, 1);
+        parentInfo.siblings.splice(parentInfo.index + 1, 0, info.node);
+        triggerAutosave();
+        renderMenuTree();
+        renderMenuDetails();
+    }
+
     // ===================================
     // Add Menu Item Modal
     // ===================================
@@ -616,6 +666,8 @@
         elements.menuMoveDownButton.addEventListener("click", function () {
             moveSelectedMenuItem(1);
         });
+        elements.menuMoveInButton.addEventListener("click", indentSelectedMenuItem);
+        elements.menuMoveOutButton.addEventListener("click", outdentSelectedMenuItem);
 
         elements.menuItemTitle.addEventListener("input", function () {
             const info = selectedMenuNodeInfo();
