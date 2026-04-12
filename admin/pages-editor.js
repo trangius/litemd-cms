@@ -41,11 +41,11 @@
     // on elements.editorText that mimics the textarea API so existing code works.
     // ----------------------------------------------------------------------------
     (function initCodeMirror() {
-        var textarea = document.getElementById("editor-text");
-        var container = textarea.parentNode;
-        var CM = window.CM;
+        const textarea = document.getElementById("editor-text");
+        const container = textarea.parentNode;
+        const CM = window.CM;
 
-        var cmView = new CM.EditorView({
+        const cmView = new CM.EditorView({
             state: CM.EditorState.create({
                 doc: "",
                 extensions: [
@@ -99,7 +99,7 @@
             setRangeText: function (text, start, end, mode) {
                 cmView.dispatch({ changes: { from: start, to: end, insert: text } });
                 if (mode === "end") {
-                    var newPos = start + text.length;
+                    const newPos = start + text.length;
                     cmView.dispatch({ selection: { anchor: newPos } });
                 } else if (mode === "select") {
                     cmView.dispatch({ selection: { anchor: start, head: start + text.length } });
@@ -115,9 +115,9 @@
     })();
 
     // Shared utilities from editor-utils.js
-    var setStatus = EditorUtils.setStatus;
-    var escapeHtml = EditorUtils.escapeHtml;
-    var handleError = EditorUtils.handleError;
+    const setStatus = EditorUtils.setStatus;
+    const escapeHtml = EditorUtils.escapeHtml;
+    const handleError = EditorUtils.handleError;
 
     // ----------------------------------------------------------------------------
     // Cancel any pending auto-preview timer so it does not fire.
@@ -143,8 +143,8 @@
         }, 350);
     }
 
-    var apiGet = EditorUtils.apiGet;
-    var apiPost = EditorUtils.apiPost;
+    const apiGet = EditorUtils.apiGet;
+    const apiPost = EditorUtils.apiPost;
 
     // ----------------------------------------------------------------------------
     // Mark or clear the editor's "dirty" flag and update the UI to reflect
@@ -394,7 +394,7 @@
     // Create the shared file browser for the sidebar. Handles folder navigation,
     // breadcrumb, drag & drop, multi-select, and folder create/delete.
     // ----------------------------------------------------------------------------
-    var fileBrowser = new FileBrowser({
+    const fileBrowser = new FileBrowser({
         containerEl: document.getElementById("pages-browser-container"),
         rootLabel: "content",
         apiUrl: config.apiUrl,
@@ -404,7 +404,7 @@
         createFolderAction: "page-create-folder",
         deleteFolderAction: "page-delete-folder",
         renderFileItem: function (file, isSelected, viewMode, isActive) {
-            var cls = "fb-file-item";
+            let cls = "fb-file-item";
             if (isSelected) cls += " selected";
             if (isActive) cls += " active";
             return '<div class="' + cls + '" data-path="' + escapeHtml(file.path) + '">'
@@ -494,7 +494,7 @@
     async function loadFiles(selectPath) {
         const response = await apiGet({ action: "list" });
         state.files = Array.isArray(response.files) ? response.files : [];
-        var pageFolders = Array.isArray(response.folders) ? response.folders : [];
+        const pageFolders = Array.isArray(response.folders) ? response.folders : [];
         fileBrowser.setData(
             state.files.map(function (f) { return { path: f, name: f.split("/").pop() }; }),
             pageFolders
@@ -630,22 +630,22 @@
     // and open it in the editor.
     // ----------------------------------------------------------------------------
     async function createNewFile() {
-        var name = window.prompt("New page name (e.g. my-page.md):");
+        let name = window.prompt("New page name (e.g. my-page.md):");
         if (!name || name.trim() === "") return;
 
         name = name.trim();
         if (!/\.md$/i.test(name)) name += ".md";
 
         // Sanitize
-        var safeName = name.replace(/\.md$/i, "").replace(/[^a-zA-Z0-9_-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
+        const safeName = name.replace(/\.md$/i, "").replace(/[^a-zA-Z0-9_-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
         if (safeName === "") return;
         name = safeName + ".md";
 
-        var folder = fileBrowser.getCurrentFolder();
-        var fullPath = folder ? folder + "/" + name : name;
+        const folder = fileBrowser.getCurrentFolder();
+        const fullPath = folder ? folder + "/" + name : name;
 
         try {
-            var response = await apiPost("create", {
+            const response = await apiPost("create", {
                 path: fullPath,
                 csrf: config.csrfToken || "",
             });
@@ -677,7 +677,7 @@
         }
 
         // File is safe to delete — ask for confirmation
-        var confirmed = window.confirm(
+        const confirmed = window.confirm(
             "Are you sure you want to delete \"" + state.currentPath + "\"?\n\n" +
             "A backup will be created, but the page will be removed from the site."
         );
@@ -687,7 +687,7 @@
 
         // Proceed with actual deletion
         try {
-            var response = await apiPost("delete", {
+            const response = await apiPost("delete", {
                 path: state.currentPath,
                 csrf: config.csrfToken || "",
             });
@@ -696,7 +696,7 @@
             setStatus("Delete cancelled.", "error");
             return;
         }
-        var backupText = response.backupPath ? " Backup: " + response.backupPath : "";
+        const backupText = response.backupPath ? " Backup: " + response.backupPath : "";
         setStatus("Deleted " + response.path + "." + backupText, "ok");
         loadLogTail();
 
@@ -715,12 +715,12 @@
     // If no selection, inserts before + placeholder + after and selects placeholder.
     // ----------------------------------------------------------------------------
     function insertAtCursor(before, after, placeholder) {
-        var ta = elements.editorText;
-        var start = ta.selectionStart;
-        var end = ta.selectionEnd;
-        var selected = ta.value.substring(start, end);
-        var text = selected || placeholder || "";
-        var insert = before + text + after;
+        const ta = elements.editorText;
+        const start = ta.selectionStart;
+        const end = ta.selectionEnd;
+        const selected = ta.value.substring(start, end);
+        const text = selected || placeholder || "";
+        const insert = before + text + after;
 
         ta.focus();
         ta.setRangeText(insert, start, end, "select");
@@ -736,9 +736,9 @@
     // Insert a prefix at the beginning of the current line (for headings, lists).
     // ----------------------------------------------------------------------------
     function insertLinePrefix(prefix) {
-        var ta = elements.editorText;
-        var start = ta.selectionStart;
-        var lineStart = ta.value.lastIndexOf("\n", start - 1) + 1;
+        const ta = elements.editorText;
+        const start = ta.selectionStart;
+        const lineStart = ta.value.lastIndexOf("\n", start - 1) + 1;
 
         ta.focus();
         ta.setRangeText(prefix, lineStart, lineStart, "end");
@@ -749,8 +749,8 @@
     // Insert a block of text at the cursor position.
     // ----------------------------------------------------------------------------
     function insertBlock(text) {
-        var ta = elements.editorText;
-        var start = ta.selectionStart;
+        const ta = elements.editorText;
+        const start = ta.selectionStart;
 
         // Ensure we're on a new line
         if (start > 0 && ta.value[start - 1] !== "\n") {
@@ -766,14 +766,14 @@
     // Handle formatting toolbar button clicks via delegation.
     // ----------------------------------------------------------------------------
     function bindFormatToolbar() {
-        var toolbar = document.getElementById("format-toolbar");
+        const toolbar = document.getElementById("format-toolbar");
         if (!toolbar) return;
 
         toolbar.addEventListener("click", function (e) {
-            var btn = e.target.closest("button[data-action]");
+            const btn = e.target.closest("button[data-action]");
             if (!btn || !state.currentPath) return;
 
-            var action = btn.getAttribute("data-action");
+            const action = btn.getAttribute("data-action");
             switch (action) {
                 case "bold":
                     insertAtCursor("**", "**", "bold text");
@@ -872,9 +872,9 @@
     // lets the user preview old content and restore a previous version.
     // ========================================================================
 
-    var historyOverlay = null;
-    var historyState = { versions: [], selectedBackup: null, viewMode: "markdown", cachedContent: "" };
-    var formatSize = EditorUtils.formatSize;
+    let historyOverlay = null;
+    const historyState = { versions: [], selectedBackup: null, viewMode: "markdown", cachedContent: "" };
+    const formatSize = EditorUtils.formatSize;
 
     // ----------------------------------------------------------------------------
     // Create the history modal DOM (once, reused across calls).
@@ -922,9 +922,9 @@
 
         // Delegate clicks on version items in the list
         historyOverlay.querySelector(".history-list").addEventListener("click", function (e) {
-            var item = e.target.closest(".history-item");
+            const item = e.target.closest(".history-item");
             if (!item) return;
-            var backup = item.getAttribute("data-backup");
+            const backup = item.getAttribute("data-backup");
             if (backup) viewHistoryVersion(backup);
         });
 
@@ -935,9 +935,9 @@
 
         // View mode toggle (Markdown / Rendered)
         historyOverlay.querySelector(".history-view-toggle").addEventListener("click", function (e) {
-            var btn = e.target.closest("button[data-view]");
+            const btn = e.target.closest("button[data-view]");
             if (!btn) return;
-            var mode = btn.getAttribute("data-view");
+            const mode = btn.getAttribute("data-view");
             if (mode === historyState.viewMode) return;
             setHistoryViewMode(mode);
         });
@@ -961,13 +961,13 @@
         historyState.viewMode = mode;
 
         // Update toggle button active states
-        var toggleBtns = historyOverlay.querySelectorAll(".history-view-toggle button");
-        for (var i = 0; i < toggleBtns.length; i++) {
+        const toggleBtns = historyOverlay.querySelectorAll(".history-view-toggle button");
+        for (let i = 0; i < toggleBtns.length; i++) {
             toggleBtns[i].classList.toggle("active", toggleBtns[i].getAttribute("data-view") === mode);
         }
 
-        var contentEl = historyOverlay.querySelector(".history-content");
-        var iframeEl = historyOverlay.querySelector(".history-preview-frame");
+        const contentEl = historyOverlay.querySelector(".history-content");
+        const iframeEl = historyOverlay.querySelector(".history-preview-frame");
 
         if (mode === "markdown") {
             contentEl.hidden = false;
@@ -984,11 +984,11 @@
     // HTML wrapper as the main editor preview.
     // ----------------------------------------------------------------------------
     function renderHistoryPreview(markdownContent) {
-        var iframeEl = historyOverlay.querySelector(".history-preview-frame");
+        const iframeEl = historyOverlay.querySelector(".history-preview-frame");
         iframeEl.srcdoc = "";
 
         apiPost("preview", { content: markdownContent }).then(function (response) {
-            var doc = [
+            const doc = [
                 "<!DOCTYPE html>",
                 "<html lang=\"en\">",
                 "<head>",
@@ -1019,7 +1019,7 @@
         ensureHistoryModal();
 
         historyState.selectedBackup = null;
-        var restoreBtn = historyOverlay.querySelector(".history-restore-btn");
+        const restoreBtn = historyOverlay.querySelector(".history-restore-btn");
         restoreBtn.disabled = true;
 
         // Update title
@@ -1028,22 +1028,22 @@
         // Reset view mode to markdown and hide content until a version is selected
         historyState.viewMode = "markdown";
         historyState.cachedContent = "";
-        var toggleBtns = historyOverlay.querySelectorAll(".history-view-toggle button");
-        for (var i = 0; i < toggleBtns.length; i++) {
+        const toggleBtns = historyOverlay.querySelectorAll(".history-view-toggle button");
+        for (let i = 0; i < toggleBtns.length; i++) {
             toggleBtns[i].classList.toggle("active", toggleBtns[i].getAttribute("data-view") === "markdown");
         }
         historyOverlay.querySelector(".history-view-toggle").hidden = true;
-        var contentWrap = historyOverlay.querySelector(".history-content-wrap");
+        const contentWrap = historyOverlay.querySelector(".history-content-wrap");
         contentWrap.hidden = true;
 
         // Show modal with loading state
-        var listEl = historyOverlay.querySelector(".history-list");
+        const listEl = historyOverlay.querySelector(".history-list");
         listEl.innerHTML = '<div class="history-empty">Loading\u2026</div>';
         historyOverlay.hidden = false;
 
         // Fetch versions from API
         try {
-            var response = await apiGet({ action: "history-list", path: state.currentPath });
+            const response = await apiGet({ action: "history-list", path: state.currentPath });
             historyState.versions = response.versions || [];
         } catch (err) {
             listEl.innerHTML = '<div class="history-empty">Could not load history.</div>';
@@ -1056,9 +1056,9 @@
             return;
         }
 
-        var html = "";
-        for (var i = 0; i < historyState.versions.length; i++) {
-            var v = historyState.versions[i];
+        let html = "";
+        for (let i = 0; i < historyState.versions.length; i++) {
+            const v = historyState.versions[i];
             html += '<div class="history-item" data-backup="' + escapeHtml(v.backup) + '">'
                 + '<span class="history-item-date">' + escapeHtml(v.date) + '</span>'
                 + '<span class="history-item-size">' + formatSize(v.size) + '</span>'
@@ -1075,8 +1075,8 @@
         historyState.selectedBackup = backupPath;
 
         // Highlight the active item
-        var items = historyOverlay.querySelectorAll(".history-item");
-        for (var i = 0; i < items.length; i++) {
+        const items = historyOverlay.querySelectorAll(".history-item");
+        for (let i = 0; i < items.length; i++) {
             items[i].classList.toggle("active", items[i].getAttribute("data-backup") === backupPath);
         }
 
@@ -1085,9 +1085,9 @@
         historyOverlay.querySelector(".history-view-toggle").hidden = false;
 
         // Show content area with loading text
-        var contentWrap = historyOverlay.querySelector(".history-content-wrap");
-        var contentEl = historyOverlay.querySelector(".history-content");
-        var iframeEl = historyOverlay.querySelector(".history-preview-frame");
+        const contentWrap = historyOverlay.querySelector(".history-content-wrap");
+        const contentEl = historyOverlay.querySelector(".history-content");
+        const iframeEl = historyOverlay.querySelector(".history-preview-frame");
         contentEl.textContent = "Loading\u2026";
         contentEl.hidden = false;
         iframeEl.hidden = true;
@@ -1095,7 +1095,7 @@
 
         // Fetch content
         try {
-            var response = await apiGet({ action: "history-get", backup: backupPath });
+            const response = await apiGet({ action: "history-get", backup: backupPath });
             historyState.cachedContent = response.content || "";
             contentEl.textContent = historyState.cachedContent || "(empty file)";
 
@@ -1116,14 +1116,14 @@
     async function restoreHistoryVersion() {
         if (!state.currentPath || !historyState.selectedBackup) return;
 
-        var confirmed = window.confirm(
+        const confirmed = window.confirm(
             "Restore this version?\n\n" +
             "Your current version will be saved to history first, so nothing is lost."
         );
         if (!confirmed) return;
 
         try {
-            var response = await apiPost("history-restore", {
+            const response = await apiPost("history-restore", {
                 path: state.currentPath,
                 backup: historyState.selectedBackup,
                 csrf: config.csrfToken || "",
@@ -1208,7 +1208,7 @@
         bindFormatToolbar();
         setPreviewVisibility(true);
         updateEditorButtons();
-        var lastFile = restoreEditorSession();
+        const lastFile = restoreEditorSession();
         try {
             await loadFiles(parseInitialFileFromUrl() || lastFile);
         } catch (error) {

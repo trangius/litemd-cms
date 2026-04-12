@@ -3,16 +3,16 @@
 (function () {
     "use strict";
 
-    var Utils = window.EditorUtils;
+    const Utils = window.EditorUtils;
 
     // -----------------------------------------------------------------------
     // Sub-tab switching: toggle active tab button and show/hide panels.
     // -----------------------------------------------------------------------
     function initTabs() {
-        var tabButtons = document.querySelectorAll(".advanced-tab");
+        const tabButtons = document.querySelectorAll(".advanced-tab");
         tabButtons.forEach(function (btn) {
             btn.addEventListener("click", function () {
-                var target = btn.getAttribute("data-tab");
+                const target = btn.getAttribute("data-tab");
 
                 // Update active button
                 tabButtons.forEach(function (b) { b.classList.remove("is-active"); });
@@ -33,7 +33,7 @@
     // -----------------------------------------------------------------------
     // State tracking for lazy-loading
     // -----------------------------------------------------------------------
-    var state = {
+    const state = {
         settingsLoaded: false,
         cssLoaded: false,
     };
@@ -48,9 +48,9 @@
     function loadSettings() {
         Utils.apiGet({ action: "advanced-settings-get" })
             .then(function (data) {
-                var settings = data.settings || {};
+                const settings = data.settings || {};
                 document.querySelectorAll("#settings-form [data-key]").forEach(function (input) {
-                    var key = input.getAttribute("data-key");
+                    const key = input.getAttribute("data-key");
                     if (settings[key] !== undefined && settings[key] !== null) {
                         input.value = settings[key];
                     }
@@ -67,10 +67,10 @@
     // Save settings: gather form values and POST to API.
     // -----------------------------------------------------------------------
     function saveSettings() {
-        var settings = {};
+        const settings = {};
         document.querySelectorAll("#settings-form [data-key]").forEach(function (input) {
-            var key = input.getAttribute("data-key");
-            var val = input.value;
+            const key = input.getAttribute("data-key");
+            let val = input.value;
             // Convert numeric fields
             if (input.type === "number" && val !== "") {
                 val = parseInt(val, 10);
@@ -111,7 +111,7 @@
     // Save custom CSS content via the API.
     // -----------------------------------------------------------------------
     function saveCSS() {
-        var css = document.getElementById("css-editor").value;
+        const css = document.getElementById("css-editor").value;
         Utils.apiPost("advanced-css-save", { css: css, csrf: (window.EDITOR_CONFIG || {}).csrfToken || "" })
             .then(function () {
                 Utils.setStatus("Custom CSS saved.", "ok");

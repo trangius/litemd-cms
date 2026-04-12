@@ -20,13 +20,13 @@
 (function () {
     "use strict";
 
-    var overlay = null;
-    var currentBrowser = null;
-    var currentState = { selectedPath: null };
+    let overlay = null;
+    let currentBrowser = null;
+    const currentState = { selectedPath: null };
 
-    var escapeHtml = EditorUtils.escapeHtml;
-    var formatSize = EditorUtils.formatSize;
-    var apiGet = EditorUtils.apiGet;
+    const escapeHtml = EditorUtils.escapeHtml;
+    const formatSize = EditorUtils.formatSize;
+    const apiGet = EditorUtils.apiGet;
 
     // ----------------------------------------------------------------------------
     // Create the modal DOM (once, reused across calls).
@@ -79,14 +79,14 @@
     window.openMediaPicker = function (config) {
         ensureModal();
 
-        var title = config.title || "Select file";
-        var rootLabel = config.rootLabel || "files";
-        var listAction = config.listAction || "files-list";
-        var listKey = config.listKey || "files";
-        var baseUrl = config.baseUrl || "";
-        var showThumbnails = config.showThumbnails || false;
-        var buttons = config.buttons || [];
-        var apiUrl = (window.EDITOR_CONFIG || {}).apiUrl || "api";
+        const title = config.title || "Select file";
+        const rootLabel = config.rootLabel || "files";
+        const listAction = config.listAction || "files-list";
+        const listKey = config.listKey || "files";
+        const baseUrl = config.baseUrl || "";
+        const showThumbnails = config.showThumbnails || false;
+        const buttons = config.buttons || [];
+        const apiUrl = (window.EDITOR_CONFIG || {}).apiUrl || "api";
 
         currentState.selectedPath = null;
 
@@ -94,19 +94,19 @@
         overlay.querySelector(".media-picker-title").textContent = title;
 
         // Reset preview
-        var previewRow = overlay.querySelector(".media-picker-preview-row");
+        const previewRow = overlay.querySelector(".media-picker-preview-row");
         previewRow.hidden = true;
 
         // Reset description
-        var descInput = overlay.querySelector(".media-picker-desc");
+        const descInput = overlay.querySelector(".media-picker-desc");
         descInput.value = "";
 
         // Build action buttons
-        var actionsEl = overlay.querySelector(".media-picker-actions");
+        const actionsEl = overlay.querySelector(".media-picker-actions");
         actionsEl.innerHTML = '<button type="button" class="create-modal-btn media-picker-cancel-btn">Cancel</button>';
 
         buttons.forEach(function (btn) {
-            var buttonEl = document.createElement("button");
+            const buttonEl = document.createElement("button");
             buttonEl.type = "button";
             buttonEl.className = "create-modal-btn create-modal-btn-primary";
             buttonEl.disabled = true;
@@ -123,7 +123,7 @@
         actionsEl.querySelector(".media-picker-cancel-btn").addEventListener("click", closeMediaPicker);
 
         // Create file browser inside the modal
-        var browserContainer = overlay.querySelector(".media-picker-browser");
+        const browserContainer = overlay.querySelector(".media-picker-browser");
         browserContainer.innerHTML = "";
 
         currentBrowser = new FileBrowser({
@@ -139,7 +139,7 @@
             deleteFolderAction: config.deleteFolderAction || null,
             renderFileItem: function (file, isSelected, viewMode, isActive) {
                 if (showThumbnails && viewMode === "thumbs") {
-                    var thumbCls = "image-thumb-item";
+                    let thumbCls = "image-thumb-item";
                     if (isSelected) thumbCls += " selected";
                     if (isActive) thumbCls += " active";
                     return '<div class="' + thumbCls + '" data-path="' + escapeHtml(file.path) + '">'
@@ -147,7 +147,7 @@
                         + '<span class="image-thumb-name">' + escapeHtml(file.name) + '</span>'
                         + '</div>';
                 }
-                var cls = "fb-file-item";
+                let cls = "fb-file-item";
                 if (isSelected) cls += " selected";
                 if (isActive) cls += " active";
                 return '<div class="' + cls + '" data-path="' + escapeHtml(file.path) + '">'
@@ -158,9 +158,9 @@
             },
             onFileClick: function (file) { selectPickerFile(file); },
             onUpload: function (fileObj, folder) {
-                var formData = new FormData();
-                var fieldName = showThumbnails ? "image" : "file";
-                var uploadAction = showThumbnails ? "image-upload" : "file-upload";
+                const formData = new FormData();
+                const fieldName = showThumbnails ? "image" : "file";
+                const uploadAction = showThumbnails ? "image-upload" : "file-upload";
                 formData.append(fieldName, fileObj);
                 formData.append("folder", folder);
                 formData.append("csrf", (window.EDITOR_CONFIG || {}).csrfToken || "");
@@ -182,8 +182,8 @@
             currentBrowser.setSelectedPaths([file.path]);
 
             previewRow.hidden = false;
-            var thumb = previewRow.querySelector(".media-picker-thumb");
-            var nameEl = previewRow.querySelector(".media-picker-selected-name");
+            const thumb = previewRow.querySelector(".media-picker-thumb");
+            const nameEl = previewRow.querySelector(".media-picker-selected-name");
             nameEl.textContent = file.name;
             if (showThumbnails) {
                 thumb.src = baseUrl + file.path;
@@ -206,13 +206,13 @@
         // Load data, optionally auto-selecting an uploaded file by path
         function loadPickerData(autoSelectPath) {
             apiGet({ action: listAction }).then(function (response) {
-                var files = Array.isArray(response[listKey]) ? response[listKey] : [];
-                var folders = Array.isArray(response.folders) ? response.folders : [];
+                const files = Array.isArray(response[listKey]) ? response[listKey] : [];
+                const folders = Array.isArray(response.folders) ? response.folders : [];
                 currentBrowser.setData(files, folders);
                 currentBrowser.render();
 
                 if (autoSelectPath) {
-                    var match = files.find(function (f) { return f.path === autoSelectPath; });
+                    const match = files.find(function (f) { return f.path === autoSelectPath; });
                     if (match) selectPickerFile(match);
                 }
             }).catch(function () { EditorUtils.handleError(new Error("Failed to load files.")); });

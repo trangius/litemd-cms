@@ -36,10 +36,10 @@
     };
 
     // Shared utilities from editor-utils.js
-    var setStatus = EditorUtils.setStatus;
-    var apiGet = EditorUtils.apiGet;
-    var apiPost = EditorUtils.apiPost;
-    var handleError = EditorUtils.handleError;
+    const setStatus = EditorUtils.setStatus;
+    const apiGet = EditorUtils.apiGet;
+    const apiPost = EditorUtils.apiPost;
+    const handleError = EditorUtils.handleError;
 
     // ----------------------------------------------------------------------------
     // Synchronise the enabled/disabled state of detail panel buttons based on
@@ -408,7 +408,7 @@
     // ===================================
     // Add Menu Item Modal
     // ===================================
-    var addModal = {
+    const addModal = {
         overlay: document.getElementById("add-menu-modal"),
         pageList: document.getElementById("add-menu-page-list"),
         showAllCheckbox: document.getElementById("add-menu-show-all"),
@@ -423,7 +423,7 @@
     // Collect all page paths currently referenced anywhere in the menu tree.
     // ----------------------------------------------------------------------------
     function collectMenuPaths(items, set) {
-        for (var i = 0; i < items.length; i++) {
+        for (let i = 0; i < items.length; i++) {
             if (items[i].path) set[items[i].path] = true;
             if (items[i].children) collectMenuPaths(items[i].children, set);
         }
@@ -453,7 +453,7 @@
     // Update the enabled/disabled state of the Add Root and Add Child buttons.
     // ----------------------------------------------------------------------------
     function updateAddModalButtons() {
-        var hasPage = !!addModal.selectedPath;
+        const hasPage = !!addModal.selectedPath;
         addModal.addRootBtn.disabled = !hasPage;
         addModal.addChildBtn.disabled = !hasPage || !state.menuSelectedId;
     }
@@ -463,27 +463,27 @@
     // already in the menu unless the "show all" checkbox is ticked.
     // ----------------------------------------------------------------------------
     function renderAddModalPages() {
-        var inCurrentMenu = collectMenuPaths(state.menuItems, {});
-        var inOtherMenus = state.otherMenuPages || {};
-        var showAll = addModal.showAllCheckbox.checked;
+        const inCurrentMenu = collectMenuPaths(state.menuItems, {});
+        const inOtherMenus = state.otherMenuPages || {};
+        const showAll = addModal.showAllCheckbox.checked;
 
-        var pages = state.menuPages.filter(function (page) {
+        const pages = state.menuPages.filter(function (page) {
             // Hide special/internal pages that should never be in a menu
-            var basename = page.split("/").pop();
+            const basename = page.split("/").pop();
             if (basename === "404.md" || basename.charAt(0) === "_") return false;
 
             if (showAll) return true;
             return !inCurrentMenu[page] && !inOtherMenus[page];
         });
 
-        var html = "";
+        let html = "";
         if (pages.length === 0) {
             html = '<div class="add-menu-empty">No pages available to add.</div>';
         } else {
             pages.forEach(function (page) {
-                var isSelected = addModal.selectedPath === page;
-                var inAnyMenu = inCurrentMenu[page] || inOtherMenus[page];
-                var inMenuClass = inAnyMenu ? " in-menu" : "";
+                const isSelected = addModal.selectedPath === page;
+                const inAnyMenu = inCurrentMenu[page] || inOtherMenus[page];
+                const inMenuClass = inAnyMenu ? " in-menu" : "";
                 html += '<div class="add-menu-page-item' + (isSelected ? " selected" : "") + inMenuClass + '" data-path="' + page + '">';
                 html += '<svg class="add-menu-page-icon" width="14" height="14" viewBox="0 0 20 20"><path d="M4 3h8l4 4v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 3v4h4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
                 html += '<span>' + page + '</span>';
@@ -555,7 +555,7 @@
         // Toggle the overflow popover (kebab menu)
         elements.menuOverflowBtn.addEventListener("click", function (e) {
             e.stopPropagation();
-            var open = elements.menuOverflowPopover.hidden;
+            const open = elements.menuOverflowPopover.hidden;
             elements.menuOverflowPopover.hidden = !open;
             elements.menuOverflowBtn.setAttribute("aria-expanded", String(open));
         });
@@ -575,7 +575,7 @@
         // Create a new sidebar menu
         elements.menuCreateButton.addEventListener("click", function () {
             elements.menuOverflowPopover.hidden = true;
-            var name = window.prompt("New menu name (e.g. tutorials):");
+            let name = window.prompt("New menu name (e.g. tutorials):");
             if (!name || name.trim() === "") return;
             name = name.trim().toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
             if (name === "" || name === "main") {
@@ -649,11 +649,11 @@
     // Fetch configured menus from the API and populate the dropdown select.
     // ----------------------------------------------------------------------------
     async function populateMenuDropdown() {
-        var response = await apiGet({ action: "menu-list" });
-        var menus = response.menus || [];
+        const response = await apiGet({ action: "menu-list" });
+        const menus = response.menus || [];
         elements.menuFileSelect.innerHTML = "";
         menus.forEach(function (menu) {
-            var option = document.createElement("option");
+            const option = document.createElement("option");
             option.value = menu.key;
             option.textContent = menu.label + " (" + menu.file + ")";
             elements.menuFileSelect.appendChild(option);

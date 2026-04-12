@@ -3,15 +3,15 @@
 (function () {
     "use strict";
 
-    var config = window.EDITOR_CONFIG || {};
-    var escapeHtml = EditorUtils.escapeHtml;
-    var formatSize = EditorUtils.formatSize;
-    var apiGet = EditorUtils.apiGet;
-    var apiPost = EditorUtils.apiPost;
+    const config = window.EDITOR_CONFIG || {};
+    const escapeHtml = EditorUtils.escapeHtml;
+    const formatSize = EditorUtils.formatSize;
+    const apiGet = EditorUtils.apiGet;
+    const apiPost = EditorUtils.apiPost;
 
-    var allFiles = [];
+    let allFiles = [];
 
-    var elements = {
+    const elements = {
         previewArea: document.getElementById("files-preview-area"),
         infoPanel: document.getElementById("files-info"),
         infoName: document.getElementById("files-info-name"),
@@ -24,7 +24,7 @@
     // Custom file item renderer — list view only, no thumbnails.
     // ----------------------------------------------------------------------------
     function renderFileItem(file, isSelected, viewMode, isActive) {
-        var cls = "fb-file-item";
+        let cls = "fb-file-item";
         if (isSelected) cls += " selected";
         if (isActive) cls += " active";
         return '<div class="' + cls + '" data-path="' + escapeHtml(file.path) + '">'
@@ -37,7 +37,7 @@
     // ----------------------------------------------------------------------------
     // Create the shared file browser.
     // ----------------------------------------------------------------------------
-    var browser = new FileBrowser({
+    const browser = new FileBrowser({
         containerEl: document.getElementById("files-browser-container"),
         rootLabel: "files",
         apiUrl: config.apiUrl,
@@ -59,8 +59,8 @@
             if (paths.length === 0) {
                 clearPreview();
             } else {
-                var last = paths[paths.length - 1];
-                var f = allFiles.find(function (item) { return item.path === last; });
+                const last = paths[paths.length - 1];
+                const f = allFiles.find(function (item) { return item.path === last; });
                 if (f) {
                     browser.setActivePath(last);
                     showFileInfo(f, paths.length);
@@ -76,9 +76,9 @@
     // Load files from the API and update the browser.
     // ----------------------------------------------------------------------------
     async function loadFiles() {
-        var response = await apiGet({ action: "files-list" });
+        const response = await apiGet({ action: "files-list" });
         allFiles = Array.isArray(response.files) ? response.files : [];
-        var folders = Array.isArray(response.folders) ? response.folders : [];
+        const folders = Array.isArray(response.folders) ? response.folders : [];
         browser.setData(allFiles, folders);
         browser.render();
         if (typeof loadLogTail === "function") loadLogTail();
@@ -94,9 +94,9 @@
         elements.infoPath.textContent = "files/" + file.path;
 
         // Show a download link or file type info in the preview area
-        var url = config.filesBaseUrl + file.path;
-        var ext = file.name.split('.').pop().toLowerCase();
-        var previewHtml = '<div class="file-detail-preview">';
+        const url = config.filesBaseUrl + file.path;
+        const ext = file.name.split('.').pop().toLowerCase();
+        let previewHtml = '<div class="file-detail-preview">';
         previewHtml += '<p class="file-detail-name">' + escapeHtml(file.name) + '</p>';
         previewHtml += '<p class="file-detail-size">' + formatSize(file.size) + '</p>';
         previewHtml += '<a href="' + escapeHtml(url) + '" target="_blank" class="file-detail-link">Open / Download</a>';
@@ -119,13 +119,13 @@
     // Delete selected files.
     // ----------------------------------------------------------------------------
     async function deleteSelected() {
-        var paths = browser.getSelectedPaths();
+        const paths = browser.getSelectedPaths();
         if (paths.length === 0) return;
-        var msg = paths.length === 1
+        const msg = paths.length === 1
             ? "Delete \"" + paths[0].split("/").pop() + "\"? This cannot be undone."
             : "Delete " + paths.length + " files? This cannot be undone.";
         if (!window.confirm(msg)) return;
-        for (var i = 0; i < paths.length; i++) {
+        for (let i = 0; i < paths.length; i++) {
             await apiPost("file-delete", { path: paths[i], csrf: config.csrfToken || "" });
         }
         browser.clearSelection();
@@ -137,14 +137,14 @@
     // Upload a file to the current folder.
     // ----------------------------------------------------------------------------
     async function uploadFile(fileObj, folder) {
-        var formData = new FormData();
+        const formData = new FormData();
         formData.append("file", fileObj);
         formData.append("folder", folder);
         formData.append("csrf", config.csrfToken || "");
-        var response = await fetch(config.apiUrl + "?action=file-upload", {
+        const response = await fetch(config.apiUrl + "?action=file-upload", {
             method: "POST", credentials: "same-origin", body: formData,
         });
-        var payload = await response.json().catch(function () { return { ok: false, error: "Invalid response." }; });
+        const payload = await response.json().catch(function () { return { ok: false, error: "Invalid response." }; });
         if (!response.ok || !payload.ok) {
             window.alert(payload.error || "Upload failed.");
             return;

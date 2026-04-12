@@ -3,10 +3,10 @@
 (function () {
     "use strict";
 
-    var config = window.EDITOR_CONFIG || {};
-    var allImages = [];
+    const config = window.EDITOR_CONFIG || {};
+    let allImages = [];
 
-    var elements = {
+    const elements = {
         previewArea: document.getElementById("images-preview-area"),
         infoPanel: document.getElementById("images-info"),
         infoName: document.getElementById("images-info-name"),
@@ -16,18 +16,18 @@
     };
 
     // Shared utilities from editor-utils.js
-    var formatSize = EditorUtils.formatSize;
-    var escapeHtml = EditorUtils.escapeHtml;
-    var apiGet = EditorUtils.apiGet;
-    var apiPost = EditorUtils.apiPost;
+    const formatSize = EditorUtils.formatSize;
+    const escapeHtml = EditorUtils.escapeHtml;
+    const apiGet = EditorUtils.apiGet;
+    const apiPost = EditorUtils.apiPost;
 
     // ----------------------------------------------------------------------------
     // Custom file item renderer — uses viewMode from the browser.
     // ----------------------------------------------------------------------------
     function renderFileItem(file, isSelected, viewMode, isActive) {
-        var url = escapeHtml(config.imagesBaseUrl + file.path);
+        let url = escapeHtml(config.imagesBaseUrl + file.path);
         if (viewMode === "thumbs") {
-            var thumbCls = "image-thumb-item";
+            let thumbCls = "image-thumb-item";
             if (isSelected) thumbCls += " selected";
             if (isActive) thumbCls += " active";
             return '<div class="' + thumbCls + '" data-path="' + escapeHtml(file.path) + '">'
@@ -35,7 +35,7 @@
                 + '<span class="image-thumb-name">' + escapeHtml(file.name) + '</span>'
                 + '</div>';
         }
-        var listCls = "fb-file-item";
+        let listCls = "fb-file-item";
         if (isSelected) listCls += " selected";
         if (isActive) listCls += " active";
         return '<div class="' + listCls + '" data-path="' + escapeHtml(file.path) + '">'
@@ -48,7 +48,7 @@
     // ----------------------------------------------------------------------------
     // Create the shared file browser.
     // ----------------------------------------------------------------------------
-    var browser = new FileBrowser({
+    const browser = new FileBrowser({
         containerEl: document.getElementById("images-browser-container"),
         rootLabel: "images",
         apiUrl: config.apiUrl,
@@ -70,8 +70,8 @@
             if (paths.length === 0) {
                 clearPreview();
             } else {
-                var last = paths[paths.length - 1];
-                var img = allImages.find(function (f) { return f.path === last; });
+                const last = paths[paths.length - 1];
+                const img = allImages.find(function (f) { return f.path === last; });
                 if (img) {
                     browser.setActivePath(last);
                     showImagePreview(img, paths.length);
@@ -87,16 +87,16 @@
     // Load images from the API and update the browser.
     // ----------------------------------------------------------------------------
     async function loadImages() {
-        var response = await apiGet({ action: "images-list" });
+        const response = await apiGet({ action: "images-list" });
         allImages = Array.isArray(response.images) ? response.images : [];
-        var folders = Array.isArray(response.folders) ? response.folders : [];
+        const folders = Array.isArray(response.folders) ? response.folders : [];
         browser.setData(allImages, folders);
         browser.render();
         if (typeof loadLogTail === "function") loadLogTail();
     }
 
     function showImagePreview(img, count) {
-        var url = config.imagesBaseUrl + img.path;
+        const url = config.imagesBaseUrl + img.path;
         elements.previewArea.innerHTML = '<img src="' + escapeHtml(url) + '" alt="' + escapeHtml(img.name) + '" class="images-preview-img">';
         elements.infoPanel.hidden = false;
         elements.infoName.textContent = (count && count > 1) ? count + " images selected" : img.name;
@@ -116,13 +116,13 @@
     }
 
     async function deleteSelected() {
-        var paths = browser.getSelectedPaths();
+        const paths = browser.getSelectedPaths();
         if (paths.length === 0) return;
-        var msg = paths.length === 1
+        const msg = paths.length === 1
             ? "Delete \"" + paths[0].split("/").pop() + "\"? This cannot be undone."
             : "Delete " + paths.length + " images? This cannot be undone.";
         if (!window.confirm(msg)) return;
-        for (var i = 0; i < paths.length; i++) {
+        for (let i = 0; i < paths.length; i++) {
             await apiPost("image-delete", { path: paths[i], csrf: config.csrfToken || "" });
         }
         browser.clearSelection();
@@ -131,14 +131,14 @@
     }
 
     async function uploadImage(fileObj, folder) {
-        var formData = new FormData();
+        const formData = new FormData();
         formData.append("image", fileObj);
         formData.append("folder", folder);
         formData.append("csrf", config.csrfToken || "");
-        var response = await fetch(config.apiUrl + "?action=image-upload", {
+        const response = await fetch(config.apiUrl + "?action=image-upload", {
             method: "POST", credentials: "same-origin", body: formData,
         });
-        var payload = await response.json().catch(function () { return { ok: false, error: "Invalid response." }; });
+        const payload = await response.json().catch(function () { return { ok: false, error: "Invalid response." }; });
         if (!response.ok || !payload.ok) {
             window.alert(payload.error || "Upload failed.");
             return;

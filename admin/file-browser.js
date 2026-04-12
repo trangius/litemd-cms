@@ -29,42 +29,42 @@
 function FileBrowser(config) {
     "use strict";
 
-    var self = this;
+    const self = this;
 
     // State
-    var files = [];
-    var folders = [];
-    var currentFolder = "";
-    var selectedPaths = [];
-    var lastClickedPath = null;
-    var activePath = null;
-    var viewMode = "list";
+    let files = [];
+    let folders = [];
+    let currentFolder = "";
+    let selectedPaths = [];
+    let lastClickedPath = null;
+    let activePath = null;
+    let viewMode = "list";
 
     // Config
-    var containerEl = config.containerEl;
-    var rootLabel = config.rootLabel || "files";
-    var apiUrl = config.apiUrl || "api";
-    var primaryAction = config.primaryAction || "new";
-    var primaryLabel = config.primaryLabel || "+ New";
-    var fileAccept = config.fileAccept || "*/*";
-    var showViewToggle = config.showViewToggle || false;
-    var moveAction = config.moveAction || null;
-    var createFolderAction = config.createFolderAction || null;
-    var deleteFolderAction = config.deleteFolderAction || null;
-    var renderFileItem = config.renderFileItem || defaultRenderFileItem;
-    var onFileClick = config.onFileClick || function () {};
-    var onPrimaryAction = config.onPrimaryAction || function () {};
-    var onUpload = config.onUpload || function () {};
-    var onSelectionChange = config.onSelectionChange || function () {};
-    var onRefresh = config.onRefresh || function () {};
-    var onFileMoved = config.onFileMoved || function () {};
+    const containerEl = config.containerEl;
+    const rootLabel = config.rootLabel || "files";
+    const apiUrl = config.apiUrl || "api";
+    const primaryAction = config.primaryAction || "new";
+    const primaryLabel = config.primaryLabel || "+ New";
+    const fileAccept = config.fileAccept || "*/*";
+    const showViewToggle = config.showViewToggle || false;
+    const moveAction = config.moveAction || null;
+    const createFolderAction = config.createFolderAction || null;
+    const deleteFolderAction = config.deleteFolderAction || null;
+    const renderFileItem = config.renderFileItem || defaultRenderFileItem;
+    const onFileClick = config.onFileClick || function () {};
+    const onPrimaryAction = config.onPrimaryAction || function () {};
+    const onUpload = config.onUpload || function () {};
+    const onSelectionChange = config.onSelectionChange || function () {};
+    const onRefresh = config.onRefresh || function () {};
+    const onFileMoved = config.onFileMoved || function () {};
 
     // DOM references (created in buildUI)
-    var breadcrumbEl, gridEl, deleteFolderBtn, uploadInput;
+    let breadcrumbEl, gridEl, deleteFolderBtn, uploadInput;
 
-    var folderSvgSmall = '<svg width="14" height="14" viewBox="0 0 20 20"><path d="M2 5a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
+    const folderSvgSmall = '<svg width="14" height="14" viewBox="0 0 20 20"><path d="M2 5a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
 
-    var escapeHtml = window.EditorUtils.escapeHtml;
+    const escapeHtml = window.EditorUtils.escapeHtml;
 
     function defaultRenderFileItem(file, isSelected) {
         return '<div class="fb-file-item' + (isSelected ? " selected" : "") + '" data-path="' + escapeHtml(file.path) + '">'
@@ -73,13 +73,13 @@ function FileBrowser(config) {
             + '</div>';
     }
 
-    var apiPost = window.EditorUtils ? window.EditorUtils.apiPost : async function () {};
+    const apiPost = window.EditorUtils ? window.EditorUtils.apiPost : async function () {};
 
     // ----------------------------------------------------------------------------
     // Build the static UI skeleton inside the container.
     // ----------------------------------------------------------------------------
     function buildUI() {
-        var html = '';
+        let html = '';
 
         // Toolbar row
         html += '<div class="fb-toolbar">';
@@ -132,7 +132,7 @@ function FileBrowser(config) {
         uploadInput = containerEl.querySelector('.fb-upload-input');
 
         // Bind static events
-        var newBtn = containerEl.querySelector('.fb-new-btn');
+        const newBtn = containerEl.querySelector('.fb-new-btn');
         if (newBtn) {
             newBtn.addEventListener('click', function () { onPrimaryAction(currentFolder); });
         }
@@ -174,27 +174,27 @@ function FileBrowser(config) {
     // Get subfolders and files for the current folder.
     // ----------------------------------------------------------------------------
     function getCurrentContents() {
-        var prefix = currentFolder === "" ? "" : currentFolder + "/";
-        var subfolderSet = {};
-        var currentFiles = [];
+        const prefix = currentFolder === "" ? "" : currentFolder + "/";
+        const subfolderSet = {};
+        const currentFiles = [];
 
         folders.forEach(function (fp) {
             if (prefix === "") {
                 if (fp.indexOf("/") === -1) subfolderSet[fp] = true;
             } else {
                 if (fp.indexOf(prefix) !== 0) return;
-                var rem = fp.substring(prefix.length);
+                const rem = fp.substring(prefix.length);
                 if (rem.indexOf("/") === -1) subfolderSet[rem] = true;
             }
         });
 
         files.forEach(function (f) {
             if (prefix !== "" && f.path.indexOf(prefix) !== 0) return;
-            var rem = prefix === "" ? f.path : f.path.substring(prefix.length);
+            const rem = prefix === "" ? f.path : f.path.substring(prefix.length);
             if (rem.indexOf("/") === -1) currentFiles.push(f);
         });
 
-        var folderList = Object.keys(subfolderSet).sort(function (a, b) {
+        const folderList = Object.keys(subfolderSet).sort(function (a, b) {
             return a.localeCompare(b, undefined, { sensitivity: "base" });
         });
         currentFiles.sort(function (a, b) {
@@ -205,10 +205,10 @@ function FileBrowser(config) {
     }
 
     function renderBreadcrumb() {
-        var html = '<span class="breadcrumb-item" data-folder="">' + escapeHtml(rootLabel) + '</span>';
+        let html = '<span class="breadcrumb-item" data-folder="">' + escapeHtml(rootLabel) + '</span>';
         if (currentFolder !== "") {
-            var parts = currentFolder.split("/");
-            var acc = "";
+            const parts = currentFolder.split("/");
+            let acc = "";
             parts.forEach(function (part) {
                 acc = acc ? acc + "/" + part : part;
                 html += ' <span class="breadcrumb-sep">/</span> ';
@@ -234,7 +234,7 @@ function FileBrowser(config) {
     }
 
     function goUp() {
-        var parts = currentFolder.split("/");
+        const parts = currentFolder.split("/");
         parts.pop();
         navigateToFolder(parts.join("/"));
     }
@@ -244,8 +244,8 @@ function FileBrowser(config) {
     }
 
     function renderGrid() {
-        var contents = getCurrentContents();
-        var isEmpty = contents.folders.length === 0 && contents.files.length === 0;
+        const contents = getCurrentContents();
+        const isEmpty = contents.folders.length === 0 && contents.files.length === 0;
 
         // Update delete folder button
         if (deleteFolderBtn) {
@@ -262,7 +262,7 @@ function FileBrowser(config) {
             gridEl.className = viewMode === "thumbs" ? "fb-grid images-grid images-grid-thumbs" : "fb-grid editor-file-list";
         }
 
-        var html = "";
+        let html = "";
 
         // Parent (..)
         if (currentFolder !== "") {
@@ -286,8 +286,8 @@ function FileBrowser(config) {
 
         // Files
         contents.files.forEach(function (file) {
-            var isSelected = selectedPaths.indexOf(file.path) !== -1;
-            var isActive = file.path === activePath;
+            const isSelected = selectedPaths.indexOf(file.path) !== -1;
+            const isActive = file.path === activePath;
             html += renderFileItem(file, isSelected, viewMode, isActive);
         });
 
@@ -306,25 +306,25 @@ function FileBrowser(config) {
         });
 
         // Cache file elements once for click and drag binding
-        var fileElements = gridEl.querySelectorAll("[data-path]");
+        const fileElements = gridEl.querySelectorAll("[data-path]");
 
         // Bind file clicks with multi-select
         fileElements.forEach(function (el) {
             el.addEventListener("click", function (e) {
-                var path = el.getAttribute("data-path");
-                var file = files.find(function (f) { return f.path === path; });
+                const path = el.getAttribute("data-path");
+                const file = files.find(function (f) { return f.path === path; });
                 if (!file) return;
 
                 if (e.ctrlKey || e.metaKey) {
-                    var idx = selectedPaths.indexOf(path);
+                    const idx = selectedPaths.indexOf(path);
                     if (idx !== -1) { selectedPaths.splice(idx, 1); } else { selectedPaths.push(path); }
                     lastClickedPath = path;
                     onSelectionChange(selectedPaths);
                     renderGrid();
                 } else if (e.shiftKey && lastClickedPath) {
-                    var filePaths = contents.files.map(function (f) { return f.path; });
-                    var si = filePaths.indexOf(lastClickedPath);
-                    var ei = filePaths.indexOf(path);
+                    const filePaths = contents.files.map(function (f) { return f.path; });
+                    const si = filePaths.indexOf(lastClickedPath);
+                    const ei = filePaths.indexOf(path);
                     if (si !== -1 && ei !== -1) {
                         selectedPaths = filePaths.slice(Math.min(si, ei), Math.max(si, ei) + 1);
                     }
@@ -345,8 +345,8 @@ function FileBrowser(config) {
             fileElements.forEach(function (el) {
                 el.setAttribute("draggable", "true");
                 el.addEventListener("dragstart", function (e) {
-                    var path = el.getAttribute("data-path");
-                    var paths = (selectedPaths.indexOf(path) !== -1 && selectedPaths.length > 1) ? selectedPaths : [path];
+                    const path = el.getAttribute("data-path");
+                    const paths = (selectedPaths.indexOf(path) !== -1 && selectedPaths.length > 1) ? selectedPaths : [path];
                     e.dataTransfer.setData("text/plain", JSON.stringify(paths));
                     el.classList.add("dragging");
                 });
@@ -359,19 +359,19 @@ function FileBrowser(config) {
                 el.addEventListener("drop", function (e) {
                     e.preventDefault();
                     el.classList.remove("drop-target");
-                    var raw = e.dataTransfer.getData("text/plain");
+                    const raw = e.dataTransfer.getData("text/plain");
                     if (!raw) return;
-                    var paths;
+                    let paths;
                     try { paths = JSON.parse(raw); } catch (_) { paths = [raw]; }
                     if (!Array.isArray(paths) || paths.length === 0) return;
 
-                    var dest;
+                    let dest;
                     if (el.classList.contains("fb-parent-item")) {
-                        var parts = currentFolder.split("/");
+                        const parts = currentFolder.split("/");
                         parts.pop();
                         dest = parts.join("/");
                     } else {
-                        var fn = el.getAttribute("data-folder");
+                        const fn = el.getAttribute("data-folder");
                         dest = currentFolder ? currentFolder + "/" + fn : fn;
                     }
                     moveFiles(paths, dest);
@@ -382,26 +382,26 @@ function FileBrowser(config) {
 
     async function moveFiles(paths, destFolder) {
         // Track menu-blocked files grouped by menu name, other errors, and pages updated by reference rewriting
-        var menuBlocked = {};
-        var otherErrors = [];
-        var allUpdatedPages = [];
-        for (var i = 0; i < paths.length; i++) {
+        const menuBlocked = {};
+        const otherErrors = [];
+        const allUpdatedPages = [];
+        for (let i = 0; i < paths.length; i++) {
             try {
-                var result = await apiPost(moveAction, { from: paths[i], to: destFolder, csrf: (window.EDITOR_CONFIG || {}).csrfToken || "" });
+                const result = await apiPost(moveAction, { from: paths[i], to: destFolder, csrf: (window.EDITOR_CONFIG || {}).csrfToken || "" });
                 onFileMoved(result.from, result.to);
                 // Collect pages whose references were updated
                 if (result.updatedPages && result.updatedPages.length > 0) {
-                    for (var p = 0; p < result.updatedPages.length; p++) {
+                    for (let p = 0; p < result.updatedPages.length; p++) {
                         if (allUpdatedPages.indexOf(result.updatedPages[p]) === -1) {
                             allUpdatedPages.push(result.updatedPages[p]);
                         }
                     }
                 }
             } catch (err) {
-                var msg = err.message || "";
-                var menuMatch = msg.match(/is in the (.+?) menu/);
+                const msg = err.message || "";
+                const menuMatch = msg.match(/is in the (.+?) menu/);
                 if (menuMatch) {
-                    var menu = menuMatch[1];
+                    const menu = menuMatch[1];
                     if (!menuBlocked[menu]) menuBlocked[menu] = [];
                     menuBlocked[menu].push(paths[i].split("/").pop());
                 } else {
@@ -411,9 +411,9 @@ function FileBrowser(config) {
         }
 
         // Build a combined alert from menu-blocked files and other errors
-        var messages = [];
-        var menus = Object.keys(menuBlocked);
-        for (var m = 0; m < menus.length; m++) {
+        let messages = [];
+        const menus = Object.keys(menuBlocked);
+        for (let m = 0; m < menus.length; m++) {
             messages.push(menuBlocked[menus[m]].join(", ") + " is in the " + menus[m] + " menu, so cannot be moved. Remove from the menu first.");
         }
         messages = messages.concat(otherErrors);
@@ -432,12 +432,12 @@ function FileBrowser(config) {
 
     async function createFolder() {
         if (!createFolderAction) return;
-        var name = window.prompt("New folder name:");
+        let name = window.prompt("New folder name:");
         if (!name || name.trim() === "") return;
         name = name.trim().replace(/[^a-zA-Z0-9_-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
         if (name === "") return;
 
-        var fullPath = currentFolder ? currentFolder + "/" + name : name;
+        const fullPath = currentFolder ? currentFolder + "/" + name : name;
         try {
             await apiPost(createFolderAction, { path: fullPath, csrf: (window.EDITOR_CONFIG || {}).csrfToken || "" });
             currentFolder = fullPath;
@@ -452,7 +452,7 @@ function FileBrowser(config) {
         if (!window.confirm("Delete folder \"" + currentFolder + "\"?")) return;
         try {
             await apiPost(deleteFolderAction, { path: currentFolder, csrf: (window.EDITOR_CONFIG || {}).csrfToken || "" });
-            var parts = currentFolder.split("/");
+            const parts = currentFolder.split("/");
             parts.pop();
             currentFolder = parts.join("/");
             onRefresh();

@@ -3,16 +3,16 @@
 (function () {
     "use strict";
 
-    var config = window.EDITOR_CONFIG || {};
+    const config = window.EDITOR_CONFIG || {};
 
-    var state = {
+    const state = {
         members: [],
         sortField: "email",
         sortDir: "asc",
         searchQuery: "",
     };
 
-    var elements = {
+    const elements = {
         statusMessage: document.getElementById("status-message"),
         membersCount: document.getElementById("members-count"),
         membersBody: document.getElementById("members-body"),
@@ -21,17 +21,17 @@
     };
 
     // Shared utilities from editor-utils.js
-    var setStatus = EditorUtils.setStatus;
-    var escapeHtml = EditorUtils.escapeHtml;
-    var apiGet = EditorUtils.apiGet;
-    var apiPost = EditorUtils.apiPost;
-    var handleError = EditorUtils.handleError;
+    const setStatus = EditorUtils.setStatus;
+    const escapeHtml = EditorUtils.escapeHtml;
+    const apiGet = EditorUtils.apiGet;
+    const apiPost = EditorUtils.apiPost;
+    const handleError = EditorUtils.handleError;
 
     // ----------------------------------------------------------------------------
     // Filter members by the current search query against email addresses.
     // ----------------------------------------------------------------------------
     function filteredMembers() {
-        var query = state.searchQuery;
+        const query = state.searchQuery;
         if (query === "") return state.members;
         return state.members.filter(function (m) {
             return m.email.toLowerCase().indexOf(query) !== -1;
@@ -43,11 +43,11 @@
     // Newsletter sorts by newsletter value first, then email as sub-sort.
     // ----------------------------------------------------------------------------
     function sortMembers(members) {
-        var field = state.sortField;
-        var dir = state.sortDir === "asc" ? 1 : -1;
+        const field = state.sortField;
+        const dir = state.sortDir === "asc" ? 1 : -1;
 
         members.sort(function (a, b) {
-            var aVal, bVal;
+            let aVal, bVal;
 
             if (field === "newsletter") {
                 // Sort by newsletter value, then by email as sub-sort
@@ -77,7 +77,7 @@
         await apiPost("member-newsletter", { id: id, newsletter: newValue, csrf: config.csrfToken || "" });
 
         // Update the local member record to match
-        for (var i = 0; i < state.members.length; i++) {
+        for (let i = 0; i < state.members.length; i++) {
             if (state.members[i].id === id) {
                 state.members[i].newsletter = newValue ? 1 : 0;
                 break;
@@ -91,11 +91,11 @@
     // Render the members table body and update the count display.
     // ----------------------------------------------------------------------------
     function renderTable() {
-        var visible = sortMembers(filteredMembers());
+        const visible = sortMembers(filteredMembers());
 
         // Show count with search context
-        var total = state.members.length;
-        var shown = visible.length;
+        const total = state.members.length;
+        const shown = visible.length;
         if (state.searchQuery !== "" && shown !== total) {
             elements.membersCount.textContent = shown + " of " + total + " members";
         } else {
@@ -104,7 +104,7 @@
 
         // Update sort arrow indicators in the table header
         elements.membersTable.querySelectorAll("th.sortable").forEach(function (th) {
-            var arrow = th.querySelector(".sort-arrow");
+            const arrow = th.querySelector(".sort-arrow");
             if (th.getAttribute("data-sort") === state.sortField) {
                 arrow.textContent = state.sortDir === "asc" ? " \u25B2" : " \u25BC";
                 th.classList.add("sorted");
@@ -115,11 +115,11 @@
         });
 
         // Build table rows
-        var html = "";
-        for (var i = 0; i < visible.length; i++) {
-            var m = visible[i];
-            var checked = m.newsletter ? " checked" : "";
-            var date = m.created_at ? m.created_at.replace("T", " ").replace(/\.\d+$/, "") : "";
+        let html = "";
+        for (let i = 0; i < visible.length; i++) {
+            const m = visible[i];
+            const checked = m.newsletter ? " checked" : "";
+            const date = m.created_at ? m.created_at.replace("T", " ").replace(/\.\d+$/, "") : "";
 
             html += "<tr>";
             html += "<td>" + escapeHtml(m.email) + "</td>";
@@ -137,7 +137,7 @@
     // ----------------------------------------------------------------------------
     async function loadMembers() {
         // Loading members silently
-        var response = await apiGet({ action: "members-list" });
+        const response = await apiGet({ action: "members-list" });
         state.members = Array.isArray(response.members) ? response.members : [];
         renderTable();
         // Members loaded
@@ -150,7 +150,7 @@
         // Column header sort
         elements.membersTable.querySelectorAll("th.sortable").forEach(function (th) {
             th.addEventListener("click", function () {
-                var field = th.getAttribute("data-sort");
+                const field = th.getAttribute("data-sort");
                 if (state.sortField === field) {
                     state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
                 } else {
@@ -169,11 +169,11 @@
 
         // Newsletter checkbox toggle (delegated to tbody)
         elements.membersBody.addEventListener("change", function (e) {
-            var checkbox = e.target;
+            const checkbox = e.target;
             if (checkbox.type !== "checkbox" || !checkbox.dataset.memberId) return;
 
-            var id = parseInt(checkbox.dataset.memberId, 10);
-            var newValue = checkbox.checked;
+            const id = parseInt(checkbox.dataset.memberId, 10);
+            const newValue = checkbox.checked;
 
             toggleNewsletter(id, newValue).catch(function (err) {
                 // Revert on failure
@@ -184,11 +184,11 @@
 
         // Delete member (delegated to tbody)
         elements.membersBody.addEventListener("click", function (e) {
-            var btn = e.target.closest(".member-delete-btn");
+            const btn = e.target.closest(".member-delete-btn");
             if (!btn) return;
 
-            var id = parseInt(btn.dataset.memberId, 10);
-            var email = btn.dataset.memberEmail || "";
+            const id = parseInt(btn.dataset.memberId, 10);
+            const email = btn.dataset.memberEmail || "";
 
             if (!window.confirm("Delete member \"" + email + "\"? This cannot be undone.")) return;
 
