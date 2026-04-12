@@ -126,7 +126,7 @@
             : "Delete " + paths.length + " files? This cannot be undone.";
         if (!window.confirm(msg)) return;
         for (var i = 0; i < paths.length; i++) {
-            await apiPost("file-delete", { path: paths[i] });
+            await apiPost("file-delete", { path: paths[i], csrf: config.csrfToken || "" });
         }
         browser.clearSelection();
         clearPreview();
@@ -140,6 +140,7 @@
         var formData = new FormData();
         formData.append("file", fileObj);
         formData.append("folder", folder);
+        formData.append("csrf", config.csrfToken || "");
         var response = await fetch(config.apiUrl + "?action=file-upload", {
             method: "POST", credentials: "same-origin", body: formData,
         });

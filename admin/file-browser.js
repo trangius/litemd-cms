@@ -387,7 +387,7 @@ function FileBrowser(config) {
         var allUpdatedPages = [];
         for (var i = 0; i < paths.length; i++) {
             try {
-                var result = await apiPost(moveAction, { from: paths[i], to: destFolder });
+                var result = await apiPost(moveAction, { from: paths[i], to: destFolder, csrf: (window.EDITOR_CONFIG || {}).csrfToken || "" });
                 onFileMoved(result.from, result.to);
                 // Collect pages whose references were updated
                 if (result.updatedPages && result.updatedPages.length > 0) {
@@ -439,7 +439,7 @@ function FileBrowser(config) {
 
         var fullPath = currentFolder ? currentFolder + "/" + name : name;
         try {
-            await apiPost(createFolderAction, { path: fullPath });
+            await apiPost(createFolderAction, { path: fullPath, csrf: (window.EDITOR_CONFIG || {}).csrfToken || "" });
             currentFolder = fullPath;
             onRefresh();
         } catch (err) {
@@ -451,7 +451,7 @@ function FileBrowser(config) {
         if (!deleteFolderAction || currentFolder === "") return;
         if (!window.confirm("Delete folder \"" + currentFolder + "\"?")) return;
         try {
-            await apiPost(deleteFolderAction, { path: currentFolder });
+            await apiPost(deleteFolderAction, { path: currentFolder, csrf: (window.EDITOR_CONFIG || {}).csrfToken || "" });
             var parts = currentFolder.split("/");
             parts.pop();
             currentFolder = parts.join("/");

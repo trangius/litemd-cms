@@ -79,7 +79,7 @@
             settings[key] = val;
         });
 
-        Utils.apiPost("advanced-settings-save", { settings: settings })
+        Utils.apiPost("advanced-settings-save", { settings: settings, csrf: (window.EDITOR_CONFIG || {}).csrfToken || "" })
             .then(function () {
                 Utils.setStatus("Settings saved.", "ok");
             })
@@ -112,7 +112,7 @@
     // -----------------------------------------------------------------------
     function saveCSS() {
         var css = document.getElementById("css-editor").value;
-        Utils.apiPost("advanced-css-save", { css: css })
+        Utils.apiPost("advanced-css-save", { css: css, csrf: (window.EDITOR_CONFIG || {}).csrfToken || "" })
             .then(function () {
                 Utils.setStatus("Custom CSS saved.", "ok");
             })

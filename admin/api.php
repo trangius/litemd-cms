@@ -36,9 +36,11 @@ if ($method === 'POST') {
 
     // Handle file uploads separately (multipart form, not JSON)
     if ($action === 'image-upload') {
+        editor_require_csrf((string) ($_POST['csrf'] ?? ''));
         handle_media_upload($contentDir, 'images', ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg']);
     }
     if ($action === 'file-upload') {
+        editor_require_csrf((string) ($_POST['csrf'] ?? ''));
         handle_media_upload($contentDir, 'files', null);
     }
 
@@ -57,6 +59,11 @@ editor_error_response('Method not allowed.', 405);
  */
 function handle_post_action(string $action, array $payload, string $contentDir): void
 {
+    // Enforce CSRF on all write actions. Preview and delete-check are read-only.
+    if ($action !== 'preview' && $action !== 'delete-check') {
+        editor_require_csrf((string) ($payload['csrf'] ?? ''));
+    }
+
     if ($action === 'save') {
         save_file($payload, $contentDir);
         return;
@@ -279,13 +286,6 @@ function handle_post_action(string $action, array $payload, string $contentDir):
 
     // Restore a backup version: save current file as backup first, then overwrite with the old version
     if ($action === 'history-restore') {
-        $csrf = (string) ($payload['csrf'] ?? '');
-        $sessionCsrf = $_SESSION['editor_csrf'] ?? '';
-        if (!is_string($sessionCsrf) || $sessionCsrf === '' || !hash_equals($sessionCsrf, $csrf)) {
-            editor_error_response('Invalid CSRF token.', 403);
-            return;
-        }
-
         $path = (string) ($payload['path'] ?? '');
         $backup = (string) ($payload['backup'] ?? '');
 
@@ -745,14 +745,6 @@ function handle_get_action(string $action, string $contentDir): void
  */
 function save_file(array $payload, string $contentDir): void
 {
-    // Verify the CSRF token matches the one stored in the session
-    $csrf = (string) ($payload['csrf'] ?? '');
-    $sessionCsrf = $_SESSION['editor_csrf'] ?? '';
-
-    if (!is_string($sessionCsrf) || $sessionCsrf === '' || !hash_equals($sessionCsrf, $csrf)) {
-        editor_error_response('Invalid CSRF token.', 403);
-    }
-
     // Resolve and validate the target file path
     $path = (string) ($payload['path'] ?? '');
     $content = isset($payload['content']) ? (string) $payload['content'] : '';
@@ -808,12 +800,6 @@ function save_file(array $payload, string $contentDir): void
  */
 function create_file(array $payload, string $contentDir): void
 {
-    $csrf = (string) ($payload['csrf'] ?? '');
-    $sessionCsrf = $_SESSION['editor_csrf'] ?? '';
-    if (!is_string($sessionCsrf) || $sessionCsrf === '' || !hash_equals($sessionCsrf, $csrf)) {
-        editor_error_response('Invalid CSRF token.', 403);
-    }
-
     $path = (string) ($payload['path'] ?? '');
     $relative = editor_normalize_relative_md_path($path);
     if ($relative === null) {
@@ -862,12 +848,6 @@ function create_file(array $payload, string $contentDir): void
  */
 function delete_file(array $payload, string $contentDir): void
 {
-    $csrf = (string) ($payload['csrf'] ?? '');
-    $sessionCsrf = $_SESSION['editor_csrf'] ?? '';
-    if (!is_string($sessionCsrf) || $sessionCsrf === '' || !hash_equals($sessionCsrf, $csrf)) {
-        editor_error_response('Invalid CSRF token.', 403);
-    }
-
     $path = (string) ($payload['path'] ?? '');
     $resolved = editor_resolve_existing_md_path($path, $contentDir);
     if ($resolved === null) {
@@ -998,13 +978,6 @@ function render_preview(array $payload): void
  */
 function save_menu_file(array $payload, string $contentDir): void
 {
-    // Verify CSRF token
-    $csrf = (string) ($payload['csrf'] ?? '');
-    $sessionCsrf = $_SESSION['editor_csrf'] ?? '';
-    if (!is_string($sessionCsrf) || $sessionCsrf === '' || !hash_equals($sessionCsrf, $csrf)) {
-        editor_error_response('Invalid CSRF token.', 403);
-    }
-
     // Resolve the menu file path from the key (e.g. "main" or "course")
     $menuKey = (string) ($payload['menu'] ?? 'main');
     $menuFile = menu_file_path($menuKey);

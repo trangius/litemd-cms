@@ -74,7 +74,7 @@
     // Toggle newsletter subscription for a member by ID and update local state.
     // ----------------------------------------------------------------------------
     async function toggleNewsletter(id, newValue) {
-        await apiPost("member-newsletter", { id: id, newsletter: newValue });
+        await apiPost("member-newsletter", { id: id, newsletter: newValue, csrf: config.csrfToken || "" });
 
         // Update the local member record to match
         for (var i = 0; i < state.members.length; i++) {
@@ -192,7 +192,7 @@
 
             if (!window.confirm("Delete member \"" + email + "\"? This cannot be undone.")) return;
 
-            apiPost("member-delete", { id: id }).then(function () {
+            apiPost("member-delete", { id: id, csrf: config.csrfToken || "" }).then(function () {
                 state.members = state.members.filter(function (m) { return m.id !== id; });
                 renderTable();
             }).catch(function (err) {

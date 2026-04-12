@@ -143,6 +143,19 @@ function editor_get_or_create_csrf(): string
 }
 
 // ----------------------------------------------------------------------------
+// Verify that a submitted CSRF token matches the one stored in the session.
+// Sends a 403 error response and exits if the token is missing or wrong.
+// ----------------------------------------------------------------------------
+function editor_require_csrf(string $token): void
+{
+    $sessionCsrf = $_SESSION['editor_csrf'] ?? '';
+
+    if (!is_string($sessionCsrf) || $sessionCsrf === '' || !hash_equals($sessionCsrf, $token)) {
+        editor_error_response('Invalid CSRF token.', 403);
+    }
+}
+
+// ----------------------------------------------------------------------------
 // Load editor credentials from config.php or environment variables.
 // Returns a [username, password] tuple; either may be empty if unconfigured.
 // ----------------------------------------------------------------------------

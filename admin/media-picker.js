@@ -163,6 +163,7 @@
                 var uploadAction = showThumbnails ? "image-upload" : "file-upload";
                 formData.append(fieldName, fileObj);
                 formData.append("folder", folder);
+                formData.append("csrf", (window.EDITOR_CONFIG || {}).csrfToken || "");
                 fetch(apiUrl + "?action=" + uploadAction, {
                     method: "POST", credentials: "same-origin", body: formData,
                 }).then(function (r) { return r.json(); }).then(function (data) {
