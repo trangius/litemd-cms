@@ -347,6 +347,28 @@ function handle_post_action(string $action, array $payload, string $contentDir):
     if ($action === 'file-move') { editor_move_media_file($contentDir, 'files', (string) ($payload['from'] ?? ''), (string) ($payload['to'] ?? '')); return; }
     if ($action === 'file-delete') { editor_delete_media_file($contentDir, 'files', (string) ($payload['path'] ?? '')); return; }
 
+    // Check if a media file (image or generic file) can be safely deleted
+    // by verifying it is not referenced in any .md page
+    if ($action === 'media-delete-check') {
+        $path = (string) ($payload['path'] ?? '');
+        $subdir = (string) ($payload['subdir'] ?? '');
+        if ($subdir !== 'images' && $subdir !== 'files') {
+            editor_error_response('Invalid subdir.', 400);
+            return;
+        }
+        if ($path === '' || strpos($path, '..') !== false) {
+            editor_error_response('Invalid file path.', 400);
+            return;
+        }
+        $refs = editor_check_media_references($contentDir, $subdir, $path);
+        if (!empty($refs)) {
+            editor_error_response(basename($path) . ' is used in: ' . implode(', ', $refs) . '. Remove references first.', 400);
+            return;
+        }
+        editor_json_response(['ok' => true]);
+        return;
+    }
+
     // Save site settings to config.php (only editable keys)
     if ($action === 'advanced-settings-save') {
         $newSettings = (array) ($payload['settings'] ?? []);

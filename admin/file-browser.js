@@ -21,6 +21,7 @@
 //       onSelectionChange: function(selectedPaths) { ... },
 //       onFolderChange:   function(folder, contents) { ... }, // called after navigating to a folder
 //       onFileMoved:      function(fromPath, toPath) { ... }, // called after each successful move
+//       onDelete:         function(selectedPaths) { ... },
 //       onRefresh:        function() { ... },
 //   });
 //   browser.setData(files, folders);
@@ -56,11 +57,12 @@ function FileBrowser(config) {
     const onPrimaryAction = config.onPrimaryAction || function () {};
     const onUpload = config.onUpload || function () {};
     const onSelectionChange = config.onSelectionChange || function () {};
+    const onDelete = config.onDelete || function () {};
     const onRefresh = config.onRefresh || function () {};
     const onFileMoved = config.onFileMoved || function () {};
 
     // DOM references (created in buildUI)
-    let breadcrumbEl, gridEl, deleteFolderBtn, uploadInput;
+    let breadcrumbEl, gridEl, deleteFolderBtn, deleteBtnEl, uploadInput;
 
     const folderSvgSmall = '<svg width="14" height="14" viewBox="0 0 20 20"><path d="M2 5a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
 
@@ -107,6 +109,11 @@ function FileBrowser(config) {
         html += '<svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M5 6h10l-1 11H6L5 6z" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="3" y1="6" x2="17" y2="6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M8 6V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
         html += 'Folder</button>';
 
+        // Delete selected files button (disabled until files are selected)
+        html += '<button type="button" class="sidebar-action-btn btn-danger fb-delete-btn" title="Delete selected" disabled>';
+        html += '<svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M5 6h10l-1 11H6L5 6z" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="3" y1="6" x2="17" y2="6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M8 6V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
+        html += '</button>';
+
         // View toggle (optional, for images)
         if (showViewToggle) {
             html += '<div class="fb-view-toggle">';
@@ -129,6 +136,7 @@ function FileBrowser(config) {
         breadcrumbEl = containerEl.querySelector('.fb-breadcrumb');
         gridEl = containerEl.querySelector('.fb-grid');
         deleteFolderBtn = containerEl.querySelector('.fb-delete-folder-btn');
+        deleteBtnEl = containerEl.querySelector('.fb-delete-btn');
         uploadInput = containerEl.querySelector('.fb-upload-input');
 
         // Bind static events
@@ -152,6 +160,10 @@ function FileBrowser(config) {
 
         deleteFolderBtn.addEventListener('click', function () {
             self.deleteCurrentFolder();
+        });
+
+        deleteBtnEl.addEventListener('click', function () {
+            onDelete(selectedPaths.slice());
         });
 
         // View toggle
@@ -255,6 +267,11 @@ function FileBrowser(config) {
                 deleteFolderBtn.hidden = false;
                 deleteFolderBtn.disabled = !isEmpty;
             }
+        }
+
+        // Enable/disable the delete button based on file selection
+        if (deleteBtnEl) {
+            deleteBtnEl.disabled = selectedPaths.length === 0;
         }
 
         // Set grid class for view mode

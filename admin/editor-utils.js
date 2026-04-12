@@ -139,6 +139,60 @@
         return (bytes / (1024 * 1024)).toFixed(1) + " MB";
     }
 
+    // ----------------------------------------------------------------------------
+    // Shared delete-with-safety-check flow for media files (images and generic
+    // files). Checks each path via media-delete-check, alerts about blocked ones,
+    // confirms with the user, then deletes the safe ones. Returns the array of
+    // successfully deleted paths so callers can update their UI.
+    //
+    //   subdir:       "images" or "files"
+    //   deleteAction: API action name for the actual delete (e.g. "image-delete")
+    //   paths:        array of relative paths to delete
+    //   label:        human-readable noun for messages (e.g. "image", "file")
+    // ----------------------------------------------------------------------------
+    async function deleteMediaWithCheck(subdir, deleteAction, paths, label) {
+        if (!paths || paths.length === 0) return [];
+
+        // Phase 1: check each path for references in .md pages
+        var blocked = [];
+        var safe = [];
+        for (var i = 0; i < paths.length; i++) {
+            try {
+                await apiPost("media-delete-check", { path: paths[i], subdir: subdir, csrf: config.csrfToken || "" });
+                safe.push(paths[i]);
+            } catch (err) {
+                blocked.push(paths[i].split("/").pop() + ": " + (err.message || "Cannot delete"));
+            }
+        }
+
+        // Notify about blocked files
+        if (blocked.length > 0) {
+            window.alert("Cannot delete:\n" + blocked.join("\n"));
+        }
+        if (safe.length === 0) return [];
+
+        // Phase 2: confirm deletion of safe files
+        var noun = safe.length === 1 ? label : label + "s";
+        var names = safe.map(function (p) { return p.split("/").pop(); });
+        var msg = safe.length === 1
+            ? "Delete \"" + names[0] + "\"? This cannot be undone."
+            : "Delete " + safe.length + " " + noun + "?\n\n" + names.join("\n") + "\n\nThis cannot be undone.";
+        if (!window.confirm(msg)) return [];
+
+        // Phase 3: delete each safe file
+        var deleted = [];
+        for (var j = 0; j < safe.length; j++) {
+            try {
+                await apiPost(deleteAction, { path: safe[j], csrf: config.csrfToken || "" });
+                deleted.push(safe[j]);
+            } catch (err) {
+                window.alert("Could not delete " + safe[j] + ": " + (err.message || "Unknown error"));
+            }
+        }
+
+        return deleted;
+    }
+
     // Expose as globals
     window.EditorUtils = {
         escapeHtml: escapeHtml,
@@ -147,5 +201,6 @@
         apiPost: apiPost,
         handleError: handleError,
         formatSize: formatSize,
+        deleteMediaWithCheck: deleteMediaWithCheck,
     };
 })();

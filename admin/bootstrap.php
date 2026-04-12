@@ -637,6 +637,34 @@ function editor_update_media_references(string $contentDir, string $subdir, stri
 }
 
 // ----------------------------------------------------------------------------
+// Check if a media file is referenced in any .md page. Returns an array of
+// page paths that contain references to the file (empty = safe to delete).
+// Uses the same path variants as editor_update_media_references().
+// ----------------------------------------------------------------------------
+function editor_check_media_references(string $contentDir, string $subdir, string $path): array
+{
+    $mdFiles = editor_list_md_files($contentDir);
+    $referencingPages = [];
+
+    // Build the same path variants used in editor_update_media_references()
+    $pathRelative = $subdir . '/' . $path;
+    $pathAbsolute = '/content/' . $subdir . '/' . $path;
+
+    foreach ($mdFiles as $mdRelative) {
+        $mdAbsolute = $contentDir . '/' . $mdRelative;
+        $content = file_get_contents($mdAbsolute);
+        if ($content === false) {
+            continue;
+        }
+        if (strpos($content, $pathRelative) !== false || strpos($content, $pathAbsolute) !== false) {
+            $referencingPages[] = $mdRelative;
+        }
+    }
+
+    return $referencingPages;
+}
+
+// ----------------------------------------------------------------------------
 // Create a subfolder within a media subdirectory.
 // ----------------------------------------------------------------------------
 function editor_create_media_folder(string $contentDir, string $subdir, string $path): void
