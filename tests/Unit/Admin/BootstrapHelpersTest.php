@@ -253,7 +253,7 @@ final class BootstrapHelpersTest extends TestCase
     // ----------------------------------------------------------------------------
     // editor_log() prepends new entries, so the newest message should be first.
     // ----------------------------------------------------------------------------
-    public function test_editor_log_prepends_newest_entry(): void
+    public function test_editor_log_appends_newest_entry(): void
     {
         $logFile = dirname(__DIR__, 3) . '/admin/editor.log';
         $backup = is_file($logFile) ? file_get_contents($logFile) : null;
@@ -268,8 +268,8 @@ final class BootstrapHelpersTest extends TestCase
             $firstPos = strpos($content, 'First entry');
             $secondPos = strpos($content, 'Second entry');
 
-            // "Second entry" was prepended, so it should appear before "First entry"
-            $this->assertLessThan($firstPos, $secondPos);
+            // "Second entry" was appended, so it should appear after "First entry"
+            $this->assertGreaterThan($firstPos, $secondPos);
         } finally {
             if ($backup !== null) {
                 file_put_contents($logFile, $backup, LOCK_EX);

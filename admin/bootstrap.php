@@ -335,35 +335,37 @@ function editor_error_response(string $message, int $status = 400): void
 }
 
 // ----------------------------------------------------------------------------
-// Prepend a timestamped message to the top of the editor activity log file.
+// Append a timestamped message to the editor activity log file. Newest
+// entries are at the bottom. When max_log_lines is set, the oldest lines
+// (at the top) are trimmed after writing.
 // ----------------------------------------------------------------------------
 function editor_log(string $message): void
 {
     $logFile = __DIR__ . '/editor.log';
     $timestamp = date('Y-m-d H:i:s');
     $line = '[' . $timestamp . '] ' . $message . "\n";
-    $existing = is_file($logFile) ? (string) file_get_contents($logFile) : '';
-    $combined = $line . $existing;
 
-    // Trim oldest lines beyond the configured limit (-1 = unlimited)
-    $maxLines = (int) \LiteMD\Config::get('max_log_lines', -1);
-    if ($maxLines >= 0) {
-        $lines = explode("\n", rtrim($combined, "\n"));
-        if (count($lines) > $maxLines) {
-            $lines = array_slice($lines, 0, $maxLines);
-            $combined = implode("\n", $lines) . "\n";
-        }
-    }
-
-    // Suppress errors — logging itself should never crash the request
-    $result = @file_put_contents($logFile, $combined, LOCK_EX);
+    // Append the new entry — avoids rewriting the whole file on every call
+    $result = @file_put_contents($logFile, $line, FILE_APPEND | LOCK_EX);
     if ($result === false) {
         error_log('LiteMD: could not write to editor log: ' . $logFile);
+        return;
+    }
+
+    // Trim oldest lines (at the top) beyond the configured limit (-1 = unlimited)
+    $maxLines = (int) \LiteMD\Config::get('max_log_lines', -1);
+    if ($maxLines >= 0) {
+        $all = file($logFile, FILE_IGNORE_NEW_LINES);
+        if ($all !== false && count($all) > $maxLines) {
+            $trimmed = array_slice($all, -$maxLines);
+            @file_put_contents($logFile, implode("\n", $trimmed) . "\n", LOCK_EX);
+        }
     }
 }
 
 // ----------------------------------------------------------------------------
-// Read the first N lines from the editor activity log file (newest first).
+// Read the last N lines from the editor activity log file, returned in
+// newest-first order so the status bar shows recent entries at the top.
 // ----------------------------------------------------------------------------
 function editor_log_tail(int $lines = 20): array
 {
@@ -377,7 +379,8 @@ function editor_log_tail(int $lines = 20): array
         return [];
     }
 
-    return array_values(array_slice($all, 0, $lines));
+    // Take the last N lines (newest at the bottom) and reverse so newest is first
+    return array_reverse(array_values(array_slice($all, -$lines)));
 }
 
 // ----------------------------------------------------------------------------
