@@ -1,188 +1,143 @@
 # LiteMD
 
-A flat-file Markdown CMS. No database for content — pages are Markdown files,
-menus are plain text files, and everything the site needs lives in a handful
-of folders on disk.
+A flat-file Markdown CMS with dual hierarchical menus.
+
+No database for content. Pages are Markdown files. Menus are plain text
+files. Everything the site needs lives in a handful of folders on disk.
+
+---
+
+## Why LiteMD exists
+
+I needed to set up a site for a friend — a top navigation bar, and on
+certain sections a sidebar that acts as a sub-menu within that section.
+Both menus hierarchical, both easy to manage.
+
+Simple enough requirement. But every CMS I tried made it painful. Menu
+systems were either flat, or tied to folder structure, or buried behind
+layers of configuration. I just wanted to define menus in a text file and
+have the CMS figure out the rest.
+
+So I built one.
+
+---
+
+## Features
+
+- **Flat-file** — no database for content, no migrations, nothing to
+  back up besides a folder
+- **Dual hierarchical menus** — a top nav and a contextual sidebar, each
+  with unlimited nesting depth, defined in plain text files
+- **Markdown pages** with front matter (title, description, sidebar
+  selection, body class)
+- **Admin panel** — page editor with live preview, visual menu editor,
+  media manager, file browser, backup history
+- **Shortcodes** — hero sections, card grids, resource links, and more
+  inside your Markdown
+- **Custom tags** — extensible content building blocks
+- **Themes** — design tokens, layout overrides, CSS/JS injection, dark
+  mode support
+- **Plugins** — extensible behavior (authentication, newsletter, analytics)
+- **Zero dependencies** — runs on any PHP host. No Composer, no Node, no
+  build step
+
+<!-- TODO: add screenshots
+![Page editor](docs/screenshots/editor.png)
+![Menu editor](docs/screenshots/menu-editor.png)
+-->
+
+---
+
+## Who is this for
+
+LiteMD is for developers who set up and maintain sites for clients,
+organizations, or themselves — and want something they can fully
+understand, fully control, and hand off to a non-technical person to edit.
+
+It works well for:
+
+- Course and education sites (modules, lessons, structured learning paths)
+- Documentation and knowledge bases
+- Small business and organization sites
+- Associations and non-profits
+
+The common thread: sites with **structured sections** where readers need to
+navigate within a topic, not just scroll a flat list of pages.
+
+---
+
+## Quick setup
+
+
+---
+
+## Menus
+
+LiteMD has two kinds of
+navigation that work together:
+
+- **Header menu** (`content/_main.menu`) — the top navigation bar, always
+  visible
+- **Sidebar menus** (`content/_*.menu`) — contextual sub-navigation that
+  appears automatically when a page belongs to that menu
+
+Both support unlimited nesting. Both are defined in the same plain text
+format — leading hyphens set the depth:
+
+```
+-Home:index.md
+-Courses:courses.md
+--Beginner:courses/beginner.md
+--Advanced:courses/advanced.md
+---Deep Dive:courses/advanced/deep-dive.md
+-About:about.md
+```
+
+If a page appears in a sidebar menu, the sidebar shows up automatically.
+No configuration needed. Override with `sidebar: none` or
+`sidebar: specific-menu` in front matter.
+
+See [docs/menus.md](docs/menus.md) for the full menu reference.
 
 ---
 
 ## Themes
 
-A theme is a folder under `custom/themes/` that bundles a complete look.
-Switch themes by changing one line in `config.php`:
+Switch the entire look of your site by changing one line in `config.php`.
+Themes can override colors, fonts, CSS, JavaScript, and even layout
+partials — or just tweak a single color.
 
-```php
-'theme' => 'ocean',
-```
+See [docs/themes.md](docs/themes.md) for details.
 
-Reload the page and the whole site is wearing that theme. Unset the key (or
-set it to `null`) to go back to the core defaults.
+---
 
-### What a theme folder can contain
+## Custom Tags
 
-Everything below is optional. A theme can be one file (`theme.php`) or a
-full layout override with its own PHP and CSS.
+Extensible content building blocks that let you add rich components to
+your Markdown pages.
 
-```
-custom/themes/yourname/
-├── theme.php                          ← colors, fonts, border radius (PHP array)
-├── assets/
-│   ├── css/custom.css                 ← extra CSS rules the tokens can't express
-│   └── js/custom.js                   ← extra JavaScript
-└── includes/
-    ├── header.php                     ← replace the site header
-    ├── sidebar.php                    ← replace the sidebar
-    ├── mobile-menu.php                ← replace the mobile menu
-    ├── head-extra.php                 ← inject things into <head>
-    └── body-end.php                   ← inject things right before </body>
-```
+See [docs/custom-tags.md](docs/custom-tags.md) for details.
 
-### Design tokens (`theme.php`)
+---
 
-`theme.php` is a tiny file that returns an array. Every key is optional — if
-you leave one out, the core default kicks in. There are eleven of them:
+## Plugins
 
-| Key              | What it controls                                  |
-| ---------------- | ------------------------------------------------- |
-| `primary_base`   | Accent color (links, buttons, active states)     |
-| `primary_dark`   | Hover/pressed variant of primary                  |
-| `primary_light`  | Softer variant of primary                         |
-| `text`           | Main body text color                              |
-| `text_light`     | Muted text (captions, hints)                      |
-| `background`     | Page background                                   |
-| `background_alt` | Panels, cards, alternating rows                   |
-| `border`         | Hairlines, dividers, input borders                |
-| `font_heading`   | Font stack for headings (h1–h6)                   |
-| `font_body`      | Font stack for body text                          |
-| `border_radius`  | Rounded corners on buttons, cards, inputs         |
+Extend LiteMD with additional behavior — authentication, newsletters,
+analytics, and more.
 
-Example:
+See [docs/plugins.md](docs/plugins.md) for details.
 
-```php
-<?php
-return [
-    'primary_base'  => '#0e7490',
-    'primary_dark'  => '#0c5e75',
-    'text'          => '#0f172a',
-    'background'    => '#f0f9ff',
-    'font_heading'  => '"Merriweather", Georgia, serif',
-    'border_radius' => '8px',
-];
-```
+---
 
-The CMS injects these as CSS variables (`--primary-base`, etc.) in the
-page head. The core stylesheet already uses those variables everywhere,
-so one edit recolors the whole site.
+## Credits
 
-### Per-site tweaks without forking the theme
+LiteMD is built on the work of:
 
-If you like a theme but want to change one value for your specific
-deployment, add a `theme_overrides` block in `config.php`. It merges on top
-of whatever the active theme provides — key by key:
+- [Parsedown](https://parsedown.org) and [Parsedown Extra](https://github.com/erusev/parsedown-extra) by Emanuil Rusev — Markdown parsing
+- [CodeMirror 6](https://codemirror.net) by Marijn Haverbeke — admin editor with syntax highlighting
 
-```php
-'theme' => 'ocean',
-'theme_overrides' => [
-    'primary_base' => '#ff00ff',       // everything else stays ocean
-],
-```
+---
 
-### Layout overrides
+## License
 
-The core CMS has three layout files that render the big structural chunks
-of every page:
-
-- `includes/header.php` — top header (logo, main menu, user menu, toggles)
-- `includes/sidebar.php` — left sub-menu panel (only on pages that have one)
-- `includes/mobile-menu.php` — slide-in panel for the hamburger
-
-To replace any of them, drop a same-named PHP file into your theme's
-`includes/` folder. The CMS looks for each file in three places, first hit
-wins:
-
-1. `custom/includes/header.php` — site-level override
-2. `custom/themes/<active>/includes/header.php` — theme override
-3. `includes/header.php` — core fallback
-
-Site-level beats theme-level so you can patch a single partial on top of
-any theme without forking it.
-
-### CSS and JavaScript
-
-If a theme ships its own `assets/css/custom.css`, the CMS loads it
-automatically when that theme is active. Same for `assets/js/custom.js`. They
-load *before* the site-level files under `custom/assets/`, so site-level
-rules cascade on top and win specificity ties.
-
-Load order in the `<head>`:
-
-1. Core stylesheet (`assets/css/styles.css`)
-2. Inline `<style>` block with the merged theme tokens
-3. Active theme's `custom.css` (if present)
-4. Site-level `custom/assets/css/custom.css` (if present)
-
-### Injection slots
-
-Two files let you drop markup into `<head>` or just before `</body>`
-without overriding a whole partial:
-
-- `includes/head-extra.php` — runs just before `</head>`
-- `includes/body-end.php`   — runs just before `</body>`
-
-Both are optional and both are **additive**: if the active theme has one and
-the site has one, *both fire* on the same page. Theme runs first, site runs
-second.
-
-That's deliberate: a theme can preload its own webfonts while the site's
-Google Analytics stays in the site-level file. Swap themes and the
-analytics keeps firing.
-
-### Dark mode
-
-The core day/night toggle in the header adds a `theme-dark` class to
-`<body>` when dark mode is active. Any theme can support dark mode by
-declaring a `body.theme-dark { … }` block in its `custom.css` that overrides
-the CSS variables. Same font stacks, same layout, different colors:
-
-```css
-body.theme-dark {
-    --primary-base:   #10b981;
-    --text:           #d1d5db;
-    --background:     #0a0e1a;
-    --background-alt: #141a2a;
-    /* …and the rest of the 11 tokens */
-}
-```
-
-See `papyrus` or `console` for working examples.
-
-### The three example themes
-
-In increasing complexity:
-
-- **`ocean`** — the simplest. One file (`theme.php`), just tokens.
-  Teal / cyan, near-white background, serif heading.
-- **`papyrus`** — tokens plus a little CSS polish plus day/night mode.
-  Warm cream paper look with decorative heading borders, burnt orange
-  accent, serif body text.
-- **`console`** — the advanced example. Restructures the desktop layout
-  (vertical sidebar on the left, horizontal sub-menu top bar), handles
-  arbitrary menu depth with cascading hover dropdowns, and falls back to
-  the core layout on mobile. Monospace terminal aesthetic, day and night
-  modes.
-
-Each folder has its own `README.md`.
-
-### Switching and sharing
-
-- **Try a different theme:** change `'theme' => 'ocean'` in `config.php` to
-  any folder name under `custom/themes/`.
-- **Create a new theme:** copy an existing folder
-  (`cp -r custom/themes/ocean custom/themes/myname`), edit the files, then
-  set `'theme' => 'myname'` in `config.php`.
-- **Share a theme:** zip the folder and send it.
-
-`custom/` is gitignored by the core repo, so `git pull` never touches
-your themes. The only break risk is if a core partial filename changes —
-the project treats filenames under `includes/` as a public API and
-deprecates rather than renames.
+MIT
