@@ -1,0 +1,19 @@
+{
+  "name": "midl-new",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "jest",
+    "test:js": "jest",
+    "test:php": "php /tmp/phpunit.phar --configuration tests/phpunit.xml"
+  },
+  "jest": {
+    "testEnvironment": "jsdom",
+    "testMatch": ["<rootDir>/tests/js/**/*.test.js"],
+    "setupFiles": ["<rootDir>/tests/js/setup.js"]
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "jest-environment-jsdom": "^29.7.0"
+  }
+}

@@ -23,5 +23,6 @@ custom/themes/*
 CLAUDE.md
 REVIEW.md
 TODO.*.md
+node_modules/
 tests/.phpunit.result.cache
 *.swp
