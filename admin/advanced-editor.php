@@ -16,17 +16,16 @@ if ($currentUserRole === 'editor') {
 
 $pageTitle = 'Advanced';
 $pageHeading = 'Advanced';
-$pageDesc = 'Site settings and custom CSS.';
+$pageDesc = 'Site settings, theme management, and admin users.';
 $activeTab = 'advanced';
-$pageScripts = ['advanced-editor.js'];
+$pageScripts = ['theme-editor.js', 'advanced-editor.js'];
 
 $pageContent = function () use ($currentUserRole) {
 ?>
         <!-- Sub-tab navigation -->
         <nav class="advanced-tabs" aria-label="Advanced sections">
             <button class="advanced-tab is-active" data-tab="settings">Settings</button>
-            <button class="advanced-tab" data-tab="css">CSS</button>
-            <button class="advanced-tab" data-tab="design">Design</button>
+            <button class="advanced-tab" data-tab="theme">Theme</button>
 <?php if ($currentUserRole === 'superadmin'): ?>
             <button class="advanced-tab" data-tab="admins">Admins</button>
 <?php endif; ?>
@@ -70,57 +69,71 @@ $pageContent = function () use ($currentUserRole) {
             </div>
         </section>
 
-        <!-- CSS panel -->
-        <section class="advanced-panel" id="panel-css" hidden>
-            <div class="advanced-panel-inner advanced-panel-editor">
-                <div class="advanced-panel-header">
-                    <div>
-                        <h2 class="advanced-section-title">Custom CSS</h2>
-                        <p class="advanced-section-desc">Injected into the public site after the main stylesheet. Saved to <code>content/custom.css</code>.</p>
-                    </div>
-                    <div class="advanced-actions">
-                        <button class="advanced-btn advanced-btn-primary" id="css-save">Save CSS</button>
+        <!-- Theme panel with nested sub-tabs -->
+        <section class="advanced-panel" id="panel-theme" hidden>
+            <!-- Sub-sub-tab navigation for the theme panel -->
+            <nav class="theme-subtabs" aria-label="Theme sections">
+                <button class="theme-subtab is-active" data-subtab="themes">Themes</button>
+                <button class="theme-subtab" data-subtab="customize">Customize Theme</button>
+                <button class="theme-subtab" data-subtab="css">CSS</button>
+            </nav>
+
+            <!-- Themes browser: sidebar list + preview iframe -->
+            <div class="theme-subpanel" id="theme-panel-themes">
+                <div class="themes-layout">
+                    <aside class="themes-sidebar">
+                        <h2 class="advanced-section-title">Themes</h2>
+                        <p class="advanced-section-desc">Click to preview. Use "Activate" to apply.</p>
+                        <div id="themes-list" class="themes-list">
+                            <!-- Populated by JS -->
+                        </div>
+                    </aside>
+                    <div class="themes-preview" id="themes-preview-container">
+                        <iframe id="themes-preview-iframe" class="themes-preview-iframe"></iframe>
                     </div>
                 </div>
-                <textarea id="css-editor" class="advanced-code-editor" spellcheck="false" placeholder="/* Add your custom CSS here */"></textarea>
             </div>
-        </section>
 
-        <!-- Design panel -->
-        <section class="advanced-panel" id="panel-design" hidden>
-            <div class="advanced-panel-inner advanced-panel-design">
-                <div class="advanced-panel-header">
-                    <div>
-                        <h2 class="advanced-section-title">Design</h2>
-                        <p class="advanced-section-desc">
-                            Visual overrides for the active theme. Saved per-theme to <code>design.json</code>.
-                            <span id="design-theme-name"></span>
-                        </p>
+            <!-- Customize Theme sub-panel -->
+            <div class="theme-subpanel" id="theme-panel-customize" hidden>
+                <div class="advanced-panel-inner advanced-panel-design">
+                    <div class="advanced-panel-header">
+                        <div>
+                            <h2 class="advanced-section-title">Customize Theme</h2>
+                            <p class="advanced-section-desc">
+                                Visual overrides for the active theme. Saved per-theme to <code>design.json</code>.
+                                <span id="design-theme-name"></span>
+                            </p>
+                        </div>
+                        <div class="advanced-actions">
+                            <button class="advanced-btn advanced-btn-danger" id="design-reset">Reset to Defaults</button>
+                            <button class="advanced-btn advanced-btn-primary" id="design-save">Save Design</button>
+                        </div>
                     </div>
-                    <div class="advanced-actions">
-                        <button class="advanced-btn advanced-btn-danger" id="design-reset">Reset to Defaults</button>
-                        <button class="advanced-btn advanced-btn-primary" id="design-save">Save Design</button>
+                    <div class="advanced-form" id="design-form">
+                        <h3 class="advanced-section-subtitle">Colors</h3>
+                        <div class="design-grid" id="design-colors"></div>
+                        <h3 class="advanced-section-subtitle">Typography</h3>
+                        <div class="design-grid design-grid-2" id="design-fonts"></div>
+                        <h3 class="advanced-section-subtitle">Shape</h3>
+                        <div id="design-shape"></div>
                     </div>
                 </div>
+            </div>
 
-                <div class="advanced-form" id="design-form">
-                    <!-- Colors section -->
-                    <h3 class="advanced-section-subtitle">Colors</h3>
-                    <div class="design-grid" id="design-colors">
-                        <!-- Populated by JS -->
+            <!-- CSS sub-panel -->
+            <div class="theme-subpanel" id="theme-panel-css" hidden>
+                <div class="advanced-panel-inner advanced-panel-editor">
+                    <div class="advanced-panel-header">
+                        <div>
+                            <h2 class="advanced-section-title">Custom CSS</h2>
+                            <p class="advanced-section-desc">Injected into the public site after the main stylesheet. Saved to <code>content/custom.css</code>.</p>
+                        </div>
+                        <div class="advanced-actions">
+                            <button class="advanced-btn advanced-btn-primary" id="css-save">Save CSS</button>
+                        </div>
                     </div>
-
-                    <!-- Typography section -->
-                    <h3 class="advanced-section-subtitle">Typography</h3>
-                    <div class="design-grid design-grid-2" id="design-fonts">
-                        <!-- Populated by JS -->
-                    </div>
-
-                    <!-- Shape section -->
-                    <h3 class="advanced-section-subtitle">Shape</h3>
-                    <div id="design-shape">
-                        <!-- Populated by JS -->
-                    </div>
+                    <textarea id="css-editor" class="advanced-code-editor" spellcheck="false" placeholder="/* Add your custom CSS here */"></textarea>
                 </div>
             </div>
         </section>

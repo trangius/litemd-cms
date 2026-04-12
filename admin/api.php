@@ -521,6 +521,50 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         return;
     }
 
+    // Activate a theme by writing the theme key to config.php. Uses the same
+    // load-modify-write pattern as advanced-settings-save.
+    if ($action === 'theme-activate') {
+        editor_require_role('admin', 'superadmin');
+        $themeName = trim((string) ($payload['theme'] ?? ''));
+
+        // Validate name safety (same checks as Theme::setActive)
+        if ($themeName === '' || strpos($themeName, '..') !== false || strpos($themeName, '/') !== false || strpos($themeName, '\\') !== false) {
+            editor_error_response('Invalid theme name.', 400);
+            return;
+        }
+
+        // Verify theme directory exists
+        $themeDir = dirname($contentDir) . '/custom/themes/' . $themeName;
+        if (!is_dir($themeDir)) {
+            editor_error_response('Theme not found.', 404);
+            return;
+        }
+
+        // Load existing config, set theme key, write back
+        $configFile = dirname($contentDir) . '/config.php';
+        $existing = is_file($configFile) ? (array) require $configFile : [];
+        $existing['theme'] = $themeName;
+
+        // Backup config.php before overwriting
+        if (is_file($configFile)) {
+            $backupDir = rtrim($contentDir, '/') . '/.backups';
+            if (!is_dir($backupDir)) {
+                mkdir($backupDir, 0775, true);
+            }
+            $timestamp = date('Ymd-His');
+            copy($configFile, $backupDir . '/config--' . $timestamp . '.php.bak');
+        }
+
+        $export = "<?php\n\nreturn " . var_export_short($existing) . ";\n";
+        if (!write_atomic($configFile, $export)) {
+            editor_error_response('Could not write config.php.', 500);
+            return;
+        }
+        editor_log('Activated theme: ' . $themeName);
+        editor_json_response(['ok' => true]);
+        return;
+    }
+
     // Add a new admin user. Superadmin only.
     if ($action === 'admins-add') {
         editor_require_role('superadmin');
@@ -1081,6 +1125,54 @@ function handle_get_action(string $action, string $contentDir): void
             'fontOptions' => \LiteMD\Theme::fontOptions(),
             'googleFonts' => \LiteMD\Theme::googleFontList(),
         ]);
+        return;
+    }
+
+    // Return all installed themes with their tokens and the active theme name.
+    if ($action === 'themes-list') {
+        editor_require_role('admin', 'superadmin');
+        \LiteMD\Theme::setActive(
+            is_string(\LiteMD\Config::get('theme'))
+                ? (string) \LiteMD\Config::get('theme')
+                : null
+        );
+        editor_json_response([
+            'ok'     => true,
+            'themes' => \LiteMD\Theme::listAll(),
+            'active' => \LiteMD\Theme::getActive(),
+        ]);
+        return;
+    }
+
+    // Generate a short-lived preview token so the public site iframe can
+    // render with a different theme without sharing admin sessions.
+    if ($action === 'theme-preview-token') {
+        editor_require_role('admin', 'superadmin');
+        $themeName = trim((string) ($_GET['theme'] ?? ''));
+
+        if ($themeName === '' || strpos($themeName, '..') !== false || strpos($themeName, '/') !== false || strpos($themeName, '\\') !== false) {
+            editor_error_response('Invalid theme name.', 400);
+            return;
+        }
+        $themeDir = dirname($contentDir) . '/custom/themes/' . $themeName;
+        if (!is_dir($themeDir)) {
+            editor_error_response('Theme not found.', 404);
+            return;
+        }
+
+        $token = bin2hex(random_bytes(16));
+        $data = [
+            'token'   => $token,
+            'theme'   => $themeName,
+            'expires' => time() + 300,
+        ];
+        $tokenFile = dirname($contentDir) . '/custom/.theme-preview.json';
+        $json = json_encode($data, JSON_UNESCAPED_SLASHES);
+        if (!write_atomic($tokenFile, $json)) {
+            editor_error_response('Could not write preview token.', 500);
+            return;
+        }
+        editor_json_response(['ok' => true, 'token' => $token]);
         return;
     }
 

@@ -2054,6 +2054,47 @@ body {
     display: none !important;
 }
 
+/* Nested sub-tabs inside a panel (used by the Theme panel) */
+.theme-subtabs {
+    display: flex;
+    gap: 0;
+    padding: 0 1.25rem;
+    background: #f5f6f8;
+    border-bottom: 1px solid #d5d8de;
+    flex-shrink: 0;
+}
+
+.theme-subtab {
+    padding: 0.5rem 0.9rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    color: #526173;
+    cursor: pointer;
+    transition: color 0.15s, border-color 0.15s;
+}
+.theme-subtab:hover {
+    color: #0d3a8f;
+}
+.theme-subtab.is-active {
+    color: #0f62fe;
+    border-bottom-color: #0f62fe;
+}
+
+/* Sub-panels inside the theme panel that swap visibility */
+.theme-subpanel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+.theme-subpanel[hidden] {
+    display: none !important;
+}
+
 .advanced-panel-inner {
     flex: 1;
     overflow: auto;
@@ -2491,6 +2532,116 @@ body {
     flex-shrink: 0;
 }
 
+/* ========================================================================
+   Theme browser — sidebar list + preview iframe side by side
+   ======================================================================== */
+
+/* Side-by-side layout: theme list on left, preview on right.
+   Uses calc to fill the viewport minus header/tabs chrome. */
+.themes-layout {
+    display: grid;
+    grid-template-columns: 260px minmax(0, 1fr);
+    height: calc(100vh - 200px);
+    overflow: hidden;
+}
+
+/* Left sidebar: scrollable theme list */
+.themes-sidebar {
+    padding: 1rem;
+    border-right: 1px solid #d5d8de;
+    overflow-y: auto;
+}
+.themes-sidebar .advanced-section-title {
+    margin-top: 0;
+}
+
+/* Theme list: vertical stack of cards */
+.themes-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-top: 0.75rem;
+}
+
+/* Individual theme card */
+.theme-card {
+    border: 2px solid var(--border, #e0e0e0);
+    border-radius: 8px;
+    padding: 0.75rem;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+}
+.theme-card:hover {
+    border-color: #0f62fe;
+}
+.theme-card.is-active {
+    order: -1;
+}
+.theme-card.is-previewing {
+    border-color: #888;
+    background: #dce8ff;
+}
+
+/* Theme name heading inside card */
+.theme-card-name {
+    font-weight: 600;
+    margin-bottom: 0.4rem;
+    text-transform: capitalize;
+}
+
+/* Color swatch row showing key theme colors */
+.theme-card-swatches {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 0.5rem;
+}
+.theme-card-swatch {
+    width: 20px;
+    height: 20px;
+    border-radius: 3px;
+    border: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+/* Action buttons row inside card */
+.theme-card-actions {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+/* Active badge and Activate button share the same fixed width */
+.theme-card-actions .advanced-btn-small,
+.theme-card-badge {
+    width: 100%;
+    text-align: center;
+    box-sizing: border-box;
+}
+
+/* "Active" badge shown on the current theme card */
+.theme-card-badge {
+    display: inline-block;
+    padding: 0.25rem 0.6rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #0f62fe;
+    background: rgba(15, 98, 254, 0.08);
+    border: 1px solid rgba(15, 98, 254, 0.25);
+    border-radius: 4px;
+}
+
+/* Right side: preview pane that fills the remaining space */
+.themes-preview {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+.themes-preview-iframe {
+    width: 100%;
+    flex: 1;
+    border: none;
+    min-height: 0;
+}
+
 /* Stack to 2-col / 1-col on narrow screens */
 @media (max-width: 640px) {
     .design-grid {
@@ -2498,5 +2649,13 @@ body {
     }
     .design-grid-2 {
         grid-template-columns: 1fr;
+    }
+    .themes-layout {
+        grid-template-columns: 1fr;
+    }
+    .themes-sidebar {
+        border-right: 0;
+        border-bottom: 1px solid #d5d8de;
+        max-height: 250px;
     }
 }

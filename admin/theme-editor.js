@@ -1,0 +1,618 @@
+// Theme editor: manages theme browser, design customization, and custom CSS.
+// Loaded on the Advanced page and initialized lazily by advanced-editor.js
+// when the "Theme" sub-tab is first shown.
+
+(function () {
+    "use strict";
+
+    var Utils = window.EditorUtils;
+    var config = window.EDITOR_CONFIG || {};
+
+    // -----------------------------------------------------------------------
+    // Nested sub-tab switching within the theme panel. Uses .theme-subtab
+    // buttons and #theme-panel-* containers to avoid conflicts with the
+    // parent advanced-editor tab system.
+    // -----------------------------------------------------------------------
+    function initSubtabs() {
+        var tabButtons = document.querySelectorAll(".theme-subtab");
+        tabButtons.forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                var target = btn.getAttribute("data-subtab");
+
+                // Update active button
+                tabButtons.forEach(function (b) { b.classList.remove("is-active"); });
+                btn.classList.add("is-active");
+
+                // Show/hide sub-panels
+                document.querySelectorAll(".theme-subpanel").forEach(function (panel) {
+                    panel.hidden = panel.id !== "theme-panel-" + target;
+                });
+
+                // Remember which sub-sub-tab is active across page reloads
+                try { localStorage.setItem(config.storagePrefix + ".theme.activeTab", target); } catch (e) {}
+
+                // Lazy-load data when a sub-tab is first shown
+                if (target === "themes" && !state.themesLoaded) loadThemes();
+                if (target === "customize" && !state.designLoaded) loadDesign();
+                if (target === "css" && !state.cssLoaded) loadCSS();
+            });
+        });
+    }
+
+    // -----------------------------------------------------------------------
+    // State tracking for lazy-loading
+    // -----------------------------------------------------------------------
+    var state = {
+        themesLoaded: false,
+        designLoaded: false,
+        cssLoaded: false,
+    };
+
+    // Track which theme is currently active (updated after activation)
+    var activeThemeName = "";
+    // Track which theme is being previewed
+    var previewThemeName = "";
+
+    // ========================================================================
+    // Themes tab
+    // ========================================================================
+
+    // -----------------------------------------------------------------------
+    // Load installed themes from the API and render the card grid.
+    // -----------------------------------------------------------------------
+    function loadThemes() {
+        Utils.apiGet({ action: "themes-list" })
+            .then(function (data) {
+                activeThemeName = data.active || "";
+                renderThemeCards(data.themes || []);
+                state.themesLoaded = true;
+                Utils.setStatus("Themes loaded.", "ok");
+
+                // Auto-preview the active theme so the iframe isn't empty
+                if (activeThemeName) {
+                    previewTheme(activeThemeName);
+                }
+            })
+            .catch(function (err) {
+                Utils.setStatus("Failed to load themes: " + err.message, "error");
+            });
+    }
+
+    // -----------------------------------------------------------------------
+    // Render a card for each installed theme showing name, color swatches,
+    // and an Active badge. Clicking a card previews it in the iframe.
+    // -----------------------------------------------------------------------
+    function renderThemeCards(themes) {
+        var container = document.getElementById("themes-list");
+        if (!container) return;
+        container.innerHTML = "";
+
+        themes.forEach(function (theme) {
+            var isActive = theme.name === activeThemeName;
+
+            var card = document.createElement("div");
+            card.className = "theme-card" + (isActive ? " is-active" : "");
+            card.dataset.theme = theme.name;
+
+            // Click the card to preview this theme
+            card.addEventListener("click", function () {
+                previewTheme(theme.name);
+            });
+
+            // Theme name
+            var name = document.createElement("div");
+            name.className = "theme-card-name";
+            name.textContent = theme.name;
+            card.appendChild(name);
+
+            // Color swatches row (show key colors from the theme's tokens)
+            var swatches = document.createElement("div");
+            swatches.className = "theme-card-swatches";
+            var swatchKeys = ["primary_base", "text", "background", "background_alt", "border"];
+            swatchKeys.forEach(function (key) {
+                var color = (theme.tokens && theme.tokens[key]) || "#ccc";
+                var swatch = document.createElement("div");
+                swatch.className = "theme-card-swatch";
+                swatch.style.backgroundColor = color;
+                swatch.title = key.replace(/_/g, " ");
+                swatches.appendChild(swatch);
+            });
+            card.appendChild(swatches);
+
+            // Action row: Active badge or Activate button (same width)
+            var actions = document.createElement("div");
+            actions.className = "theme-card-actions";
+
+            if (isActive) {
+                var badge = document.createElement("span");
+                badge.className = "theme-card-badge";
+                badge.innerHTML = '<svg width="14" height="14" viewBox="0 0 20 20" style="vertical-align:-2px;margin-right:4px"><path d="M5 10l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Active';
+                actions.appendChild(badge);
+            } else {
+                var activateBtn = document.createElement("button");
+                activateBtn.className = "advanced-btn advanced-btn-small";
+                activateBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 20 20" style="vertical-align:-2px;margin-right:4px"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7 10l2.5 2.5L13 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Activate';
+                activateBtn.addEventListener("click", function (e) {
+                    e.stopPropagation();
+                    activateTheme(theme.name);
+                });
+                actions.appendChild(activateBtn);
+            }
+
+            card.appendChild(actions);
+            container.appendChild(card);
+        });
+    }
+
+    // -----------------------------------------------------------------------
+    // Preview a theme by fetching a short-lived token and loading the public
+    // site in an iframe with that theme applied. Highlights the card being
+    // previewed and shows the Activate button in the preview header.
+    // -----------------------------------------------------------------------
+    function previewTheme(themeName) {
+        Utils.setStatus("Loading preview...", "ok");
+        Utils.apiGet({ action: "theme-preview-token", theme: themeName })
+            .then(function (data) {
+                var token = data.token;
+                var iframe = document.getElementById("themes-preview-iframe");
+
+                // Build the preview URL (go up from /admin/ to site root)
+                iframe.src = "../?_preview_theme=" + encodeURIComponent(themeName) + "&_pt=" + encodeURIComponent(token);
+                previewThemeName = themeName;
+
+                // Highlight the previewing card
+                document.querySelectorAll(".theme-card").forEach(function (c) {
+                    c.classList.toggle("is-previewing", c.dataset.theme === themeName);
+                });
+
+                Utils.setStatus("Previewing " + themeName + ".", "ok");
+            })
+            .catch(function (err) {
+                Utils.setStatus("Failed to load preview: " + err.message, "error");
+            });
+    }
+
+    // -----------------------------------------------------------------------
+    // Activate a theme by calling the API, then refresh the card list.
+    // -----------------------------------------------------------------------
+    function activateTheme(themeName) {
+        Utils.apiPost("theme-activate", { theme: themeName, csrf: config.csrfToken || "" })
+            .then(function () {
+                activeThemeName = themeName;
+                // Force the Customize tab to reload with the new theme's defaults
+                state.designLoaded = false;
+                // Re-render the card list to update active badges
+                loadThemes();
+                Utils.setStatus("Theme '" + themeName + "' activated.", "ok");
+            })
+            .catch(function (err) {
+                Utils.setStatus("Failed to activate theme: " + err.message, "error");
+            });
+    }
+
+    // ========================================================================
+    // Customize Theme tab (design tokens)
+    // ========================================================================
+
+    // Token definitions: key (matches config/design.json), label for the UI
+    var DESIGN_COLORS = [
+        { key: "primary_base",   label: "Primary" },
+        { key: "primary_dark",   label: "Primary Dark" },
+        { key: "primary_light",  label: "Primary Light" },
+        { key: "text",           label: "Text" },
+        { key: "text_light",     label: "Text Light" },
+        { key: "background",     label: "Background" },
+        { key: "background_alt", label: "Background Alt" },
+        { key: "border",         label: "Border" },
+    ];
+
+    // Design tab state: theme defaults, user overrides, Google Font map,
+    // and font options list (all loaded from the API — PHP is the single
+    // source of truth for the font list, see Theme::$FONT_OPTIONS).
+    var designDefaults = {};
+    var designOverrides = {};
+    var googleFontMap = {};
+    var fontOptions = [];
+
+    // -----------------------------------------------------------------------
+    // Load design tokens from the API: theme defaults, user overrides, and
+    // the Google Font map for preview loading.
+    // -----------------------------------------------------------------------
+    function loadDesign() {
+        Utils.apiGet({ action: "advanced-design-get" })
+            .then(function (data) {
+                designDefaults = data.defaults || {};
+                designOverrides = data.overrides || {};
+                fontOptions = data.fontOptions || [];
+                googleFontMap = data.googleFonts || {};
+
+                // Show the active theme name
+                var themeLabel = document.getElementById("design-theme-name");
+                if (themeLabel) {
+                    themeLabel.textContent = data.theme
+                        ? "Active theme: " + data.theme
+                        : "No theme active (using site defaults).";
+                }
+
+                renderDesignColors();
+                renderDesignFonts();
+                renderDesignShape();
+                state.designLoaded = true;
+                Utils.setStatus("Design loaded.", "ok");
+            })
+            .catch(function (err) {
+                Utils.setStatus("Failed to load design: " + err.message, "error");
+            });
+    }
+
+    // -----------------------------------------------------------------------
+    // Build color picker + hex input for each color token. Shows a "custom"
+    // badge when the value differs from the theme default, and a hint with
+    // the theme's default color.
+    // -----------------------------------------------------------------------
+    function renderDesignColors() {
+        var container = document.getElementById("design-colors");
+        if (!container) return;
+        container.innerHTML = "";
+
+        DESIGN_COLORS.forEach(function (token) {
+            var current = designOverrides[token.key] || designDefaults[token.key] || "#000000";
+            var isOverridden = token.key in designOverrides;
+
+            var field = document.createElement("div");
+            field.className = "design-color-field";
+
+            var label = document.createElement("label");
+            label.className = "advanced-label";
+            label.textContent = token.label;
+            field.appendChild(label);
+
+            var row = document.createElement("div");
+            row.className = "design-color-row";
+
+            // Native color picker
+            var picker = document.createElement("input");
+            picker.type = "color";
+            picker.className = "design-color-picker";
+            picker.value = current;
+            picker.dataset.key = token.key;
+            row.appendChild(picker);
+
+            // Hex text input for manual entry
+            var hex = document.createElement("input");
+            hex.type = "text";
+            hex.className = "advanced-input design-color-hex";
+            hex.value = current;
+            hex.dataset.key = token.key;
+            hex.maxLength = 7;
+            row.appendChild(hex);
+
+            // Override indicator badge
+            var indicator = document.createElement("span");
+            indicator.className = "design-override-indicator";
+            indicator.textContent = isOverridden ? "custom" : "";
+            indicator.dataset.key = token.key;
+            row.appendChild(indicator);
+
+            field.appendChild(row);
+
+            // Hint showing the theme default value
+            if (designDefaults[token.key]) {
+                var hint = document.createElement("span");
+                hint.className = "advanced-hint";
+                hint.textContent = "Default: " + designDefaults[token.key];
+                field.appendChild(hint);
+            }
+
+            container.appendChild(field);
+
+            // Keep the color picker and hex input in sync
+            picker.addEventListener("input", function () {
+                hex.value = picker.value;
+                markOverride(token.key, picker.value);
+            });
+            hex.addEventListener("change", function () {
+                var v = hex.value.trim();
+                if (/^#[0-9a-fA-F]{6}$/.test(v)) {
+                    picker.value = v;
+                    markOverride(token.key, v);
+                }
+            });
+        });
+    }
+
+    // -----------------------------------------------------------------------
+    // Build font dropdown for heading and body fonts. Each dropdown has a
+    // preview line rendered in the selected font, and loads Google Font
+    // stylesheets on the fly for preview.
+    // -----------------------------------------------------------------------
+    function renderDesignFonts() {
+        var container = document.getElementById("design-fonts");
+        if (!container) return;
+        container.innerHTML = "";
+
+        var fontTokens = [
+            { key: "font_heading", label: "Heading Font" },
+            { key: "font_body",    label: "Body Font" },
+        ];
+
+        fontTokens.forEach(function (token) {
+            var current = designOverrides[token.key] || designDefaults[token.key] || "";
+            var isOverridden = token.key in designOverrides;
+
+            var field = document.createElement("div");
+            field.className = "design-font-field";
+
+            var label = document.createElement("label");
+            label.className = "advanced-label";
+            label.textContent = token.label;
+            field.appendChild(label);
+
+            // Dropdown with curated font options
+            var select = document.createElement("select");
+            select.className = "advanced-input design-font-select";
+            select.dataset.key = token.key;
+
+            fontOptions.forEach(function (opt) {
+                var option = document.createElement("option");
+                option.value = opt.value;
+                option.textContent = opt.label;
+                if (opt.value === current || fontNamesMatch(opt.value, current)) {
+                    option.selected = true;
+                }
+                select.appendChild(option);
+            });
+
+            field.appendChild(select);
+
+            // Preview text rendered in the selected font
+            var preview = document.createElement("div");
+            preview.className = "design-font-preview";
+            preview.textContent = "The quick brown fox jumps over the lazy dog";
+            preview.style.fontFamily = current;
+            preview.dataset.key = token.key;
+            field.appendChild(preview);
+
+            // Override indicator
+            var indicator = document.createElement("span");
+            indicator.className = "design-override-indicator";
+            indicator.textContent = isOverridden ? "custom" : "";
+            indicator.dataset.key = token.key;
+            field.appendChild(indicator);
+
+            container.appendChild(field);
+
+            // Load Google Font for the initial value if needed
+            loadGoogleFontForPreview(current);
+
+            // Update preview and mark override on change
+            select.addEventListener("change", function () {
+                preview.style.fontFamily = select.value;
+                markOverride(token.key, select.value);
+                loadGoogleFontForPreview(select.value);
+            });
+        });
+    }
+
+    // -----------------------------------------------------------------------
+    // Build border-radius slider with a live preview box that shows the
+    // current radius applied to its corners.
+    // -----------------------------------------------------------------------
+    function renderDesignShape() {
+        var container = document.getElementById("design-shape");
+        if (!container) return;
+        container.innerHTML = "";
+
+        var current = designOverrides["border_radius"] || designDefaults["border_radius"] || "4px";
+        var numVal = parseInt(current, 10) || 0;
+        var isOverridden = "border_radius" in designOverrides;
+
+        var field = document.createElement("div");
+        field.className = "design-shape-field";
+
+        var label = document.createElement("label");
+        label.className = "advanced-label";
+        label.textContent = "Border Radius";
+        field.appendChild(label);
+
+        var row = document.createElement("div");
+        row.className = "design-shape-row";
+
+        // Range slider 0-24px
+        var slider = document.createElement("input");
+        slider.type = "range";
+        slider.className = "design-radius-slider";
+        slider.min = "0";
+        slider.max = "24";
+        slider.value = numVal;
+        slider.dataset.key = "border_radius";
+        row.appendChild(slider);
+
+        // Current value label
+        var valueDisplay = document.createElement("span");
+        valueDisplay.className = "design-radius-value";
+        valueDisplay.textContent = numVal + "px";
+        row.appendChild(valueDisplay);
+
+        // Live preview box
+        var previewBox = document.createElement("div");
+        previewBox.className = "design-radius-preview";
+        previewBox.style.borderRadius = current;
+        row.appendChild(previewBox);
+
+        field.appendChild(row);
+
+        // Override indicator
+        var indicator = document.createElement("span");
+        indicator.className = "design-override-indicator";
+        indicator.textContent = isOverridden ? "custom" : "";
+        indicator.dataset.key = "border_radius";
+        field.appendChild(indicator);
+
+        container.appendChild(field);
+
+        // Update preview and value label as the slider moves
+        slider.addEventListener("input", function () {
+            var v = slider.value + "px";
+            valueDisplay.textContent = v;
+            previewBox.style.borderRadius = v;
+            markOverride("border_radius", v);
+        });
+    }
+
+    // -----------------------------------------------------------------------
+    // Mark a token key as overridden in the local state and update its badge.
+    // -----------------------------------------------------------------------
+    function markOverride(key, value) {
+        designOverrides[key] = value;
+        var ind = document.querySelector('.design-override-indicator[data-key="' + key + '"]');
+        if (ind) ind.textContent = "custom";
+    }
+
+    // -----------------------------------------------------------------------
+    // Compare two font-family values by their first font name, ignoring
+    // quotes and fallback fonts. This handles cases where the theme default
+    // is "Lora", Georgia, serif but the dropdown stores "Lora", Georgia, serif
+    // with slightly different quoting.
+    // -----------------------------------------------------------------------
+    function fontNamesMatch(a, b) {
+        function firstName(v) {
+            return v.replace(/"/g, "").split(",")[0].trim().toLowerCase();
+        }
+        return firstName(a) === firstName(b);
+    }
+
+    // -----------------------------------------------------------------------
+    // Inject a Google Fonts <link> tag into <head> for live font preview in
+    // the admin. Each font only loads once (deduped by element id).
+    // -----------------------------------------------------------------------
+    function loadGoogleFontForPreview(fontValue) {
+        for (var name in googleFontMap) {
+            if (fontValue.indexOf(name) !== -1) {
+                var linkId = "gf-preview-" + name.replace(/\s+/g, "-").toLowerCase();
+                if (!document.getElementById(linkId)) {
+                    var link = document.createElement("link");
+                    link.id = linkId;
+                    link.rel = "stylesheet";
+                    link.href = "https://fonts.googleapis.com/css2?" + googleFontMap[name] + "&display=swap";
+                    document.head.appendChild(link);
+                }
+                return;
+            }
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Save design overrides: collect only values that differ from theme
+    // defaults and POST them to the API.
+    // -----------------------------------------------------------------------
+    function saveDesign() {
+        var overridesToSave = {};
+        for (var key in designOverrides) {
+            if (designOverrides[key] !== designDefaults[key]) {
+                overridesToSave[key] = designOverrides[key];
+            }
+        }
+
+        Utils.apiPost("advanced-design-save", {
+            overrides: overridesToSave,
+            csrf: config.csrfToken || "",
+        })
+            .then(function () {
+                Utils.setStatus("Design saved.", "ok");
+            })
+            .catch(function (err) {
+                Utils.setStatus("Failed to save design: " + err.message, "error");
+            });
+    }
+
+    // -----------------------------------------------------------------------
+    // Reset all design overrides to theme defaults by deleting design.json,
+    // then re-render the controls with default values.
+    // -----------------------------------------------------------------------
+    function resetDesign() {
+        if (!window.confirm("Reset all design overrides to theme defaults?")) {
+            return;
+        }
+
+        Utils.apiPost("advanced-design-reset", {
+            csrf: config.csrfToken || "",
+        })
+            .then(function () {
+                designOverrides = {};
+                renderDesignColors();
+                renderDesignFonts();
+                renderDesignShape();
+                Utils.setStatus("Design reset to theme defaults.", "ok");
+            })
+            .catch(function (err) {
+                Utils.setStatus("Failed to reset design: " + err.message, "error");
+            });
+    }
+
+    // ========================================================================
+    // CSS tab
+    // ========================================================================
+
+    // -----------------------------------------------------------------------
+    // Load custom CSS content from the API.
+    // -----------------------------------------------------------------------
+    function loadCSS() {
+        Utils.apiGet({ action: "advanced-css-get" })
+            .then(function (data) {
+                document.getElementById("css-editor").value = data.css || "";
+                state.cssLoaded = true;
+                Utils.setStatus("Custom CSS loaded.", "ok");
+            })
+            .catch(function (err) {
+                Utils.setStatus("Failed to load CSS: " + err.message, "error");
+            });
+    }
+
+    // -----------------------------------------------------------------------
+    // Save custom CSS content via the API.
+    // -----------------------------------------------------------------------
+    function saveCSS() {
+        var css = document.getElementById("css-editor").value;
+        Utils.apiPost("advanced-css-save", { css: css, csrf: config.csrfToken || "" })
+            .then(function () {
+                Utils.setStatus("Custom CSS saved.", "ok");
+            })
+            .catch(function (err) {
+                Utils.setStatus("Failed to save CSS: " + err.message, "error");
+            });
+    }
+
+    // ========================================================================
+    // Initialization
+    // ========================================================================
+
+    // -----------------------------------------------------------------------
+    // Wire up event listeners and load the default tab's data.
+    // -----------------------------------------------------------------------
+    function init() {
+        initSubtabs();
+
+        // Restore the last-active sub-sub-tab from localStorage, or default to themes
+        var restored = false;
+        try {
+            var saved = localStorage.getItem(config.storagePrefix + ".theme.activeTab");
+            if (saved) {
+                var btn = document.querySelector('.theme-subtab[data-subtab="' + saved + '"]');
+                if (btn) { btn.click(); restored = true; }
+            }
+        } catch (e) {}
+        if (!restored) loadThemes();
+
+        // CSS save button
+        document.getElementById("css-save").addEventListener("click", saveCSS);
+
+        // Design save and reset buttons
+        document.getElementById("design-save").addEventListener("click", saveDesign);
+        document.getElementById("design-reset").addEventListener("click", resetDesign);
+
+    }
+
+    // Expose init so advanced-editor.js can call it when the Theme tab is shown
+    window.ThemeEditor = { init: init };
+})();

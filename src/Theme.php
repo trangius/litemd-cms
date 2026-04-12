@@ -51,6 +51,58 @@ final class Theme
     }
 
     // ----------------------------------------------------------------------------
+    // Scan custom/themes/ and return an array of all installed themes. Each
+    // entry contains the theme's folder name and its design tokens (from
+    // theme.php). Themes whose theme.php is missing or invalid get an empty
+    // tokens array — they are still listed as installed.
+    // ----------------------------------------------------------------------------
+    public static function listAll(): array
+    {
+        $dir = dirname(__DIR__) . '/custom/themes';
+        if (!is_dir($dir)) {
+            return [];
+        }
+        $entries = scandir($dir);
+        if ($entries === false) {
+            return [];
+        }
+
+        $themes = [];
+        foreach ($entries as $entry) {
+            // Skip dot-dirs and anything with traversal characters
+            if ($entry === '.' || $entry === '..' || $entry === '') {
+                continue;
+            }
+            if (strpos($entry, '..') !== false || strpos($entry, '/') !== false || strpos($entry, '\\') !== false) {
+                continue;
+            }
+            $path = $dir . '/' . $entry;
+            if (!is_dir($path)) {
+                continue;
+            }
+
+            // Load tokens from theme.php if it exists
+            $tokenFile = $path . '/theme.php';
+            $tokens = [];
+            if (is_file($tokenFile)) {
+                $loaded = require $tokenFile;
+                if (is_array($loaded)) {
+                    $tokens = $loaded;
+                }
+            }
+
+            $themes[] = ['name' => $entry, 'tokens' => $tokens];
+        }
+
+        // Sort alphabetically by name
+        usort($themes, function ($a, $b) {
+            return strcmp($a['name'], $b['name']);
+        });
+
+        return $themes;
+    }
+
+    // ----------------------------------------------------------------------------
     // Load and return the active theme's color/font token array from its
     // theme.php file. Returns an empty array if no theme is active, or the
     // theme folder has no theme.php, or the file does not return an array.
