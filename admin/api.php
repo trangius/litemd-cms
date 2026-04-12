@@ -354,6 +354,16 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             }
         }
 
+        // Snapshot config.php before overwriting so a bad save can be recovered
+        if (is_file($configFile)) {
+            $backupDir = rtrim($contentDir, '/') . '/.backups';
+            if (!is_dir($backupDir)) {
+                mkdir($backupDir, 0775, true);
+            }
+            $timestamp = date('Ymd-His');
+            copy($configFile, $backupDir . '/config--' . $timestamp . '.php.bak');
+        }
+
         // Write config.php with PHP array export
         $export = "<?php\n\nreturn " . var_export_short($existing) . ";\n";
         if (!write_atomic($configFile, $export)) {
