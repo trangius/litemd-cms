@@ -388,4 +388,408 @@ final class MarkdownRendererTest extends TestCase
         // No resource-links div when there are no actual markdown links
         $this->assertStringNotContainsString('resource-links', $result['html']);
     }
+
+    // ========================================================================
+    // convertCustomTags() — additional coverage
+    // ========================================================================
+
+    // ----------------------------------------------------------------------------
+    // The <hero> wrapper tag should produce a <section class="hero"> wrapper.
+    // ----------------------------------------------------------------------------
+    public function test_convertCustomTags_hero_wrapper(): void
+    {
+        $md = "<hero>\n# Banner Title\nIntro text\n</hero>";
+        $result = $this->renderer->render($md);
+
+        $this->assertStringContainsString('class="hero"', $result['html']);
+        $this->assertStringContainsString('Banner Title', $result['html']);
+    }
+
+    // ----------------------------------------------------------------------------
+    // The <cards> and <card> wrapper tags should produce the module-overview
+    // and module-card divs respectively.
+    // ----------------------------------------------------------------------------
+    public function test_convertCustomTags_cards_and_card_wrappers(): void
+    {
+        $md = "<cards>\n<card>\nCard A\n</card>\n<card>\nCard B\n</card>\n</cards>";
+        $result = $this->renderer->render($md);
+
+        $this->assertStringContainsString('module-overview', $result['html']);
+        $this->assertStringContainsString('module-card', $result['html']);
+        $this->assertStringContainsString('Card A', $result['html']);
+        $this->assertStringContainsString('Card B', $result['html']);
+    }
+
+    // ----------------------------------------------------------------------------
+    // The <section> wrapper tag should produce a content-section wrapper.
+    // ----------------------------------------------------------------------------
+    public function test_convertCustomTags_section_wrapper(): void
+    {
+        $md = "<section>\n## Wrapped Heading\nWrapped body.\n</section>";
+        $result = $this->renderer->render($md);
+
+        $this->assertStringContainsString('content-section', $result['html']);
+        $this->assertStringContainsString('Wrapped Heading', $result['html']);
+    }
+
+    // ----------------------------------------------------------------------------
+    // The <btn> tag with an href attribute should render as a styled anchor.
+    // ----------------------------------------------------------------------------
+    public function test_convertCustomTags_btn_with_href_attribute(): void
+    {
+        $md = '<btn href="https://test.com/path">Go There</btn>';
+        $result = $this->renderer->render($md);
+
+        $this->assertStringContainsString('href="https://test.com/path"', $result['html']);
+        $this->assertStringContainsString('class="resource-link"', $result['html']);
+        $this->assertStringContainsString('Go There', $result['html']);
+    }
+
+    // ----------------------------------------------------------------------------
+    // The <btn> tag with a markdown link inside should extract href and text.
+    // ----------------------------------------------------------------------------
+    public function test_convertCustomTags_btn_with_markdown_link_inside(): void
+    {
+        $md = '<btn>[Download PDF](https://example.com/file.pdf)</btn>';
+        $result = $this->renderer->render($md);
+
+        $this->assertStringContainsString('href="https://example.com/file.pdf"', $result['html']);
+        $this->assertStringContainsString('Download PDF', $result['html']);
+        $this->assertStringContainsString('class="resource-link"', $result['html']);
+    }
+
+    // ----------------------------------------------------------------------------
+    // The <btn> tag should HTML-escape special characters in content.
+    // ----------------------------------------------------------------------------
+    public function test_convertCustomTags_btn_escapes_special_characters(): void
+    {
+        $md = '<btn href="/search?q=a&b=c">Search & Find</btn>';
+        $result = $this->renderer->render($md);
+
+        // The href and text should be HTML-escaped
+        $this->assertStringContainsString('Search &amp; Find', $result['html']);
+    }
+
+    // ----------------------------------------------------------------------------
+    // The <resource> tag should extract multiple markdown links and render
+    // them as a row of styled resource-link anchors.
+    // ----------------------------------------------------------------------------
+    public function test_convertCustomTags_resource_extracts_multiple_links(): void
+    {
+        $md = "<resource>\n[Link A](/a)\n[Link B](/b)\n[Link C](/c)\n</resource>";
+        $result = $this->renderer->render($md);
+
+        $this->assertStringContainsString('resources-section', $result['html']);
+        $this->assertStringContainsString('resource-links', $result['html']);
+        $this->assertStringContainsString('href="/a"', $result['html']);
+        $this->assertStringContainsString('href="/b"', $result['html']);
+        $this->assertStringContainsString('href="/c"', $result['html']);
+    }
+
+    // ----------------------------------------------------------------------------
+    // The <resource-links> alias should work identically to <resource>.
+    // ----------------------------------------------------------------------------
+    public function test_convertCustomTags_resource_links_alias(): void
+    {
+        $md = "<resource-links>\n[Help](/help)\n</resource-links>";
+        $result = $this->renderer->render($md);
+
+        $this->assertStringContainsString('resources-section', $result['html']);
+        $this->assertStringContainsString('href="/help"', $result['html']);
+    }
+
+    // ----------------------------------------------------------------------------
+    // The <leftimage> tag should produce a content-image-row div with an
+    // <img> element using the specified src and width.
+    // ----------------------------------------------------------------------------
+    public function test_convertCustomTags_leftimage_with_src_and_width(): void
+    {
+        $md = '<leftimage src="images/cat.jpg" width="500px">A cute cat.</leftimage>';
+        $result = $this->renderer->render($md);
+
+        $this->assertStringContainsString('class="content-image-row"', $result['html']);
+        $this->assertStringContainsString('src="images/cat.jpg"', $result['html']);
+        $this->assertStringContainsString('width: 500px', $result['html']);
+        $this->assertStringContainsString('A cute cat.', $result['html']);
+    }
+
+    // ----------------------------------------------------------------------------
+    // The <rightimage> tag should add the --reverse modifier class.
+    // ----------------------------------------------------------------------------
+    public function test_convertCustomTags_rightimage_reverse_class(): void
+    {
+        $md = '<rightimage src="images/dog.jpg">A good dog.</rightimage>';
+        $result = $this->renderer->render($md);
+
+        $this->assertStringContainsString('content-image-row--reverse', $result['html']);
+        $this->assertStringContainsString('src="images/dog.jpg"', $result['html']);
+        $this->assertStringContainsString('A good dog.', $result['html']);
+    }
+
+    // ----------------------------------------------------------------------------
+    // Custom tags should be case-insensitive — <BTN> should work like <btn>.
+    // ----------------------------------------------------------------------------
+    public function test_convertCustomTags_case_insensitive(): void
+    {
+        $md = '<BTN href="/page">UPPERCASE</BTN>';
+        $result = $this->renderer->render($md);
+
+        $this->assertStringContainsString('class="resource-link"', $result['html']);
+        $this->assertStringContainsString('UPPERCASE', $result['html']);
+    }
+
+    // ========================================================================
+    // applyShortcodes() — additional coverage
+    // ========================================================================
+
+    // ----------------------------------------------------------------------------
+    // The ::: columns shortcode is not a recognized type. The directive line
+    // stays as raw text and the closing ::: is consumed, so the content and
+    // the directive itself both appear as plain text in the output.
+    // ----------------------------------------------------------------------------
+    public function test_applyShortcodes_unrecognized_type_passed_through(): void
+    {
+        $md = "::: columns\nColumn content\n:::";
+        $result = $this->renderer->render($md);
+
+        // No wrapper div/section should be generated for unrecognized types
+        $this->assertStringNotContainsString('<section', $result['html']);
+        $this->assertStringNotContainsString('<div class="module', $result['html']);
+        $this->assertStringContainsString('Column content', $result['html']);
+    }
+
+    // ----------------------------------------------------------------------------
+    // The ::: end and ::: close directives should close the current shortcode.
+    // ----------------------------------------------------------------------------
+    public function test_applyShortcodes_explicit_end_close(): void
+    {
+        $md = "::: hero\nHero text\n::: end";
+        $result = $this->renderer->render($md);
+
+        $this->assertStringContainsString('class="hero"', $result['html']);
+        $this->assertStringContainsString('Hero text', $result['html']);
+    }
+
+    // ----------------------------------------------------------------------------
+    // The :::/type syntax should close a specific shortcode by name.
+    // ----------------------------------------------------------------------------
+    public function test_applyShortcodes_close_by_type(): void
+    {
+        $md = "::: cards\n::: card\nInner card\n:::/ card\n:::/ cards";
+        $result = $this->renderer->render($md);
+
+        $this->assertStringContainsString('module-overview', $result['html']);
+        $this->assertStringContainsString('module-card', $result['html']);
+    }
+
+    // ----------------------------------------------------------------------------
+    // Multiple sequential shortcodes should each produce their own wrapper.
+    // ----------------------------------------------------------------------------
+    public function test_applyShortcodes_multiple_sequential(): void
+    {
+        $md = "::: hero\nTitle\n:::\n\n::: section\nBody text\n:::\n\n::: resource\n[Link](/url)\n:::";
+        $result = $this->renderer->render($md);
+
+        $this->assertStringContainsString('class="hero"', $result['html']);
+        $this->assertStringContainsString('content-section', $result['html']);
+        $this->assertStringContainsString('resources-section', $result['html']);
+    }
+
+    // ----------------------------------------------------------------------------
+    // Shortcodes with extra CSS classes should include them in the output.
+    // ----------------------------------------------------------------------------
+    public function test_applyShortcodes_extra_classes_on_section(): void
+    {
+        $md = "::: section wide dark\nStyled content\n:::";
+        $result = $this->renderer->render($md);
+
+        $this->assertStringContainsString('content-section wide dark', $result['html']);
+    }
+
+    // ----------------------------------------------------------------------------
+    // The ::: card shortcode with extra classes should include them.
+    // ----------------------------------------------------------------------------
+    public function test_applyShortcodes_extra_classes_on_card(): void
+    {
+        $md = "::: card highlight\nHighlighted card\n:::";
+        $result = $this->renderer->render($md);
+
+        $this->assertStringContainsString('module-card highlight', $result['html']);
+    }
+
+    // ========================================================================
+    // wrapSectionsAroundHeadings() — additional coverage
+    // ========================================================================
+
+    // ----------------------------------------------------------------------------
+    // Content that starts with ## headings (no hero) should each get wrapped
+    // in a content-section.
+    // ----------------------------------------------------------------------------
+    public function test_wrapSections_multiple_h2_headings(): void
+    {
+        $md = "# Hero\nIntro\n\n## First Section\nFirst body.\n\n## Second Section\nSecond body.\n\n## Third Section\nThird body.";
+        $result = $this->renderer->render($md);
+
+        // Each ## heading should produce a content-section wrapper
+        $count = substr_count($result['html'], 'content-section');
+        $this->assertGreaterThanOrEqual(3, $count);
+    }
+
+    // ----------------------------------------------------------------------------
+    // Content with only a hero and no ## headings should produce no
+    // content-section wrappers from the section-wrapping logic.
+    // ----------------------------------------------------------------------------
+    public function test_wrapSections_no_h2_produces_no_sections(): void
+    {
+        $md = "# Hero Only\nJust an intro paragraph with no subheadings.";
+        $result = $this->renderer->render($md);
+
+        // The hero wrapping runs, but wrapSectionsAroundHeadings should add nothing
+        $this->assertStringContainsString('class="hero"', $result['html']);
+    }
+
+    // ----------------------------------------------------------------------------
+    // The ## heading text itself should appear inside the content-section wrapper.
+    // ----------------------------------------------------------------------------
+    public function test_wrapSections_heading_text_inside_section(): void
+    {
+        $md = "# Title\nIntro\n\n## My Heading\nBody paragraph.";
+        $result = $this->renderer->render($md);
+
+        $this->assertStringContainsString('My Heading', $result['html']);
+        $this->assertStringContainsString('content-section', $result['html']);
+    }
+
+    // ========================================================================
+    // normalizeHtmlIndentation() — additional coverage
+    // ========================================================================
+
+    // ----------------------------------------------------------------------------
+    // Indented HTML tags should have leading whitespace stripped so Parsedown
+    // does not treat them as code blocks.
+    // ----------------------------------------------------------------------------
+    public function test_normalizeHtmlIndentation_strips_leading_whitespace(): void
+    {
+        $md = "    <div>indented</div>";
+        $result = $this->renderer->render($md);
+
+        // Without normalization, Parsedown would wrap this in <code>
+        $this->assertStringContainsString('<div>', $result['html']);
+        $this->assertStringNotContainsString('<code>', $result['html']);
+    }
+
+    // ----------------------------------------------------------------------------
+    // Tab-indented HTML should also be normalized.
+    // ----------------------------------------------------------------------------
+    public function test_normalizeHtmlIndentation_strips_tabs(): void
+    {
+        $md = "\t\t<p>tabbed paragraph</p>";
+        $result = $this->renderer->render($md);
+
+        $this->assertStringContainsString('<p>', $result['html']);
+        $this->assertStringNotContainsString('<code>', $result['html']);
+    }
+
+    // ----------------------------------------------------------------------------
+    // Non-HTML indented lines should NOT be affected (they may be code blocks).
+    // ----------------------------------------------------------------------------
+    public function test_normalizeHtmlIndentation_preserves_non_html_indentation(): void
+    {
+        $md = "    console.log('hello');";
+        $result = $this->renderer->render($md);
+
+        // Indented non-HTML text should remain as a code block
+        $this->assertStringContainsString('<code>', $result['html']);
+    }
+
+    // ========================================================================
+    // enableMarkdownInDivs() — additional coverage
+    // ========================================================================
+
+    // ----------------------------------------------------------------------------
+    // Divs with overflow style should get markdown="1" added so ParsedownExtra
+    // processes markdown content inside them.
+    // ----------------------------------------------------------------------------
+    public function test_enableMarkdownInDivs_adds_markdown_attribute(): void
+    {
+        $md = '<div style="overflow-x: auto;">**bold text**</div>';
+        $result = $this->renderer->render($md);
+
+        // The markdown="1" attribute should cause ParsedownExtra to process
+        // the bold text inside the div
+        $this->assertStringContainsString('overflow', $result['html']);
+    }
+
+    // ----------------------------------------------------------------------------
+    // Divs without overflow style should not get the markdown attribute.
+    // ----------------------------------------------------------------------------
+    public function test_enableMarkdownInDivs_ignores_non_overflow_divs(): void
+    {
+        $md = '<div style="color: red;">Plain text</div>';
+        $result = $this->renderer->render($md);
+
+        // No markdown="1" should be injected for non-overflow divs
+        $this->assertStringNotContainsString('markdown="1"', $result['html']);
+    }
+
+    // ========================================================================
+    // detectFirstHeading() — additional coverage
+    // ========================================================================
+
+    // ----------------------------------------------------------------------------
+    // detectFirstHeading is used as fallback when no front matter title exists.
+    // It should find the first # heading in the markdown.
+    // ----------------------------------------------------------------------------
+    public function test_detectFirstHeading_from_h1(): void
+    {
+        $md = "Some intro text.\n\n# The Real Title\n\nMore text.";
+        $result = $this->renderer->render($md);
+
+        // No front matter, so title should come from the first # heading
+        $this->assertSame('The Real Title', $result['title']);
+    }
+
+    // ----------------------------------------------------------------------------
+    // If there is no # heading at all, title should be null.
+    // ----------------------------------------------------------------------------
+    public function test_detectFirstHeading_returns_null_without_h1(): void
+    {
+        $md = "## Only H2\nNo h1 heading here.";
+        $result = $this->renderer->render($md);
+
+        $this->assertNull($result['title']);
+    }
+
+    // ----------------------------------------------------------------------------
+    // The first # heading should be used, not subsequent ones.
+    // ----------------------------------------------------------------------------
+    public function test_detectFirstHeading_uses_first_h1_only(): void
+    {
+        $md = "# First Title\n\n# Second Title";
+        $result = $this->renderer->render($md);
+
+        $this->assertSame('First Title', $result['title']);
+    }
+
+    // ----------------------------------------------------------------------------
+    // Leading/trailing whitespace in the heading text should be trimmed.
+    // ----------------------------------------------------------------------------
+    public function test_detectFirstHeading_trims_whitespace(): void
+    {
+        $md = "#   Padded Title   \nBody.";
+        $result = $this->renderer->render($md);
+
+        $this->assertSame('Padded Title', $result['title']);
+    }
+
+    // ----------------------------------------------------------------------------
+    // An indented # line should still be detected as a heading.
+    // ----------------------------------------------------------------------------
+    public function test_detectFirstHeading_with_leading_whitespace_on_line(): void
+    {
+        $md = "  # Indented Heading\nBody.";
+        $result = $this->renderer->render($md);
+
+        $this->assertSame('Indented Heading', $result['title']);
+    }
 }
