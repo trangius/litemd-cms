@@ -170,9 +170,15 @@ function editor_auth_credentials(): array
         $config = is_file($configFile) ? (array) require $configFile : [];
     }
 
-    // Support both new keys (EDITOR_USER) and legacy keys (MIDL_EDITOR_USER)
-    $user = (string) ($config['EDITOR_USER'] ?? $config['MIDL_EDITOR_USER'] ?? getenv('EDITOR_USER') ?: getenv('MIDL_EDITOR_USER') ?: '');
-    $pass = (string) ($config['EDITOR_PASS'] ?? $config['MIDL_EDITOR_PASS'] ?? getenv('EDITOR_PASS') ?: getenv('MIDL_EDITOR_PASS') ?: '');
+    // Support both new keys (EDITOR_USER) and legacy keys (MIDL_EDITOR_USER).
+    // Each source is checked for non-empty so that an empty string in config
+    // does not shadow a valid value from a later source.
+    $user = (string) (($config['EDITOR_USER'] ?? '') !== '' ? $config['EDITOR_USER']
+        : (($config['MIDL_EDITOR_USER'] ?? '') !== '' ? $config['MIDL_EDITOR_USER']
+        : (getenv('EDITOR_USER') ?: (getenv('MIDL_EDITOR_USER') ?: ''))));
+    $pass = (string) (($config['EDITOR_PASS'] ?? '') !== '' ? $config['EDITOR_PASS']
+        : (($config['MIDL_EDITOR_PASS'] ?? '') !== '' ? $config['MIDL_EDITOR_PASS']
+        : (getenv('EDITOR_PASS') ?: (getenv('MIDL_EDITOR_PASS') ?: ''))));
 
     return [$user, $pass];
 }

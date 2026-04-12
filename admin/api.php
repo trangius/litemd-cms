@@ -87,7 +87,11 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             editor_error_response('Menu already exists.', 400);
             return;
         }
-        file_put_contents($menuFile, '');
+        // Attempt to create the new menu file; report failure if the write fails
+        if (file_put_contents($menuFile, '') === false) {
+            editor_error_response('Could not create menu file.', 500);
+            return;
+        }
         editor_log('Created menu: ' . $name);
         editor_json_response(['ok' => true, 'key' => $name]);
         return;
@@ -105,7 +109,11 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             editor_error_response('Menu not found.', 404);
             return;
         }
-        unlink($menuFile);
+        // Attempt to delete the menu file; report failure if removal fails
+        if (!unlink($menuFile)) {
+            editor_error_response('Could not delete menu file.', 500);
+            return;
+        }
         editor_log('Deleted menu: ' . $key);
         editor_json_response(['ok' => true]);
         return;

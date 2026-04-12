@@ -69,7 +69,13 @@ foreach ($sidebarTriggersAttached as $sidebarKey => $triggerInfo) {
         '</li>';
 
     if ($mainMenuHtml !== '') {
-        $mainMenuHtml = preg_replace('/^<ul([^>]*)>/', '<ul$1>' . $triggerLi, $mainMenuHtml, 1) ?? $mainMenuHtml;
+        // Splice the trigger <li> right after the opening <ul...> tag using plain
+        // string ops instead of preg_replace to avoid backreference injection
+        // (e.g. $0-$99 in $triggerLi being interpreted as capture groups).
+        $insertPos = strpos($mainMenuHtml, '>');
+        if ($insertPos !== false) {
+            $mainMenuHtml = substr($mainMenuHtml, 0, $insertPos + 1) . $triggerLi . substr($mainMenuHtml, $insertPos + 1);
+        }
     } else {
         $mainMenuHtml = '<ul class="tree-list">' . $triggerLi . '</ul>';
     }
