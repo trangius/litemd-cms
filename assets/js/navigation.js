@@ -533,154 +533,172 @@
     // logout, and form switching.
     // ----------------------------------------------------------------------------
     function initAuthDropdown() {
-        const userBtn = document.querySelector('.user-btn');
-        const dropdown = document.querySelector('.auth-dropdown');
-        if (!userBtn || !dropdown) return;
+        const wrappers = document.querySelectorAll('.user-menu-wrapper');
+        if (wrappers.length === 0) return;
 
         const authUrl = (document.querySelector('base') || {}).href || '';
         const apiBase = authUrl ? authUrl.replace(/\/$/, '') + '/auth' : 'auth';
 
-        // Toggle dropdown visibility on button click
-        userBtn.addEventListener('click', function (e) {
-            e.stopPropagation();
-            const isOpen = dropdown.getAttribute('aria-hidden') !== 'true';
-            dropdown.setAttribute('aria-hidden', isOpen ? 'true' : 'false');
-            userBtn.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
-        });
+        // Helper: POST a JSON body to the auth endpoint
+        function authRequest(action, extra) {
+            return fetch(apiBase, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(Object.assign({ action: action }, extra || {}))
+            });
+        }
 
-        // Close dropdown when clicking outside
-        document.addEventListener('click', function (e) {
-            if (!dropdown.contains(e.target) && !userBtn.contains(e.target)) {
-                dropdown.setAttribute('aria-hidden', 'true');
-                userBtn.setAttribute('aria-expanded', 'false');
-            }
-        });
+        // Helper: position a fixed-position dropdown next to its trigger button.
+        // If the dropdown uses position:fixed (e.g. console theme sidebar), place
+        // it to the right of the button; otherwise leave CSS positioning alone.
+        function positionDropdown(triggerBtn, dropdown) {
+            var style = window.getComputedStyle(dropdown);
+            if (style.position !== 'fixed') return;
+            var rect = triggerBtn.getBoundingClientRect();
+            dropdown.style.top = rect.top + 'px';
+            dropdown.style.left = (rect.right + 8) + 'px';
+        }
 
-        // Close dropdown on Escape key
-        document.addEventListener('keydown', function (e) {
-            if (e.key === 'Escape' && dropdown.getAttribute('aria-hidden') === 'false') {
-                dropdown.setAttribute('aria-hidden', 'true');
-                userBtn.setAttribute('aria-expanded', 'false');
-                userBtn.focus();
-            }
-        });
+        // Helper: close every auth dropdown on the page
+        function closeAll() {
+            wrappers.forEach(function (w) {
+                w.querySelector('.auth-dropdown').setAttribute('aria-hidden', 'true');
+                w.querySelector('.user-btn').setAttribute('aria-expanded', 'false');
+            });
+        }
 
-        // Handle login and register form submissions
-        dropdown.querySelectorAll('.auth-form').forEach(function (form) {
-            form.addEventListener('submit', function (e) {
-                e.preventDefault();
-                const action = form.getAttribute('data-auth-form');
-                const email = form.querySelector('[name="email"]').value.trim();
-                const password = form.querySelector('[name="password"]').value;
-                const errorEl = form.querySelector('.auth-error');
-                const submitBtn = form.querySelector('.auth-submit-btn');
+        // Bind per-wrapper handlers (themes may emit multiple copies of
+        // the user menu — e.g. one in the core header for mobile, another
+        // in the console sidebar for desktop)
+        wrappers.forEach(function (wrapper) {
+            var btn = wrapper.querySelector('.user-btn');
+            var dd = wrapper.querySelector('.auth-dropdown');
+            if (!btn || !dd) return;
 
-                errorEl.textContent = '';
-                submitBtn.disabled = true;
+            // Toggle dropdown visibility on button click
+            btn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                var isOpen = dd.getAttribute('aria-hidden') !== 'true';
+                closeAll();
+                if (!isOpen) {
+                    dd.setAttribute('aria-hidden', 'false');
+                    btn.setAttribute('aria-expanded', 'true');
+                    positionDropdown(btn, dd);
+                }
+            });
 
-                // Send auth request to the API
-                fetch(apiBase, {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ action: action, email: email, password: password })
-                })
-                .then(function (r) { return r.json(); })
-                .then(function (data) {
-                    if (data.ok) {
-                        window.location.reload();
-                    } else {
-                        errorEl.textContent = data.error || 'Something went wrong.';
+            // Handle login and register form submissions
+            dd.querySelectorAll('.auth-form').forEach(function (form) {
+                form.addEventListener('submit', function (e) {
+                    e.preventDefault();
+                    var action = form.getAttribute('data-auth-form');
+                    var email = form.querySelector('[name="email"]').value.trim();
+                    var password = form.querySelector('[name="password"]').value;
+                    var errorEl = form.querySelector('.auth-error');
+                    var submitBtn = form.querySelector('.auth-submit-btn');
+
+                    errorEl.textContent = '';
+                    submitBtn.disabled = true;
+
+                    authRequest(action, { email: email, password: password })
+                    .then(function (r) { return r.json(); })
+                    .then(function (data) {
+                        if (data.ok) {
+                            window.location.reload();
+                        } else {
+                            errorEl.textContent = data.error || 'Something went wrong.';
+                            submitBtn.disabled = false;
+                        }
+                    })
+                    .catch(function () {
+                        errorEl.textContent = 'Network error. Please try again.';
                         submitBtn.disabled = false;
-                    }
-                })
-                .catch(function () {
-                    errorEl.textContent = 'Network error. Please try again.';
-                    submitBtn.disabled = false;
+                    });
+                });
+            });
+
+            // Handle logout button
+            var logoutBtn = dd.querySelector('.auth-logout-btn');
+            if (logoutBtn) {
+                logoutBtn.addEventListener('click', function () {
+                    authRequest('logout')
+                    .then(function () { window.location.reload(); })
+                    .catch(function () { window.location.reload(); });
+                });
+            }
+
+            // Handle remove account button
+            var removeBtn = dd.querySelector('.auth-remove-btn');
+            if (removeBtn) {
+                removeBtn.addEventListener('click', function () {
+                    if (!window.confirm('Are you sure you want to delete your account? This cannot be undone.')) return;
+                    authRequest('delete-account')
+                    .then(function () { window.location.reload(); })
+                    .catch(function () { window.location.reload(); });
+                });
+            }
+
+            // Handle newsletter checkbox toggle
+            var newsletterBox = dd.querySelector('.auth-newsletter-checkbox');
+            if (newsletterBox) {
+                newsletterBox.addEventListener('change', function () {
+                    authRequest('newsletter', { subscribe: newsletterBox.checked })
+                    .then(function (r) {
+                        if (!r.ok) newsletterBox.checked = !newsletterBox.checked;
+                    })
+                    .catch(function () {
+                        newsletterBox.checked = !newsletterBox.checked;
+                    });
+                });
+            }
+
+            // Handle switching between login and register forms
+            dd.querySelectorAll('.auth-switch-btn').forEach(function (switchBtn) {
+                switchBtn.addEventListener('click', function () {
+                    var target = switchBtn.getAttribute('data-show');
+                    dd.querySelectorAll('.auth-form').forEach(function (f) {
+                        var isTarget = f.getAttribute('data-auth-form') === target;
+                        f.hidden = !isTarget;
+                        if (isTarget) {
+                            f.querySelector('.auth-error').textContent = '';
+                        }
+                    });
                 });
             });
         });
 
-        // Handle logout button
-        const logoutBtn = dropdown.querySelector('.auth-logout-btn');
-        if (logoutBtn) {
-            logoutBtn.addEventListener('click', function () {
-                fetch(apiBase, {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ action: 'logout' })
-                })
-                .then(function (r) {
-                    if (!r.ok) console.error('Logout failed:', r.status);
-                    window.location.reload();
-                })
-                .catch(function () { window.location.reload(); });
+        // Close all dropdowns when clicking outside any wrapper
+        document.addEventListener('click', function (e) {
+            var insideAny = false;
+            wrappers.forEach(function (w) {
+                if (w.contains(e.target)) insideAny = true;
             });
-        }
+            if (!insideAny) closeAll();
+        });
 
-        // Handle remove account button
-        const removeBtn = dropdown.querySelector('.auth-remove-btn');
-        if (removeBtn) {
-            removeBtn.addEventListener('click', function () {
-                if (!window.confirm('Are you sure you want to delete your account? This cannot be undone.')) return;
-                fetch(apiBase, {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ action: 'delete-account' })
-                })
-                .then(function (r) {
-                    if (!r.ok) console.error('Account deletion failed:', r.status);
-                    window.location.reload();
-                })
-                .catch(function () { window.location.reload(); });
-            });
-        }
-
-        // Handle newsletter checkbox toggle
-        const newsletterBox = dropdown.querySelector('.auth-newsletter-checkbox');
-        if (newsletterBox) {
-            newsletterBox.addEventListener('change', function () {
-                fetch(apiBase, {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ action: 'newsletter', subscribe: newsletterBox.checked })
-                })
-                .then(function (r) {
-                    if (!r.ok) newsletterBox.checked = !newsletterBox.checked;
-                })
-                .catch(function () {
-                    newsletterBox.checked = !newsletterBox.checked;
-                });
-            });
-        }
-
-        // Handle switching between login and register forms
-        dropdown.querySelectorAll('.auth-switch-btn').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-                var target = btn.getAttribute('data-show');
-                dropdown.querySelectorAll('.auth-form').forEach(function (f) {
-                    var isTarget = f.getAttribute('data-auth-form') === target;
-                    f.hidden = !isTarget;
-                    if (isTarget) {
-                        f.querySelector('.auth-error').textContent = '';
-                    }
-                });
-            });
+        // Close all dropdowns on Escape key
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') closeAll();
         });
 
         // Open the auth dropdown when any #login link is clicked (e.g. from
-        // the members-only page)
+        // the members-only page). Opens the first visible dropdown.
         document.addEventListener('click', function (e) {
             var link = e.target.closest('a[href$="#login"]');
             if (!link) return;
             e.preventDefault();
-            dropdown.setAttribute('aria-hidden', 'false');
-            userBtn.setAttribute('aria-expanded', 'true');
-            var firstInput = dropdown.querySelector('input');
-            if (firstInput) firstInput.focus();
+            for (var i = 0; i < wrappers.length; i++) {
+                var btn = wrappers[i].querySelector('.user-btn');
+                if (btn && btn.offsetParent !== null) {
+                    var dd = wrappers[i].querySelector('.auth-dropdown');
+                    dd.setAttribute('aria-hidden', 'false');
+                    btn.setAttribute('aria-expanded', 'true');
+                    var firstInput = dd.querySelector('input');
+                    if (firstInput) firstInput.focus();
+                    break;
+                }
+            }
         });
     }
 
@@ -717,8 +735,6 @@
 
         // Auto-expand parent menus containing active items
         autoExpandActiveParents();
-
-        console.log('Navigation initialized');
     }
 
     // Run initialization when DOM is ready
