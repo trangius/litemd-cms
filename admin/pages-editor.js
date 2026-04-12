@@ -449,6 +449,21 @@
     // ----------------------------------------------------------------------------
     function renderPreview(html, title) {
         const previewTitle = title || state.currentPath || "Preview";
+
+        // Build extra <link> tags for theme and site custom CSS files
+        var extraCssLinks = "";
+        if (Array.isArray(config.previewExtraCssHrefs)) {
+            for (var i = 0; i < config.previewExtraCssHrefs.length; i++) {
+                extraCssLinks += "<link rel=\"stylesheet\" href=\"" + escapeHtml(config.previewExtraCssHrefs[i]) + "\">";
+            }
+        }
+
+        // Inline theme tokens (<style> with CSS variable overrides)
+        var themeStyle = "";
+        if (config.previewThemeStyle) {
+            themeStyle = "<style>" + config.previewThemeStyle + "</style>";
+        }
+
         const previewDoc = [
             "<!DOCTYPE html>",
             "<html lang=\"en\">",
@@ -458,6 +473,8 @@
             "<title>" + escapeHtml(previewTitle) + "</title>",
             "<base href=\"" + escapeHtml(config.previewBaseHref || "../") + "\">",
             "<link rel=\"stylesheet\" href=\"" + escapeHtml(config.previewCssHref || "../assets/css/styles.css") + "\">",
+            themeStyle,
+            extraCssLinks,
             "</head>",
             "<body>",
             "<main class=\"main-content\">",

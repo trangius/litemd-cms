@@ -7,11 +7,64 @@ $pageScripts = ['vendor/codemirror-bundle.js', 'file-browser.js', 'media-picker.
 
 // Called by layout after $basePath is set — returns extra config keys
 $pageConfigFn = function () use (&$basePath) {
+    require_once dirname(__DIR__) . '/src/Theme.php';
+
+    $prefix = $basePath === '' ? '' : $basePath;
+    $projectRoot = dirname(__DIR__);
+
+    // Build the same inline theme tokens that index.php emits, so the
+    // preview iframe sees the active theme's colors and fonts
+    \LiteMD\Theme::setActive(
+        is_string(\LiteMD\Config::get('theme')) ? (string) \LiteMD\Config::get('theme') : null
+    );
+    $themeConfig = array_merge(
+        \LiteMD\Theme::tokens(),
+        (array) \LiteMD\Config::get('theme_overrides', [])
+    );
+    $themeMap = [
+        'primary_base'   => '--primary-base',
+        'primary_dark'   => '--primary-dark',
+        'primary_light'  => '--primary-light',
+        'text'           => '--text',
+        'text_light'     => '--text-light',
+        'background'     => '--background',
+        'background_alt' => '--background-alt',
+        'border'         => '--border',
+        'font_heading'   => '--font-heading',
+        'font_body'      => '--font-body',
+        'border_radius'  => '--border-radius',
+    ];
+    $themeDecls = [];
+    foreach ($themeMap as $configKey => $cssVar) {
+        if (isset($themeConfig[$configKey]) && $themeConfig[$configKey] !== '') {
+            $value = str_replace('</', '', (string) $themeConfig[$configKey]);
+            $themeDecls[] = $cssVar . ': ' . $value;
+        }
+    }
+    $previewThemeStyle = !empty($themeDecls)
+        ? ':root { ' . implode('; ', $themeDecls) . '; }'
+        : '';
+
+    // Collect any extra CSS files the theme/site provide
+    $extraCssHrefs = [];
+    $activeTheme = \LiteMD\Theme::getActive();
+    if ($activeTheme !== null && is_file($projectRoot . '/custom/themes/' . $activeTheme . '/assets/css/custom.css')) {
+        $extraCssHrefs[] = $prefix . '/custom/themes/' . $activeTheme . '/assets/css/custom.css';
+    }
+    if (is_file($projectRoot . '/custom/assets/css/custom.css')) {
+        $extraCssHrefs[] = $prefix . '/custom/assets/css/custom.css';
+    }
+    if (is_file($projectRoot . '/content/custom.css')) {
+        $extraCssHrefs[] = $basePath . '/content/custom.css';
+    }
+
     return [
-        'previewCssHref' => ($basePath === '' ? '' : $basePath) . '/assets/css/styles.css',
+        'previewCssHref' => $prefix . '/assets/css/styles.css',
         'previewBaseHref' => $basePath === '' ? '/' : $basePath . '/',
-        'imagesBaseUrl' => ($basePath === '' ? '' : $basePath) . '/content/images/',
-        'filesBaseUrl' => ($basePath === '' ? '' : $basePath) . '/content/files/',
+        'previewThemeStyle' => $previewThemeStyle,
+        'previewExtraCssHrefs' => $extraCssHrefs,
+        'imagesBaseUrl' => $prefix . '/content/images/',
+        'filesBaseUrl' => $prefix . '/content/files/',
     ];
 };
 
