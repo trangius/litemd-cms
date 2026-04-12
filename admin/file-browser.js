@@ -63,7 +63,7 @@ function FileBrowser(config) {
     const onFileMoved = config.onFileMoved || function () {};
 
     // DOM references (created in buildUI)
-    let breadcrumbEl, gridEl, deleteFolderBtn, deleteBtnEl, renameBtnEl, uploadInput;
+    let breadcrumbEl, gridEl, deleteFolderBtn, deleteBtnEl, renameBtnEl, uploadInput, hintEl;
 
     const folderSvgSmall = '<svg width="14" height="14" viewBox="0 0 20 20"><path d="M2 5a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
 
@@ -89,35 +89,34 @@ function FileBrowser(config) {
 
         // Primary action button (New or Upload)
         if (primaryAction === "upload") {
-            html += '<label class="sidebar-action-btn fb-primary-btn" title="Upload">';
+            html += '<label class="sidebar-action-btn fb-primary-btn" data-hint="Upload">';
             html += '<svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M10 14V4M6 8l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 14v2a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
-            html += escapeHtml(primaryLabel);
             html += '<input type="file" class="fb-upload-input" accept="' + escapeHtml(fileAccept) + '" hidden>';
             html += '</label>';
         } else {
-            html += '<button type="button" class="sidebar-action-btn fb-new-btn" title="' + escapeHtml(primaryLabel) + '">'
+            html += '<button type="button" class="sidebar-action-btn fb-new-btn" data-hint="New ' + escapeHtml(primaryLabel).toLowerCase() + '">'
                 + '<svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M4 3h8l4 4v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 3v4h4" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="10" y1="10" x2="10" y2="15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="7.5" y1="12.5" x2="12.5" y2="12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>'
-                + escapeHtml(primaryLabel) + '</button>';
+                + '</button>';
         }
 
-        // Folder button
-        html += '<button type="button" class="sidebar-action-btn fb-folder-btn" title="New folder">';
+        // New folder button
+        html += '<button type="button" class="sidebar-action-btn fb-folder-btn" data-hint="New folder">';
         html += '<svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M2 5a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5z" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="10" y1="8" x2="10" y2="14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="7" y1="11" x2="13" y2="11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
-        html += 'Folder</button>';
+        html += '</button>';
 
-        // Delete folder button (hidden by default)
-        html += '<button type="button" class="sidebar-action-btn btn-danger fb-delete-folder-btn" title="Delete this folder" hidden disabled>';
-        html += '<svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M5 6h10l-1 11H6L5 6z" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="3" y1="6" x2="17" y2="6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M8 6V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
-        html += 'Folder</button>';
+        // Delete folder button (only shown in empty subfolders)
+        html += '<button type="button" class="sidebar-action-btn fb-delete-folder-btn" data-hint="Delete this folder" hidden>';
+        html += '<svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M1 4a1 1 0 0 1 1-1h4l1.5 1.5H13a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V4z" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M13 14h4l-.7 4H13.7L13 14z" fill="none" stroke="currentColor" stroke-width="1.3"/><line x1="11" y1="14" x2="19" y2="14" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M14.5 14v-1.5a.75.75 0 0 1 .75-.75h1.5a.75.75 0 0 1 .75.75V14" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>';
+        html += '</button>';
 
         // Delete selected files button (disabled until files are selected)
-        html += '<button type="button" class="sidebar-action-btn btn-danger fb-delete-btn" title="Delete selected" disabled>';
+        html += '<button type="button" class="sidebar-action-btn fb-delete-btn" data-hint="Delete selected" disabled>';
         html += '<svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M5 6h10l-1 11H6L5 6z" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="3" y1="6" x2="17" y2="6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M8 6V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
         html += '</button>';
 
         // Rename button (only if onRename callback is provided, disabled until exactly 1 file selected)
         if (onRename) {
-            html += '<button type="button" class="sidebar-action-btn fb-rename-btn" title="Rename selected" disabled>';
+            html += '<button type="button" class="sidebar-action-btn fb-rename-btn" data-hint="Rename" disabled>';
             html += '<svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M13.586 3.586a2 2 0 1 1 2.828 2.828l-9.5 9.5-3.5 1 1-3.5 9.172-9.172z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
             html += '</button>';
         }
@@ -125,12 +124,15 @@ function FileBrowser(config) {
         // View toggle (optional, for images)
         if (showViewToggle) {
             html += '<div class="fb-view-toggle">';
-            html += '<button type="button" class="view-toggle-btn" data-view="thumbs" title="Thumbnails"><svg width="14" height="14" viewBox="0 0 20 20"><rect x="2" y="2" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="11" y="2" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="2" y="11" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="11" y="11" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>';
-            html += '<button type="button" class="view-toggle-btn active" data-view="list" title="List"><svg width="14" height="14" viewBox="0 0 20 20"><line x1="3" y1="5" x2="17" y2="5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="3" y1="10" x2="17" y2="10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="3" y1="15" x2="17" y2="15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>';
+            html += '<button type="button" class="view-toggle-btn" data-view="thumbs" data-hint="Thumbnail view"><svg width="14" height="14" viewBox="0 0 20 20"><rect x="2" y="2" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="11" y="2" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="2" y="11" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="11" y="11" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>';
+            html += '<button type="button" class="view-toggle-btn active" data-view="list" data-hint="List view"><svg width="14" height="14" viewBox="0 0 20 20"><line x1="3" y1="5" x2="17" y2="5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="3" y1="10" x2="17" y2="10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="3" y1="15" x2="17" y2="15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>';
             html += '</div>';
         }
 
         html += '</div>';
+
+        // Hint bar — shows data-hint text on hover, sits below the toolbar
+        html += '<div class="fb-toolbar-hint"></div>';
 
         // Breadcrumb
         html += '<div class="fb-breadcrumb images-breadcrumb"></div>';
@@ -147,6 +149,16 @@ function FileBrowser(config) {
         deleteBtnEl = containerEl.querySelector('.fb-delete-btn');
         renameBtnEl = containerEl.querySelector('.fb-rename-btn');
         uploadInput = containerEl.querySelector('.fb-upload-input');
+        hintEl = containerEl.querySelector('.fb-toolbar-hint');
+
+        // Show data-hint text on hover for toolbar buttons
+        containerEl.querySelector('.fb-toolbar').addEventListener('mouseover', function (e) {
+            var btn = e.target.closest('[data-hint]');
+            hintEl.textContent = btn ? btn.getAttribute('data-hint') : '';
+        });
+        containerEl.querySelector('.fb-toolbar').addEventListener('mouseleave', function () {
+            hintEl.textContent = '';
+        });
 
         // Bind static events
         const newBtn = containerEl.querySelector('.fb-new-btn');
@@ -276,14 +288,9 @@ function FileBrowser(config) {
         const contents = getCurrentContents();
         const isEmpty = contents.folders.length === 0 && contents.files.length === 0;
 
-        // Update delete folder button
+        // Show delete-folder button only inside a completely empty subfolder
         if (deleteFolderBtn) {
-            if (currentFolder === "") {
-                deleteFolderBtn.hidden = true;
-            } else {
-                deleteFolderBtn.hidden = false;
-                deleteFolderBtn.disabled = !isEmpty;
-            }
+            deleteFolderBtn.hidden = currentFolder === "" || !isEmpty;
         }
 
         // Enable/disable the delete button based on file selection

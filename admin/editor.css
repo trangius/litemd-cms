@@ -246,6 +246,10 @@ body {
     flex-shrink: 0;
 }
 
+.fb-toolbar .toolbar-icon {
+    margin-right: 0;
+}
+
 .toolbar-actions button {
     display: inline-flex;
     align-items: center;
@@ -292,32 +296,30 @@ body {
     border: 1px solid #c4c9d4;
     border-radius: 4px;
     background: #fff;
-    color: #0f62fe;
+    color: #555;
     cursor: pointer;
     font-weight: 600;
 }
 
-.sidebar-action-btn:hover {
+.sidebar-action-btn.fb-primary-btn:hover,
+.sidebar-action-btn.fb-new-btn:hover,
+.sidebar-action-btn.fb-folder-btn:hover {
+    background: #edf7ee;
+    color: #2e7d32;
+}
+
+.sidebar-action-btn.fb-delete-folder-btn:hover,
+.sidebar-action-btn.fb-delete-btn:hover {
+    background: #fdecea;
+    color: #c62828;
+}
+
+.sidebar-action-btn.fb-rename-btn:hover {
     background: #eef2ff;
+    color: #0f62fe;
 }
 
-.sidebar-action-btn.btn-danger:not(:disabled) {
-    background: #dc2626;
-    color: #fff;
-    border-color: #dc2626;
-}
-
-.sidebar-action-btn.btn-danger:not(:disabled):hover {
-    background: #b91c1c;
-}
-
-.sidebar-action-btn.btn-danger:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-    color: #999;
-}
-
-.sidebar-action-btn:disabled:not(.btn-danger) {
+.sidebar-action-btn:disabled {
     opacity: 0.4;
     cursor: not-allowed;
 }
@@ -1703,7 +1705,18 @@ body {
     align-items: center;
     gap: 0.35rem;
     padding: 0.5rem;
+}
+
+.fb-toolbar-hint {
+    font-size: 0.72rem;
+    line-height: 1;
+    color: #666;
+    padding: 0 0.5rem 0.35rem;
     border-bottom: 1px solid #eee;
+}
+
+.fb-toolbar-hint:empty::before {
+    content: "\00a0";
 }
 
 .fb-view-toggle {
