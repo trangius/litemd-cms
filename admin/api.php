@@ -6,6 +6,7 @@ require_once __DIR__ . '/bootstrap.php';
 require_once dirname(__DIR__) . '/src/MarkdownRenderer.php';
 require_once dirname(__DIR__) . '/src/Menu.php';
 require_once dirname(__DIR__) . '/src/Database.php';
+require_once dirname(__DIR__) . '/src/Theme.php';
 
 use LiteMD\MarkdownRenderer;
 use LiteMD\MenuLoader;
@@ -398,6 +399,69 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             return;
         }
         editor_log('Updated custom CSS');
+        editor_json_response(['ok' => true]);
+        return;
+    }
+
+    // Save visual design overrides to design.json for the active theme.
+    // Only the 11 known token keys are accepted; everything else is dropped.
+    if ($action === 'advanced-design-save') {
+        editor_require_role('admin', 'superadmin');
+        \LiteMD\Theme::setActive(
+            is_string(\LiteMD\Config::get('theme'))
+                ? (string) \LiteMD\Config::get('theme')
+                : null
+        );
+        $overrides = (array) ($payload['overrides'] ?? []);
+
+        // Whitelist: only the known token keys are accepted
+        $allowed = [
+            'primary_base', 'primary_dark', 'primary_light',
+            'text', 'text_light',
+            'background', 'background_alt',
+            'border',
+            'font_heading', 'font_body',
+            'border_radius',
+        ];
+        $clean = [];
+        foreach ($allowed as $key) {
+            if (isset($overrides[$key]) && is_string($overrides[$key]) && $overrides[$key] !== '') {
+                $clean[$key] = str_replace(['<', '>'], '', $overrides[$key]);
+            }
+        }
+
+        $path = \LiteMD\Theme::designPath();
+        $dir  = dirname($path);
+        if (!is_dir($dir) && !mkdir($dir, 0775, true)) {
+            editor_error_response('Could not create directory for design.json.', 500);
+            return;
+        }
+        $json = json_encode($clean, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if (!write_atomic($path, $json)) {
+            editor_error_response('Could not write design.json.', 500);
+            return;
+        }
+        editor_log('Updated design tokens');
+        editor_json_response(['ok' => true]);
+        return;
+    }
+
+    // Reset visual design overrides by deleting design.json for the active theme.
+    if ($action === 'advanced-design-reset') {
+        editor_require_role('admin', 'superadmin');
+        \LiteMD\Theme::setActive(
+            is_string(\LiteMD\Config::get('theme'))
+                ? (string) \LiteMD\Config::get('theme')
+                : null
+        );
+        $path = \LiteMD\Theme::designPath();
+        if (is_file($path)) {
+            if (!unlink($path)) {
+                editor_error_response('Could not delete design.json.', 500);
+                return;
+            }
+        }
+        editor_log('Reset design tokens to theme defaults');
         editor_json_response(['ok' => true]);
         return;
     }
@@ -941,6 +1005,27 @@ function handle_get_action(string $action, string $contentDir): void
         $cssFile = $contentDir . '/custom.css';
         $css = is_file($cssFile) ? file_get_contents($cssFile) : '';
         editor_json_response(['ok' => true, 'css' => $css !== false ? $css : '']);
+        return;
+    }
+
+    // Return the active theme's default tokens, user design overrides, and the
+    // Google Font map so the admin Design tab can render controls with defaults,
+    // current values, and font preview loading.
+    if ($action === 'advanced-design-get') {
+        editor_require_role('admin', 'superadmin');
+        \LiteMD\Theme::setActive(
+            is_string(\LiteMD\Config::get('theme'))
+                ? (string) \LiteMD\Config::get('theme')
+                : null
+        );
+        editor_json_response([
+            'ok'          => true,
+            'theme'       => \LiteMD\Theme::getActive(),
+            'defaults'    => \LiteMD\Theme::tokens(),
+            'overrides'   => \LiteMD\Theme::designOverrides(),
+            'fontOptions' => \LiteMD\Theme::fontOptions(),
+            'googleFonts' => \LiteMD\Theme::googleFontList(),
+        ]);
         return;
     }
 

@@ -26,6 +26,7 @@ $pageContent = function () use ($currentUserRole) {
         <nav class="advanced-tabs" aria-label="Advanced sections">
             <button class="advanced-tab is-active" data-tab="settings">Settings</button>
             <button class="advanced-tab" data-tab="css">CSS</button>
+            <button class="advanced-tab" data-tab="design">Design</button>
 <?php if ($currentUserRole === 'superadmin'): ?>
             <button class="advanced-tab" data-tab="admins">Admins</button>
 <?php endif; ?>
@@ -82,6 +83,45 @@ $pageContent = function () use ($currentUserRole) {
                     </div>
                 </div>
                 <textarea id="css-editor" class="advanced-code-editor" spellcheck="false" placeholder="/* Add your custom CSS here */"></textarea>
+            </div>
+        </section>
+
+        <!-- Design panel -->
+        <section class="advanced-panel" id="panel-design" hidden>
+            <div class="advanced-panel-inner advanced-panel-design">
+                <div class="advanced-panel-header">
+                    <div>
+                        <h2 class="advanced-section-title">Design</h2>
+                        <p class="advanced-section-desc">
+                            Visual overrides for the active theme. Saved per-theme to <code>design.json</code>.
+                            <span id="design-theme-name"></span>
+                        </p>
+                    </div>
+                    <div class="advanced-actions">
+                        <button class="advanced-btn advanced-btn-danger" id="design-reset">Reset to Defaults</button>
+                        <button class="advanced-btn advanced-btn-primary" id="design-save">Save Design</button>
+                    </div>
+                </div>
+
+                <div class="advanced-form" id="design-form">
+                    <!-- Colors section -->
+                    <h3 class="advanced-section-subtitle">Colors</h3>
+                    <div class="design-grid" id="design-colors">
+                        <!-- Populated by JS -->
+                    </div>
+
+                    <!-- Typography section -->
+                    <h3 class="advanced-section-subtitle">Typography</h3>
+                    <div class="design-grid design-grid-2" id="design-fonts">
+                        <!-- Populated by JS -->
+                    </div>
+
+                    <!-- Shape section -->
+                    <h3 class="advanced-section-subtitle">Shape</h3>
+                    <div id="design-shape">
+                        <!-- Populated by JS -->
+                    </div>
+                </div>
             </div>
         </section>
 

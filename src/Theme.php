@@ -71,6 +71,128 @@ final class Theme
     }
 
     // ----------------------------------------------------------------------------
+    // Single source of truth for all font options shown in the Design tab.
+    // Each entry has: label (display name), value (CSS font-family), and an
+    // optional google key (Google Fonts API query param). System stacks have
+    // no google key. The admin API sends this list to JS so there is no
+    // duplicated font list on the client side.
+    // ----------------------------------------------------------------------------
+    private static array $FONT_OPTIONS = [
+        // System stacks
+        ['label' => 'System Sans-Serif', 'value' => '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif'],
+        ['label' => 'System Serif',      'value' => 'Georgia, "Times New Roman", serif'],
+        ['label' => 'System Monospace',   'value' => 'ui-monospace, "SF Mono", Menlo, Consolas, monospace'],
+        // Google Fonts — sans-serif
+        ['label' => 'Inter',             'value' => '"Inter", sans-serif',             'google' => 'family=Inter:wght@400;700'],
+        ['label' => 'Roboto',            'value' => '"Roboto", sans-serif',            'google' => 'family=Roboto:wght@400;700'],
+        ['label' => 'Open Sans',         'value' => '"Open Sans", sans-serif',         'google' => 'family=Open+Sans:wght@400;700'],
+        ['label' => 'Lato',              'value' => '"Lato", sans-serif',              'google' => 'family=Lato:wght@400;700'],
+        ['label' => 'Montserrat',        'value' => '"Montserrat", sans-serif',        'google' => 'family=Montserrat:wght@400;700'],
+        ['label' => 'Source Sans 3',     'value' => '"Source Sans 3", sans-serif',     'google' => 'family=Source+Sans+3:wght@400;700'],
+        ['label' => 'Raleway',           'value' => '"Raleway", sans-serif',           'google' => 'family=Raleway:wght@400;700'],
+        ['label' => 'Nunito',            'value' => '"Nunito", sans-serif',            'google' => 'family=Nunito:wght@400;700'],
+        ['label' => 'DM Sans',           'value' => '"DM Sans", sans-serif',           'google' => 'family=DM+Sans:wght@400;700'],
+        ['label' => 'Fira Sans',         'value' => '"Fira Sans", sans-serif',         'google' => 'family=Fira+Sans:wght@400;700'],
+        ['label' => 'Space Grotesk',     'value' => '"Space Grotesk", sans-serif',     'google' => 'family=Space+Grotesk:wght@400;700'],
+        ['label' => 'IBM Plex Sans',     'value' => '"IBM Plex Sans", sans-serif',     'google' => 'family=IBM+Plex+Sans:wght@400;700'],
+        ['label' => 'Poppins',           'value' => '"Poppins", sans-serif',           'google' => 'family=Poppins:wght@400;700'],
+        ['label' => 'Work Sans',         'value' => '"Work Sans", sans-serif',         'google' => 'family=Work+Sans:wght@400;700'],
+        ['label' => 'Quicksand',         'value' => '"Quicksand", sans-serif',         'google' => 'family=Quicksand:wght@400;700'],
+        ['label' => 'Cabin',             'value' => '"Cabin", sans-serif',             'google' => 'family=Cabin:wght@400;700'],
+        ['label' => 'Barlow',            'value' => '"Barlow", sans-serif',            'google' => 'family=Barlow:wght@400;700'],
+        ['label' => 'Rubik',             'value' => '"Rubik", sans-serif',             'google' => 'family=Rubik:wght@400;700'],
+        ['label' => 'Oswald',            'value' => '"Oswald", sans-serif',            'google' => 'family=Oswald:wght@400;700'],
+        ['label' => 'Josefin Sans',      'value' => '"Josefin Sans", sans-serif',      'google' => 'family=Josefin+Sans:wght@400;700'],
+        // Google Fonts — serif
+        ['label' => 'Lora',              'value' => '"Lora", Georgia, serif',              'google' => 'family=Lora:wght@400;700'],
+        ['label' => 'Merriweather',      'value' => '"Merriweather", Georgia, serif',      'google' => 'family=Merriweather:wght@400;700'],
+        ['label' => 'Playfair Display',  'value' => '"Playfair Display", Georgia, serif',  'google' => 'family=Playfair+Display:wght@400;700'],
+        ['label' => 'PT Serif',          'value' => '"PT Serif", Georgia, serif',          'google' => 'family=PT+Serif:wght@400;700'],
+        ['label' => 'Libre Baskerville', 'value' => '"Libre Baskerville", Georgia, serif', 'google' => 'family=Libre+Baskerville:wght@400;700'],
+        ['label' => 'IBM Plex Serif',    'value' => '"IBM Plex Serif", Georgia, serif',    'google' => 'family=IBM+Plex+Serif:wght@400;700'],
+        ['label' => 'Crimson Pro',       'value' => '"Crimson Pro", Georgia, serif',       'google' => 'family=Crimson+Pro:wght@400;700'],
+        ['label' => 'Source Serif 4',    'value' => '"Source Serif 4", Georgia, serif',    'google' => 'family=Source+Serif+4:wght@400;700'],
+        ['label' => 'Cormorant Garamond','value' => '"Cormorant Garamond", Georgia, serif','google' => 'family=Cormorant+Garamond:wght@400;700'],
+        ['label' => 'Bitter',            'value' => '"Bitter", Georgia, serif',            'google' => 'family=Bitter:wght@400;700'],
+        // Google Fonts — monospace
+        ['label' => 'JetBrains Mono',    'value' => '"JetBrains Mono", monospace',    'google' => 'family=JetBrains+Mono:wght@400;700'],
+        ['label' => 'Fira Code',         'value' => '"Fira Code", monospace',         'google' => 'family=Fira+Code:wght@400;700'],
+        ['label' => 'Source Code Pro',   'value' => '"Source Code Pro", monospace',   'google' => 'family=Source+Code+Pro:wght@400;700'],
+    ];
+
+    // ----------------------------------------------------------------------------
+    // Return the absolute path to the design.json file for the active theme.
+    // Falls back to custom/design.json when no theme is active, so a themeless
+    // site can still use the visual design editor.
+    // ----------------------------------------------------------------------------
+    public static function designPath(): string
+    {
+        $base = dirname(__DIR__) . '/custom';
+        if (self::$activeTheme !== null) {
+            return $base . '/themes/' . self::$activeTheme . '/design.json';
+        }
+        return $base . '/design.json';
+    }
+
+    // ----------------------------------------------------------------------------
+    // Read and return the design overrides from design.json for the active theme.
+    // Returns an empty array when the file does not exist, is unreadable, or
+    // does not contain a valid JSON object — same defensive pattern as tokens().
+    // ----------------------------------------------------------------------------
+    public static function designOverrides(): array
+    {
+        $file = self::designPath();
+        if (!is_file($file)) {
+            return [];
+        }
+        $raw = file_get_contents($file);
+        if ($raw === false) {
+            return [];
+        }
+        $data = json_decode($raw, true);
+        return is_array($data) ? $data : [];
+    }
+
+    // ----------------------------------------------------------------------------
+    // Check whether a CSS font-family value contains a known Google Font name.
+    // Returns the family=... query string for the Google Fonts CSS API if found,
+    // or null for system font stacks that don't need loading.
+    // ----------------------------------------------------------------------------
+    public static function googleFontUrl(string $fontValue): ?string
+    {
+        foreach (self::$FONT_OPTIONS as $opt) {
+            if (isset($opt['google']) && stripos($fontValue, $opt['label']) !== false) {
+                return $opt['google'];
+            }
+        }
+        return null;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Return the Google Fonts name→query map for the admin JS to load font
+    // preview stylesheets on the fly. Derived from $FONT_OPTIONS.
+    // ----------------------------------------------------------------------------
+    public static function googleFontList(): array
+    {
+        $map = [];
+        foreach (self::$FONT_OPTIONS as $opt) {
+            if (isset($opt['google'])) {
+                $map[$opt['label']] = $opt['google'];
+            }
+        }
+        return $map;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Return the full font options list for the admin Design tab. The JS uses
+    // this to build font dropdowns instead of maintaining its own copy.
+    // ----------------------------------------------------------------------------
+    public static function fontOptions(): array
+    {
+        return self::$FONT_OPTIONS;
+    }
+
+    // ----------------------------------------------------------------------------
     // Include a partial by name. Looks in custom/includes/ first, falls back to
     // the core includes/ directory. Throws if neither file exists, since this
     // is the strict variant used for required core partials (header, sidebar).

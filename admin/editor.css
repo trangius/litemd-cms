@@ -2345,3 +2345,140 @@ body {
     margin-bottom: 0.35rem;
     margin-right: 0;
 }
+
+/* ===================================
+   Design Tab
+   =================================== */
+
+/* Wider max-width for the design panel to fit the color grid */
+.advanced-panel-design {
+    max-width: 720px;
+}
+
+/* Section headings inside the design form */
+.advanced-form .advanced-section-subtitle {
+    margin-top: 0.5rem;
+}
+
+/* 3-column grid for colors, 2-column for fonts */
+.design-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1rem;
+}
+
+.design-grid-2 {
+    grid-template-columns: repeat(2, 1fr);
+}
+
+/* Color field: label, picker row, and hint stacked vertically */
+.design-color-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.design-color-row {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+/* Native color picker square */
+.design-color-picker {
+    width: 36px;
+    height: 36px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    padding: 2px;
+    cursor: pointer;
+    background: none;
+}
+
+/* Monospace hex input next to the color picker */
+.design-color-hex {
+    width: 90px;
+    font-family: "Menlo", "Consolas", monospace;
+    font-size: 0.82rem;
+}
+
+/* Small blue "custom" badge shown when a value differs from theme default */
+.design-override-indicator {
+    font-size: 0.7rem;
+    color: #0f62fe;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    min-width: 3rem;
+}
+
+.design-override-indicator:empty {
+    display: none;
+}
+
+/* Font field: label, dropdown, preview stacked */
+.design-font-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.design-font-select {
+    width: 100%;
+}
+
+/* Preview text rendered in the selected font */
+.design-font-preview {
+    font-size: 0.95rem;
+    padding: 0.4rem 0.5rem;
+    background: #fafbfc;
+    border: 1px solid #e1e4e8;
+    border-radius: 4px;
+    color: #333;
+    min-height: 2.4rem;
+    line-height: 1.5;
+}
+
+/* Border radius controls: slider + value + preview box */
+.design-shape-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    max-width: 360px;
+}
+
+.design-shape-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.design-radius-slider {
+    flex: 1;
+    accent-color: #0f62fe;
+}
+
+.design-radius-value {
+    font-family: "Menlo", "Consolas", monospace;
+    font-size: 0.85rem;
+    min-width: 3rem;
+    text-align: right;
+}
+
+/* Preview box that shows the current border-radius visually */
+.design-radius-preview {
+    width: 48px;
+    height: 48px;
+    background: #0f62fe;
+    flex-shrink: 0;
+}
+
+/* Stack to 2-col / 1-col on narrow screens */
+@media (max-width: 640px) {
+    .design-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+    .design-grid-2 {
+        grid-template-columns: 1fr;
+    }
+}

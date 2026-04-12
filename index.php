@@ -312,7 +312,8 @@ if ($pageExists && $activeSlug !== null) {
     Theme::setActive(is_string(Config::get('theme')) ? (string) Config::get('theme') : null);
     $themeConfig = array_merge(
         Theme::tokens(),
-        (array) Config::get('theme_overrides', [])
+        (array) Config::get('theme_overrides', []),
+        Theme::designOverrides()
     );
     $themeMap = [
         'primary_base'   => '--primary-base',
@@ -347,6 +348,25 @@ if ($pageExists && $activeSlug !== null) {
     // default sites stay clean and have no extra markup in <head>
     if (!empty($themeDecls)) {
         echo "    <style>:root { " . implode('; ', $themeDecls) . "; }</style>\n";
+    }
+?>
+<?php
+    // If the merged token config references any Google Fonts, emit a single
+    // <link> tag to load them. Checks both font_heading and font_body against
+    // the known Google Font map in Theme. Deduplicates so a font used for both
+    // heading and body only loads once.
+    $googleFontFamilies = [];
+    foreach (['font_heading', 'font_body'] as $fontKey) {
+        if (isset($themeConfig[$fontKey])) {
+            $gfQuery = Theme::googleFontUrl((string) $themeConfig[$fontKey]);
+            if ($gfQuery !== null) {
+                $googleFontFamilies[$gfQuery] = true;
+            }
+        }
+    }
+    if (!empty($googleFontFamilies)) {
+        $googleFontHref = 'https://fonts.googleapis.com/css2?' . implode('&', array_keys($googleFontFamilies)) . '&display=swap';
+        echo '    <link rel="stylesheet" href="' . htmlspecialchars($googleFontHref, ENT_QUOTES, 'UTF-8') . '">' . "\n";
     }
 ?>
 <?php
