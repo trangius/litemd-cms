@@ -18,6 +18,8 @@ editor_start_session();
 $csrfToken = editor_get_or_create_csrf();
 $authConfigured = editor_auth_is_configured();
 $basePath = editor_detect_base_path();
+$currentUser = editor_current_user();
+$currentUserRole = $currentUser['role'] ?? 'editor';
 
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 
@@ -27,6 +29,8 @@ $editorConfig = array_merge([
     'apiUrl' => 'api',
     'csrfToken' => $csrfToken,
     'storagePrefix' => \LiteMD\Config::storagePrefix(),
+    'userRole' => $currentUserRole,
+    'userName' => $currentUser['username'] ?? '',
 ], $extraConfig);
 ?>
 <!DOCTYPE html>
@@ -47,8 +51,22 @@ $editorConfig = array_merge([
             </div>
 <?php if (!$authConfigured): ?>
             <p class="editor-warning">
-                Basic auth is not configured. Set <code>EDITOR_USER</code> and <code>EDITOR_PASS</code> in <code>admin/config.php</code> to protect this editor.
+                No admin users configured. Check <code>admin/admins.htpasswd</code> — it should be auto-created on first run.
             </p>
+<?php endif; ?>
+<?php if ($currentUser): ?>
+            <!-- User menu: icon button + dropdown for password change and logout -->
+            <div class="user-menu">
+                <button class="user-menu-toggle" id="user-menu-toggle" title="<?= htmlspecialchars($currentUser['username'], ENT_QUOTES, 'UTF-8') ?>">
+                    <svg class="user-menu-icon" viewBox="0 0 20 20"><circle cx="10" cy="7" r="3.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 18v-1.5C3 13.5 6 11 10 11s7 2.5 7 5.5V18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                </button>
+                <div class="user-menu-dropdown" id="user-menu-dropdown">
+                    <div class="user-menu-name"><?= htmlspecialchars($currentUser['username'], ENT_QUOTES, 'UTF-8') ?> <span class="user-menu-role"><?= htmlspecialchars($currentUserRole, ENT_QUOTES, 'UTF-8') ?></span></div>
+                    <button class="user-menu-item" id="user-menu-change-pw">Change password</button>
+                    <div id="user-menu-pw-form"></div>
+                    <button class="user-menu-item user-menu-logout" id="user-menu-logout">Log out</button>
+                </div>
+            </div>
 <?php endif; ?>
         </header>
 

@@ -1,16 +1,34 @@
 <?php
+require_once __DIR__ . '/bootstrap.php';
+
+// Auth must happen before the role check (editor_require_auth starts the
+// session and stores the authenticated user so editor_current_user works)
+editor_require_auth();
+
+// Only admin and superadmin can access the Advanced page
+$currentUser = editor_current_user();
+$currentUserRole = $currentUser['role'] ?? 'editor';
+if ($currentUserRole === 'editor') {
+    http_response_code(403);
+    echo 'Access denied.';
+    exit;
+}
+
 $pageTitle = 'Advanced';
 $pageHeading = 'Advanced';
 $pageDesc = 'Site settings and custom CSS.';
 $activeTab = 'advanced';
 $pageScripts = ['advanced-editor.js'];
 
-$pageContent = function () {
+$pageContent = function () use ($currentUserRole) {
 ?>
         <!-- Sub-tab navigation -->
         <nav class="advanced-tabs" aria-label="Advanced sections">
             <button class="advanced-tab is-active" data-tab="settings">Settings</button>
             <button class="advanced-tab" data-tab="css">CSS</button>
+<?php if ($currentUserRole === 'superadmin'): ?>
+            <button class="advanced-tab" data-tab="admins">Admins</button>
+<?php endif; ?>
         </nav>
 
         <!-- Settings panel -->
@@ -66,6 +84,61 @@ $pageContent = function () {
                 <textarea id="css-editor" class="advanced-code-editor" spellcheck="false" placeholder="/* Add your custom CSS here */"></textarea>
             </div>
         </section>
+
+<?php if ($currentUserRole === 'superadmin'): ?>
+        <!-- Admins panel (superadmin only) -->
+        <section class="advanced-panel" id="panel-admins" hidden>
+            <div class="advanced-panel-inner">
+                <h2 class="advanced-section-title">Admin Users</h2>
+                <p class="advanced-section-desc">Manage who can log into the editor and what they can access.</p>
+
+                <!-- Existing admins table -->
+                <table class="admins-table" id="admins-table">
+                    <thead>
+                        <tr>
+                            <th>Username</th>
+                            <th>Role</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="admins-tbody">
+                        <!-- Populated by JS -->
+                    </tbody>
+                </table>
+
+                <!-- Add admin form (collapsed by default) -->
+                <details class="admins-add-details">
+                <summary class="advanced-section-subtitle">Add Admin</summary>
+                <div class="advanced-form" id="admins-add-form">
+                    <label class="advanced-field">
+                        <span class="advanced-label">Username</span>
+                        <input type="text" id="admin-new-username" class="advanced-input" autocomplete="off">
+                    </label>
+                    <label class="advanced-field">
+                        <span class="advanced-label">Password</span>
+                        <input type="password" id="admin-new-password" class="advanced-input" autocomplete="new-password">
+                    </label>
+                    <label class="advanced-field">
+                        <span class="advanced-label">Role</span>
+                        <select id="admin-new-role" class="advanced-input advanced-input-short">
+                            <option value="editor">editor</option>
+                            <option value="admin">admin</option>
+                            <option value="superadmin">superadmin</option>
+                        </select>
+                        <span class="advanced-hint">
+                            <b>editor</b> &mdash; content editing only.<br>
+                            <b>admin</b> &mdash; content + advanced settings.<br>
+                            <b>superadmin</b> &mdash; everything, including managing other admins.
+                        </span>
+                    </label>
+                    <div class="advanced-actions">
+                        <button class="advanced-btn advanced-btn-primary" id="admins-add-btn">Add Admin</button>
+                    </div>
+                </div>
+                </details>
+            </div>
+        </section>
+<?php endif; ?>
 
 <?php };
 

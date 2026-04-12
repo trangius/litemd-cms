@@ -19,6 +19,9 @@ body {
 }
 
 .editor-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
     border-bottom: 1px solid #d5d8de;
     background: #fff;
     padding: 1rem 1.25rem;
@@ -2173,4 +2176,172 @@ body {
     outline: none;
     border-color: #4a7cff;
     box-shadow: 0 0 0 2px rgba(74, 124, 255, 0.15);
+}
+
+/* Small action buttons for table rows */
+.advanced-btn-small {
+    padding: 0.25rem 0.6rem;
+    font-size: 0.78rem;
+    margin-right: 0.35rem;
+}
+
+/* Danger button for destructive actions */
+.advanced-btn-danger {
+    border-color: #d32f2f;
+    color: #d32f2f;
+}
+.advanced-btn-danger:hover {
+    background: #fdecea;
+}
+
+/* Subtitle within a panel section */
+.advanced-section-subtitle {
+    font-size: 0.95rem;
+    font-weight: 600;
+    margin: 1.5rem 0 0.75rem;
+    color: #1f2933;
+}
+
+/* Collapsible add-admin section */
+.admins-add-details > summary {
+    cursor: pointer;
+    list-style: none;
+}
+.admins-add-details > summary::before {
+    content: "\25B6";
+    display: inline-block;
+    margin-right: 0.4rem;
+    font-size: 0.7rem;
+    transition: transform 0.15s;
+}
+.admins-add-details[open] > summary::before {
+    transform: rotate(90deg);
+}
+
+/* Admins table */
+.admins-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 1rem;
+    font-size: 0.88rem;
+}
+.admins-table th,
+.admins-table td {
+    text-align: left;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid #e1e4e8;
+}
+.admins-table th {
+    font-weight: 600;
+    color: #616e7c;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+.admins-table tbody tr:hover {
+    background: #f7f8fa;
+}
+
+/* Inline input for password change (used in table rows and user menu) */
+.advanced-input-inline {
+    width: 140px;
+    padding: 0.2rem 0.45rem;
+    font-size: 0.82rem;
+    border: 1px solid #c4c9d4;
+    border-radius: 4px;
+    margin-right: 0.35rem;
+}
+
+/* User menu — icon button and dropdown in the header top-right */
+.user-menu {
+    position: relative;
+    flex-shrink: 0;
+    margin-left: 1rem;
+}
+
+.user-menu-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border: 1px solid #d5d8de;
+    border-radius: 50%;
+    background: #f7f8fa;
+    color: #4a5568;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+}
+.user-menu-toggle:hover {
+    background: #e8ebf0;
+    border-color: #b0b7c3;
+}
+
+.user-menu-icon {
+    width: 18px;
+    height: 18px;
+}
+
+.user-menu-dropdown {
+    display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    min-width: 200px;
+    background: #fff;
+    border: 1px solid #d5d8de;
+    border-radius: 6px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    z-index: 100;
+    padding: 0.4rem 0;
+}
+.user-menu-dropdown.is-open {
+    display: block;
+}
+
+.user-menu-name {
+    padding: 0.5rem 0.85rem;
+    font-weight: 600;
+    font-size: 0.88rem;
+    color: #1f2933;
+    border-bottom: 1px solid #e8ebf0;
+    margin-bottom: 0.25rem;
+}
+
+.user-menu-role {
+    font-weight: 400;
+    color: #7b8794;
+    font-size: 0.78rem;
+}
+
+.user-menu-item {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 0.45rem 0.85rem;
+    font-size: 0.85rem;
+    border: none;
+    background: none;
+    color: #1f2933;
+    cursor: pointer;
+}
+.user-menu-item:hover {
+    background: #f0f3f8;
+}
+
+.user-menu-logout {
+    color: #d32f2f;
+    border-top: 1px solid #e8ebf0;
+    margin-top: 0.25rem;
+    padding-top: 0.5rem;
+}
+
+/* Password input inside the user menu dropdown */
+#user-menu-pw-form {
+    padding: 0 0.6rem 0.3rem;
+}
+#user-menu-pw-form .advanced-input-inline {
+    width: 100%;
+    margin-bottom: 0.35rem;
+    margin-right: 0;
 }

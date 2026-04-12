@@ -11,6 +11,8 @@ $tabs = [
 ?>
 <nav class="editor-topnav" aria-label="Editor mode">
 <?php foreach ($tabs as $href => $tab): ?>
+<?php // Hide the Advanced tab from editor users (only admin/superadmin can see it)
+if ($href === 'advanced' && ($currentUserRole ?? 'editor') === 'editor') continue; ?>
     <a href="<?= htmlspecialchars($href, ENT_QUOTES, 'UTF-8') ?>" class="topnav-btn<?= ($activeTab ?? '') === $href ? ' is-active' : '' ?>"><svg class="topnav-icon" viewBox="0 0 20 20"><?= $tab['icon'] ?></svg><?= htmlspecialchars($tab['label'], ENT_QUOTES, 'UTF-8') ?></a>
 <?php endforeach; ?>
 </nav>

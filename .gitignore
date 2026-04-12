@@ -1,5 +1,6 @@
 config.php
 admin/config.php
+admin/admins.htpasswd
 admin/editor.log
 admin/.sessions/
 content/

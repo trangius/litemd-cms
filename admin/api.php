@@ -11,6 +11,18 @@ use LiteMD\MarkdownRenderer;
 use LiteMD\MenuLoader;
 use LiteMD\Database;
 
+// Logout must be handled before auth — it deliberately sends bad credentials
+// to force the browser to clear its cached HTTP Basic auth
+if (($_GET['action'] ?? '') === 'logout') {
+    editor_start_session();
+    unset($_SESSION['editor_user']);
+    header('WWW-Authenticate: Basic realm="Content Editor"');
+    http_response_code(401);
+    header('Content-Type: text/plain; charset=UTF-8');
+    echo 'Logged out.';
+    exit;
+}
+
 // Authenticate the request before processing any API action
 editor_require_auth();
 
@@ -340,8 +352,9 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         return;
     }
 
-    // Save site settings to config.php (only editable keys)
+    // Save site settings to config.php (only editable keys). Admin/superadmin only.
     if ($action === 'advanced-settings-save') {
+        editor_require_role('admin', 'superadmin');
         $newSettings = (array) ($payload['settings'] ?? []);
         $allowedKeys = ['site_name', 'storage_prefix', 'max_backups', 'max_log_lines'];
         $configFile = dirname($contentDir) . '/config.php';
@@ -375,8 +388,9 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         return;
     }
 
-    // Save custom CSS to content/custom.css
+    // Save custom CSS to content/custom.css. Admin/superadmin only.
     if ($action === 'advanced-css-save') {
+        editor_require_role('admin', 'superadmin');
         $css = (string) ($payload['css'] ?? '');
         $cssFile = $contentDir . '/custom.css';
         if (!write_atomic($cssFile, $css)) {
@@ -384,6 +398,184 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             return;
         }
         editor_log('Updated custom CSS');
+        editor_json_response(['ok' => true]);
+        return;
+    }
+
+    // Add a new admin user. Superadmin only.
+    if ($action === 'admins-add') {
+        editor_require_role('superadmin');
+
+        $username = trim((string) ($payload['username'] ?? ''));
+        $password = (string) ($payload['password'] ?? '');
+        $role = (string) ($payload['role'] ?? '');
+
+        if ($username === '') {
+            editor_error_response('Username is required.', 400);
+            return;
+        }
+        if (preg_match('/[:\n\r]/', $username)) {
+            editor_error_response('Username cannot contain colons or newlines.', 400);
+            return;
+        }
+        if ($password === '') {
+            editor_error_response('Password is required.', 400);
+            return;
+        }
+        if (!in_array($role, ['editor', 'admin', 'superadmin'], true)) {
+            editor_error_response('Invalid role. Must be editor, admin, or superadmin.', 400);
+            return;
+        }
+
+        $admins = editor_load_admins();
+
+        // Check for duplicate username
+        foreach ($admins as $existing) {
+            if (strcasecmp($existing['username'], $username) === 0) {
+                editor_error_response('An admin with that username already exists.', 400);
+                return;
+            }
+        }
+
+        $admins[] = [
+            'username' => $username,
+            'hash'     => password_hash($password, PASSWORD_DEFAULT),
+            'role'     => $role,
+        ];
+
+        if (!editor_save_admins($admins)) {
+            editor_error_response('Could not save admins file.', 500);
+            return;
+        }
+
+        editor_log('Added admin: ' . $username . ' (' . $role . ')');
+        editor_json_response(['ok' => true]);
+        return;
+    }
+
+    // Delete an admin user. Superadmin only. Cannot delete superadmins.
+    if ($action === 'admins-delete') {
+        editor_require_role('superadmin');
+
+        $username = trim((string) ($payload['username'] ?? ''));
+        if ($username === '') {
+            editor_error_response('Username is required.', 400);
+            return;
+        }
+
+        $admins = editor_load_admins();
+        $found = false;
+        $filtered = [];
+
+        foreach ($admins as $admin) {
+            if ($admin['username'] === $username) {
+                $found = true;
+                if ($admin['role'] === 'superadmin') {
+                    editor_error_response('Cannot delete a superadmin.', 400);
+                    return;
+                }
+                continue; // skip this admin (delete them)
+            }
+            $filtered[] = $admin;
+        }
+
+        if (!$found) {
+            editor_error_response('Admin not found.', 404);
+            return;
+        }
+
+        if (!editor_save_admins($filtered)) {
+            editor_error_response('Could not save admins file.', 500);
+            return;
+        }
+
+        editor_log('Deleted admin: ' . $username);
+        editor_json_response(['ok' => true]);
+        return;
+    }
+
+    // Update an admin's password. Superadmin only.
+    if ($action === 'admins-update-password') {
+        editor_require_role('superadmin');
+
+        $username = trim((string) ($payload['username'] ?? ''));
+        $password = (string) ($payload['password'] ?? '');
+
+        if ($username === '') {
+            editor_error_response('Username is required.', 400);
+            return;
+        }
+        if ($password === '') {
+            editor_error_response('Password is required.', 400);
+            return;
+        }
+
+        $admins = editor_load_admins();
+        $found = false;
+
+        foreach ($admins as &$admin) {
+            if ($admin['username'] === $username) {
+                $admin['hash'] = password_hash($password, PASSWORD_DEFAULT);
+                $found = true;
+                break;
+            }
+        }
+        unset($admin);
+
+        if (!$found) {
+            editor_error_response('Admin not found.', 404);
+            return;
+        }
+
+        if (!editor_save_admins($admins)) {
+            editor_error_response('Could not save admins file.', 500);
+            return;
+        }
+
+        editor_log('Updated password for admin: ' . $username);
+        editor_json_response(['ok' => true]);
+        return;
+    }
+
+    // Change the current user's own password. Any role can do this.
+    if ($action === 'change-own-password') {
+        $password = (string) ($payload['password'] ?? '');
+        if ($password === '') {
+            editor_error_response('Password is required.', 400);
+            return;
+        }
+
+        $currentUser = editor_current_user();
+        if ($currentUser === null) {
+            editor_error_response('Not authenticated.', 401);
+            return;
+        }
+
+        $admins = editor_load_admins();
+        $found = false;
+        foreach ($admins as &$admin) {
+            if ($admin['username'] === $currentUser['username']) {
+                $admin['hash'] = password_hash($password, PASSWORD_DEFAULT);
+                $found = true;
+                break;
+            }
+        }
+        unset($admin);
+
+        if (!$found) {
+            editor_error_response('Your account was not found.', 404);
+            return;
+        }
+
+        if (!editor_save_admins($admins)) {
+            editor_error_response('Could not save admins file.', 500);
+            return;
+        }
+
+        // Clear cached session so the next request re-verifies with the new hash
+        unset($_SESSION['editor_user']);
+
+        editor_log('User ' . $currentUser['username'] . ' changed their own password');
         editor_json_response(['ok' => true]);
         return;
     }
@@ -714,8 +906,24 @@ function handle_get_action(string $action, string $contentDir): void
         return;
     }
 
-    // Return current config.php settings (only editable keys)
+    // List all admin users (username + role only, no hashes). Superadmin only.
+    if ($action === 'admins-list') {
+        editor_require_role('superadmin');
+        $admins = editor_load_admins();
+        $list = [];
+        foreach ($admins as $admin) {
+            $list[] = [
+                'username' => $admin['username'],
+                'role'     => $admin['role'],
+            ];
+        }
+        editor_json_response(['ok' => true, 'admins' => $list]);
+        return;
+    }
+
+    // Return current config.php settings (only editable keys). Admin/superadmin only.
     if ($action === 'advanced-settings-get') {
+        editor_require_role('admin', 'superadmin');
         $config = \LiteMD\Config::load();
         $editable = [
             'site_name'      => $config['site_name'] ?? '',
@@ -727,8 +935,9 @@ function handle_get_action(string $action, string $contentDir): void
         return;
     }
 
-    // Return custom CSS content from content/custom.css
+    // Return custom CSS content from content/custom.css. Admin/superadmin only.
     if ($action === 'advanced-css-get') {
+        editor_require_role('admin', 'superadmin');
         $cssFile = $contentDir . '/custom.css';
         $css = is_file($cssFile) ? file_get_contents($cssFile) : '';
         editor_json_response(['ok' => true, 'css' => $css !== false ? $css : '']);

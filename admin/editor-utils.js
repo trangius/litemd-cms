@@ -193,6 +193,125 @@
         return deleted;
     }
 
+    // ----------------------------------------------------------------------------
+    // Render a masked password input with Save and Cancel buttons inside the
+    // given container. Clears the container first and restores its previous
+    // content on cancel. Used by both the admins table and the user menu.
+    //
+    //   container:  DOM element to render into
+    //   onSave:     function(password) — called with the new password
+    //   onCancel:   (optional) function() — called when Cancel is clicked
+    // ----------------------------------------------------------------------------
+    function renderPasswordInput(container, onSave, onCancel) {
+        var original = container.innerHTML;
+
+        container.innerHTML = "";
+
+        var input = document.createElement("input");
+        input.type = "password";
+        input.className = "advanced-input advanced-input-inline";
+        input.placeholder = "New password";
+        container.appendChild(input);
+
+        var saveBtn = document.createElement("button");
+        saveBtn.className = "advanced-btn advanced-btn-small advanced-btn-primary";
+        saveBtn.textContent = "Save";
+        saveBtn.addEventListener("click", function () {
+            var newPass = input.value;
+            if (!newPass) {
+                setStatus("Password cannot be empty.", "error");
+                return;
+            }
+            onSave(newPass, function () {
+                container.innerHTML = original;
+            });
+        });
+        container.appendChild(saveBtn);
+
+        var cancelBtn = document.createElement("button");
+        cancelBtn.className = "advanced-btn advanced-btn-small";
+        cancelBtn.textContent = "Cancel";
+        cancelBtn.addEventListener("click", function () {
+            container.innerHTML = original;
+            if (typeof onCancel === "function") onCancel();
+        });
+        container.appendChild(cancelBtn);
+
+        input.focus();
+    }
+
+    // ----------------------------------------------------------------------------
+    // Initialize the user menu dropdown in the header. Handles toggling the
+    // dropdown, changing own password, and logging out.
+    // ----------------------------------------------------------------------------
+    function initUserMenu() {
+        var toggle = document.getElementById("user-menu-toggle");
+        var dropdown = document.getElementById("user-menu-dropdown");
+        if (!toggle || !dropdown) return;
+
+        // Toggle dropdown on click
+        toggle.addEventListener("click", function (e) {
+            e.stopPropagation();
+            dropdown.classList.toggle("is-open");
+        });
+
+        // Close dropdown when clicking outside
+        document.addEventListener("click", function () {
+            dropdown.classList.remove("is-open");
+        });
+        dropdown.addEventListener("click", function (e) {
+            e.stopPropagation();
+        });
+
+        // Change own password
+        var pwBtn = document.getElementById("user-menu-change-pw");
+        var pwContainer = document.getElementById("user-menu-pw-form");
+        if (pwBtn && pwContainer) {
+            pwBtn.addEventListener("click", function () {
+                pwBtn.hidden = true;
+                renderPasswordInput(pwContainer, function (newPass, restoreUi) {
+                    apiPost("change-own-password", {
+                        password: newPass,
+                        csrf: config.csrfToken || "",
+                    })
+                        .then(function () {
+                            setStatus("Your password has been updated.", "ok");
+                            restoreUi();
+                            pwBtn.hidden = false;
+                            dropdown.classList.remove("is-open");
+                        })
+                        .catch(function (err) {
+                            setStatus("Failed to change password: " + err.message, "error");
+                        });
+                }, function () {
+                    pwBtn.hidden = false;
+                });
+            });
+        }
+
+        // Logout — clear session then force a 401 to reset HTTP Basic credentials
+        var logoutBtn = document.getElementById("user-menu-logout");
+        if (logoutBtn) {
+            logoutBtn.addEventListener("click", function () {
+                // Send a request with deliberately wrong credentials to clear the
+                // browser's cached HTTP Basic auth for this realm
+                var fakeAuth = "Basic " + btoa("_logout_:_logout_");
+                fetch(config.apiUrl + "?action=logout", {
+                    headers: { "Authorization": fakeAuth },
+                }).finally(function () {
+                    window.location.reload();
+                });
+            });
+        }
+    }
+
+    // Run user menu init when DOM is ready
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", initUserMenu);
+    } else {
+        initUserMenu();
+    }
+
     // Expose as globals
     window.EditorUtils = {
         escapeHtml: escapeHtml,
@@ -202,5 +321,6 @@
         handleError: handleError,
         formatSize: formatSize,
         deleteMediaWithCheck: deleteMediaWithCheck,
+        renderPasswordInput: renderPasswordInput,
     };
 })();

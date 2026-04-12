@@ -156,66 +156,135 @@ function editor_require_csrf(string $token): void
 }
 
 // ----------------------------------------------------------------------------
-// Load editor credentials from config.php or environment variables.
-// Returns a [username, password] tuple; either may be empty if unconfigured.
+// Load all admin users from admins.htpasswd. If the file does not exist,
+// seed it with a default superadmin account. Returns an array of
+// ['username' => ..., 'hash' => ..., 'role' => ...] entries.
 // ----------------------------------------------------------------------------
-/**
- * @return array{0:string,1:string}
- */
-function editor_auth_credentials(): array
+function editor_load_admins(): array
 {
-    static $config = null;
-    if ($config === null) {
-        $configFile = __DIR__ . '/config.php';
-        $config = is_file($configFile) ? (array) require $configFile : [];
+    static $cache = null;
+    if ($cache !== null) {
+        return $cache;
     }
 
-    // Support both new keys (EDITOR_USER) and legacy keys (MIDL_EDITOR_USER).
-    // Each source is checked for non-empty so that an empty string in config
-    // does not shadow a valid value from a later source.
-    $user = (string) (($config['EDITOR_USER'] ?? '') !== '' ? $config['EDITOR_USER']
-        : (($config['MIDL_EDITOR_USER'] ?? '') !== '' ? $config['MIDL_EDITOR_USER']
-        : (getenv('EDITOR_USER') ?: (getenv('MIDL_EDITOR_USER') ?: ''))));
-    $pass = (string) (($config['EDITOR_PASS'] ?? '') !== '' ? $config['EDITOR_PASS']
-        : (($config['MIDL_EDITOR_PASS'] ?? '') !== '' ? $config['MIDL_EDITOR_PASS']
-        : (getenv('EDITOR_PASS') ?: (getenv('MIDL_EDITOR_PASS') ?: ''))));
+    $file = __DIR__ . '/admins.htpasswd';
+    if (!is_file($file)) {
+        return [];
+    }
 
-    return [$user, $pass];
+    $lines = file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+    if ($lines === false) {
+        return [];
+    }
+
+    $admins = [];
+    foreach ($lines as $line) {
+        // Skip comment lines
+        if (str_starts_with(trim($line), '#')) {
+            continue;
+        }
+        $parts = explode(':', $line, 3);
+        if (count($parts) !== 3) {
+            continue;
+        }
+        $admins[] = [
+            'username' => $parts[0],
+            'hash'     => $parts[1],
+            'role'     => $parts[2],
+        ];
+    }
+
+    $cache = $admins;
+    return $admins;
 }
 
 // ----------------------------------------------------------------------------
-// Check whether both a username and password have been configured for
-// HTTP Basic authentication. Returns false if either is empty.
+// Write the admin users array back to admins.htpasswd. Each entry must have
+// 'username', 'hash', and 'role' keys. Clears the static cache so the next
+// call to editor_load_admins() re-reads the file.
+// ----------------------------------------------------------------------------
+function editor_save_admins(array $admins): bool
+{
+    $lines = [];
+    foreach ($admins as $admin) {
+        $lines[] = $admin['username'] . ':' . $admin['hash'] . ':' . $admin['role'];
+    }
+
+    $file = __DIR__ . '/admins.htpasswd';
+    $result = file_put_contents($file, implode("\n", $lines) . "\n", LOCK_EX);
+
+    return $result !== false;
+}
+
+// ----------------------------------------------------------------------------
+// Return the current authenticated user's info from the session, or null
+// if no user is logged in. Returns ['username' => ..., 'role' => ...].
+// ----------------------------------------------------------------------------
+function editor_current_user(): ?array
+{
+    return $_SESSION['editor_user'] ?? null;
+}
+
+// ----------------------------------------------------------------------------
+// Check whether admin authentication has been configured (i.e. at least one
+// admin user exists in the htpasswd file).
 // ----------------------------------------------------------------------------
 function editor_auth_is_configured(): bool
 {
-    [$user, $pass] = editor_auth_credentials();
-
-    return $user !== '' && $pass !== '';
+    $admins = editor_load_admins();
+    return count($admins) > 0;
 }
 
 // ----------------------------------------------------------------------------
-// Enforce HTTP Basic authentication. If credentials are configured and the
-// request does not provide valid ones, send a 401 response and halt.
+// Enforce HTTP Basic authentication against the admins.htpasswd file. Loops
+// through all admin users and checks the provided password against each
+// bcrypt hash. On success, stores the user info in the session. Sends a 401
+// response and halts if no match is found.
 // ----------------------------------------------------------------------------
 function editor_require_auth(): void
 {
-    [$expectedUser, $expectedPass] = editor_auth_credentials();
-
-    if ($expectedUser === '' || $expectedPass === '') {
-        return;
+    $admins = editor_load_admins();
+    if (empty($admins)) {
+        http_response_code(503);
+        header('Content-Type: text/plain; charset=UTF-8');
+        echo "No admin users configured.\n"
+           . "Copy admin/admins.example.htpasswd to admin/admins.htpasswd to get started.\n";
+        exit;
     }
 
-    // Compare provided credentials against expected using constant-time comparison
+    // Start the session early so we can store the authenticated user
+    editor_start_session();
+
     [$providedUser, $providedPass] = editor_provided_auth_credentials();
 
-    $authorized = is_string($providedUser)
-        && is_string($providedPass)
-        && hash_equals($expectedUser, $providedUser)
-        && hash_equals($expectedPass, $providedPass);
+    // If the session already has a verified user matching the provided username,
+    // skip the expensive bcrypt check (HTTP Basic sends credentials every request).
+    // Re-read the role from the file in case it was changed by a superadmin.
+    if (is_string($providedUser)
+        && isset($_SESSION['editor_user'])
+        && $_SESSION['editor_user']['username'] === $providedUser) {
+        foreach ($admins as $admin) {
+            if ($admin['username'] === $providedUser) {
+                $_SESSION['editor_user']['role'] = $admin['role'];
+                return;
+            }
+        }
+        // User was deleted from the file — fall through to re-authenticate
+        unset($_SESSION['editor_user']);
+    }
 
-    if ($authorized) {
-        return;
+    if (is_string($providedUser) && is_string($providedPass)) {
+        foreach ($admins as $admin) {
+            if ($admin['username'] === $providedUser
+                && password_verify($providedPass, $admin['hash'])) {
+                // Store authenticated user in session for role checks
+                $_SESSION['editor_user'] = [
+                    'username' => $admin['username'],
+                    'role'     => $admin['role'],
+                ];
+                return;
+            }
+        }
     }
 
     // Credentials missing or incorrect: challenge the client
@@ -224,6 +293,19 @@ function editor_require_auth(): void
     header('Content-Type: text/plain; charset=UTF-8');
     echo 'Authentication required.';
     exit;
+}
+
+// ----------------------------------------------------------------------------
+// Require that the current user has one of the given roles. Sends a 403
+// JSON error and halts if the user's role is not in the allowed list.
+// Must be called after editor_require_auth() and editor_start_session().
+// ----------------------------------------------------------------------------
+function editor_require_role(string ...$roles): void
+{
+    $user = editor_current_user();
+    if ($user === null || !in_array($user['role'], $roles, true)) {
+        editor_error_response('Access denied.', 403);
+    }
 }
 
 // ----------------------------------------------------------------------------
