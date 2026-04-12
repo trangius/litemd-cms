@@ -1073,6 +1073,12 @@ body {
     border-color: #0f62fe;
 }
 
+.menu-toolbar-actions button:disabled,
+.menu-actions-row button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
 .menu-actions-row button.danger {
     border-color: #d92d20;
     color: #b42318;
