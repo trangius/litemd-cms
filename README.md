@@ -69,6 +69,16 @@ navigate within a topic, not just scroll a flat list of pages.
 ## Quick setup
 
 
+### File permissions
+
+The admin editor writes files to `content/` and `custom/`. The web
+server user (e.g. `www-data` on Linux, `daemon` on macOS) needs write
+access to both:
+
+```bash
+# Replace www-data with your web server's user if different
+sudo chown -R www-data:www-data content/ custom/
+```
 ---
 
 ## Menus
