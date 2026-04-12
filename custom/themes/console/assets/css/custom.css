@@ -130,17 +130,11 @@ body.theme-dark {
         position: relative;
     }
 
-    /* Auth dropdown panel: pops out to the RIGHT of the sidebar, top-aligned
-       with the user button, since the controls sit at the top of the sidebar */
-    .console-sidebar-controls .user-menu-wrapper {
-        position: relative;
-    }
-
+    /* Auth dropdown panel: fixed to the viewport so it escapes the sidebar's
+       overflow-y: auto clipping. top/left are set by JS based on button position. */
     .console-sidebar-controls .auth-dropdown {
         display: none;
-        position: absolute;
-        top: 0;
-        left: calc(100% + 0.75rem);
+        position: fixed;
         min-width: 280px;
         padding: 1rem;
         background: var(--background-alt);
