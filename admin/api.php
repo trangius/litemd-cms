@@ -573,7 +573,7 @@ function handle_get_action(string $action, string $contentDir): void
             return;
         }
 
-        $menuItems = parse_menu_file($menuFile);
+        $menuItems = MenuLoader::parseRaw($menuFile);
 
         // Collect pages referenced in all OTHER menus so the editor can
         // exclude them from the "add item" list by default
@@ -587,7 +587,7 @@ function handle_get_action(string $action, string $contentDir): void
             if (!is_file($otherFile)) {
                 continue;
             }
-            $otherItems = parse_menu_file($otherFile);
+            $otherItems = MenuLoader::parseRaw($otherFile);
             collect_menu_paths_recursive($otherItems, $otherMenuPages, $otherDef['label'] ?? $otherKey);
         }
 
@@ -900,50 +900,43 @@ function delete_file(array $payload, string $contentDir): void
 // ----------------------------------------------------------------------------
 function file_referenced_in_menu(string $relativePath): ?string
 {
-    $menuDefs = \LiteMD\MenuLoader::discoverMenus(editor_project_root() . '/content');
-    $menuFiles = [];
-    foreach ($menuDefs as $key => $def) {
-        $menuFiles[$def['label'] ?? $key] = editor_project_root() . '/content/' . ($def['file'] ?? '');
-    }
+    $contentDir = editor_project_root() . '/content';
+    $menuDefs = MenuLoader::discoverMenus($contentDir);
 
-    foreach ($menuFiles as $menuName => $menuFile) {
+    foreach ($menuDefs as $key => $def) {
+        $menuFile = $contentDir . '/' . ($def['file'] ?? '');
         if (!is_file($menuFile)) {
             continue;
         }
 
-        $lines = file($menuFile, FILE_IGNORE_NEW_LINES);
-        if ($lines === false) {
-            continue;
-        }
-
-        // Check each line for a path that matches the file being deleted
-        foreach ($lines as $line) {
-            $line = trim($line);
-            if ($line === '' || strpos($line, '#') === 0) {
-                continue;
-            }
-
-            $colonPos = strpos($line, ':');
-            if ($colonPos === false) {
-                continue;
-            }
-
-            // Extract the path portion after the first colon
-            $linePath = trim(substr($line, $colonPos + 1));
-            $linePath = ltrim($linePath, '/');
-
-            // Normalize: ensure .md extension for comparison
-            if (substr(strtolower($linePath), -3) !== '.md') {
-                $linePath .= '.md';
-            }
-
-            if (strcasecmp($linePath, $relativePath) === 0) {
-                return $menuName;
-            }
+        $items = MenuLoader::parseRaw($menuFile);
+        if (menu_items_contain_path($items, $relativePath)) {
+            return $def['label'] ?? $key;
         }
     }
 
     return null;
+}
+
+// ----------------------------------------------------------------------------
+// Recursively check whether any item in a raw menu tree references the given
+// relative .md path. Normalizes paths before comparing.
+// ----------------------------------------------------------------------------
+function menu_items_contain_path(array $items, string $relativePath): bool
+{
+    foreach ($items as $item) {
+        $itemPath = ltrim($item['path'] ?? '', '/');
+        if (!str_ends_with(strtolower($itemPath), '.md')) {
+            $itemPath .= '.md';
+        }
+        if (strcasecmp($itemPath, $relativePath) === 0) {
+            return true;
+        }
+        if (!empty($item['children']) && menu_items_contain_path($item['children'], $relativePath)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 // ----------------------------------------------------------------------------
@@ -1147,92 +1140,6 @@ function menu_file_path(string $menuKey): ?string
     }
 
     return editor_project_root() . '/content/' . ($menus[$menuKey]['file'] ?? '');
-}
-
-// ----------------------------------------------------------------------------
-// Parse a menu text file into a nested array of {title, path, children}
-// items. Uses leading hyphen count to determine hierarchy depth.
-// ----------------------------------------------------------------------------
-/**
- * @return array<int, array<string, mixed>>
- */
-function parse_menu_file(string $menuFile): array
-{
-    if (!is_file($menuFile)) {
-        return [];
-    }
-
-    $lines = file($menuFile, FILE_IGNORE_NEW_LINES);
-    if ($lines === false) {
-        return [];
-    }
-
-    $root = [];
-    $stack = [];
-
-    // Iterate each line, skip blanks/comments, parse depth and title:path pairs
-    foreach ($lines as $rawLine) {
-        $line = trim($rawLine);
-        if ($line === '' || strpos($line, '#') === 0) {
-            continue;
-        }
-
-        // Count leading hyphens to determine nesting depth
-        $hyphenCount = strspn($line, '-');
-        if ($hyphenCount <= 0) {
-            continue;
-        }
-
-        $depth = max(0, $hyphenCount - 1);
-        $remainder = trim(substr($line, $hyphenCount));
-        $separatorPos = strpos($remainder, ':');
-        if ($separatorPos === false) {
-            continue;
-        }
-
-        $title = trim(substr($remainder, 0, $separatorPos));
-        $path = trim(substr($remainder, $separatorPos + 1));
-        if ($title === '' || $path === '') {
-            continue;
-        }
-
-        $item = [
-            'title' => $title,
-            'path' => $path,
-            'children' => [],
-        ];
-
-        // Top-level items go directly into the root array
-        if ($depth === 0) {
-            $root[] = $item;
-            $stack = [];
-            $rootIndex = count($root) - 1;
-            $stack[0] = &$root[$rootIndex];
-            continue;
-        }
-
-        // Nest child items under their parent using the depth stack
-        $parentDepth = $depth - 1;
-        if (!isset($stack[$parentDepth])) {
-            continue;
-        }
-
-        $parent = &$stack[$parentDepth];
-        $parent['children'][] = $item;
-        $childIndex = count($parent['children']) - 1;
-
-        // Trim the stack to the current depth level
-        while (count($stack) > $depth) {
-            array_pop($stack);
-        }
-
-        $stack = array_slice($stack, 0, $depth + 1, true);
-        $stack[$depth] = &$parent['children'][$childIndex];
-    }
-
-    // Clean up references to avoid unexpected behaviour
-    $stack = [];
-    return $root;
 }
 
 // ----------------------------------------------------------------------------

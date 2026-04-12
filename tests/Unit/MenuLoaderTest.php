@@ -58,6 +58,79 @@ final class MenuLoaderTest extends TestCase
     }
 
     // ========================================================================
+    // parseRaw() tests
+    // ========================================================================
+
+    public function test_parseRaw_returns_empty_for_nonexistent_file(): void
+    {
+        $result = MenuLoader::parseRaw('/nonexistent/path.menu');
+        $this->assertSame([], $result);
+    }
+
+    public function test_parseRaw_returns_empty_for_empty_file(): void
+    {
+        $result = MenuLoader::parseRaw($this->fixturesDir . '/empty.menu');
+        $this->assertSame([], $result);
+    }
+
+    public function test_parseRaw_parses_flat_menu(): void
+    {
+        $items = MenuLoader::parseRaw($this->fixturesDir . '/simple.menu');
+
+        $this->assertCount(3, $items);
+        $this->assertSame('Home', $items[0]['title']);
+        $this->assertSame('index.md', $items[0]['path']);
+        $this->assertSame([], $items[0]['children']);
+        $this->assertSame('About', $items[1]['title']);
+        $this->assertSame('about.md', $items[1]['path']);
+    }
+
+    // ----------------------------------------------------------------------------
+    // parseRaw returns only title, path, children — no URL, slug, or depth.
+    // ----------------------------------------------------------------------------
+    public function test_parseRaw_item_has_only_title_path_children(): void
+    {
+        $items = MenuLoader::parseRaw($this->fixturesDir . '/simple.menu');
+        $keys = array_keys($items[0]);
+        sort($keys);
+        $this->assertSame(['children', 'path', 'title'], $keys);
+    }
+
+    public function test_parseRaw_parses_nested_menu(): void
+    {
+        $items = MenuLoader::parseRaw($this->fixturesDir . '/nested.menu');
+
+        $this->assertCount(3, $items);
+        $this->assertSame('Courses', $items[1]['title']);
+        $this->assertCount(2, $items[1]['children']);
+        $this->assertSame('Intro', $items[1]['children'][0]['title']);
+        $this->assertSame('courses/intro.md', $items[1]['children'][0]['path']);
+    }
+
+    public function test_parseRaw_parses_three_level_nesting(): void
+    {
+        $items = MenuLoader::parseRaw($this->fixturesDir . '/nested.menu');
+
+        $advanced = $items[1]['children'][1];
+        $this->assertCount(1, $advanced['children']);
+        $this->assertSame('Deep Dive', $advanced['children'][0]['title']);
+        $this->assertSame('courses/advanced/deep.md', $advanced['children'][0]['path']);
+    }
+
+    public function test_parseRaw_skips_comments_and_blanks(): void
+    {
+        $items = MenuLoader::parseRaw($this->fixturesDir . '/with-comments.menu');
+        $this->assertCount(2, $items);
+    }
+
+    public function test_parseRaw_skips_malformed_lines(): void
+    {
+        $items = MenuLoader::parseRaw($this->fixturesDir . '/malformed.menu');
+        $this->assertCount(1, $items);
+        $this->assertSame('Valid', $items[0]['title']);
+    }
+
+    // ========================================================================
     // load() tests
     // ========================================================================
 

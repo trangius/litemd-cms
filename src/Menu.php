@@ -22,19 +22,33 @@ final class MenuLoader
      */
     public static function load(string $filePath, string $contentDir, string $basePath = ''): array
     {
+        $basePath = self::normalizeBasePath($basePath);
+        $rawItems = self::parseRaw($filePath);
+
+        return self::enrichItems($rawItems, $contentDir, $basePath, 0);
+    }
+
+    // ----------------------------------------------------------------------------
+    // Parse a menu file into a simple nested tree of {title, path, children}
+    // items. This is the single source of truth for reading the hyphen-based
+    // menu format. Used directly by the admin editor and indirectly by load()
+    // which enriches the raw items with URLs, slugs, and md-existence flags.
+    // ----------------------------------------------------------------------------
+    /**
+     * @return array<int, array{title:string, path:string, children:array}>
+     */
+    public static function parseRaw(string $filePath): array
+    {
         if (!is_file($filePath)) {
             return [];
         }
 
-        // Normalize base path and read all lines from the menu file
-        $basePath = self::normalizeBasePath($basePath);
         $lines = file($filePath, FILE_IGNORE_NEW_LINES);
         if ($lines === false) {
             return [];
         }
 
-        $menu = [];
-        /** @var array<int, array<string, mixed>> $stack */
+        $root = [];
         $stack = [];
 
         // Iterate each line, skip blanks and comments, parse depth/title/path
@@ -47,34 +61,29 @@ final class MenuLoader
 
             $parsed = self::parseLine($line);
             if ($parsed === null) {
-                // Skip malformed lines silently to keep menu resilient.
                 continue;
             }
 
             [$depth, $title, $path] = $parsed;
-            $item = self::createItem($title, $path, $contentDir, $basePath);
+            $item = ['title' => $title, 'path' => $path, 'children' => []];
 
-            // Top-level items go directly into the menu array
+            // Top-level items go directly into the root array
             if ($depth === 0) {
-                $item['depth'] = $depth;
-                $menu[] = $item;
+                $root[] = $item;
                 $stack = [];
-                $stack[0] = &$menu[array_key_last($menu)];
+                $stack[0] = &$root[array_key_last($root)];
                 continue;
             }
 
             // Nest child items under their parent using the depth stack
             $parentDepth = $depth - 1;
             if (!isset($stack[$parentDepth])) {
-                // Orphaned child without a valid parent – ignore gracefully.
                 continue;
             }
 
             $parent = &$stack[$parentDepth];
             $parent['children'][] = $item;
-            $parent['children'][array_key_last($parent['children'])]['depth'] = $depth;
 
-            // Ensure the stack reflects the current depth.
             while (count($stack) > $depth) {
                 array_pop($stack);
             }
@@ -83,10 +92,28 @@ final class MenuLoader
             $stack[$depth] = &$parent['children'][array_key_last($parent['children'])];
         }
 
-        // Clean up references to avoid unexpected behaviour.
         $stack = [];
+        return $root;
+    }
 
-        return $menu;
+    // ----------------------------------------------------------------------------
+    // Convert raw {title, path, children} items into full menu items with URL,
+    // slug, mdPath, mdExists, depth, isActive, and isAncestor fields.
+    // ----------------------------------------------------------------------------
+    /**
+     * @param array<int, array{title:string, path:string, children:array}> $rawItems
+     * @return array<int, array<string, mixed>>
+     */
+    private static function enrichItems(array $rawItems, string $contentDir, string $basePath, int $depth): array
+    {
+        $result = [];
+        foreach ($rawItems as $raw) {
+            $item = self::createItem($raw['title'], $raw['path'], $contentDir, $basePath);
+            $item['depth'] = $depth;
+            $item['children'] = self::enrichItems($raw['children'], $contentDir, $basePath, $depth + 1);
+            $result[] = $item;
+        }
+        return $result;
     }
 
     // ----------------------------------------------------------------------------
