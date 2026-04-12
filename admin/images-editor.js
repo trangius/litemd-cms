@@ -80,6 +80,9 @@
         onDelete: function (paths) {
             deleteSelectedImages(paths).catch(function (err) { window.alert(err.message || "Delete failed."); });
         },
+        onRename: function (path) {
+            renameImage(path).catch(function (err) { window.alert(err.message || "Rename failed."); });
+        },
         onRefresh: function () {
             loadImages();
         },
@@ -128,6 +131,10 @@
             clearPreview();
             await loadImages();
         }
+    }
+
+    async function renameImage(path) {
+        await EditorUtils.renameMediaFile("images", "image-rename", path, "image", browser, loadImages);
     }
 
     async function uploadImage(fileObj, folder) {

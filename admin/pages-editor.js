@@ -421,6 +421,9 @@
         onDelete: function (paths) {
             deleteSelectedPages(paths).catch(handleError);
         },
+        onRename: function (path) {
+            renameSelectedPage(path).catch(handleError);
+        },
         onFileMoved: function (fromPath, toPath) {
             // Update the editor path if the currently open file was moved,
             // preserving any unsaved content in the editor
@@ -780,6 +783,52 @@
         }
 
         setStatus("Deleted " + safe.length + " page(s).", "ok");
+        fileBrowser.clearSelection();
+        await loadFiles();
+        if (typeof loadLogTail === "function") loadLogTail();
+    }
+
+    // ----------------------------------------------------------------------------
+    // Rename the selected page. Prompts for a new filename, calls the
+    // page-rename API, and updates the editor state if the currently open
+    // file was renamed. Menu references are updated server-side.
+    // ----------------------------------------------------------------------------
+    async function renameSelectedPage(path) {
+        var currentName = path.split("/").pop();
+        var nameWithoutExt = currentName.replace(/\.md$/i, "");
+
+        var newName = window.prompt("Rename page:", nameWithoutExt);
+        if (newName === null || newName.trim() === "") return;
+        newName = newName.trim();
+
+        // Ensure .md extension
+        if (!/\.md$/i.test(newName)) {
+            newName = newName + ".md";
+        }
+
+        // No change
+        var parts = path.split("/");
+        parts[parts.length - 1] = newName;
+        if (parts.join("/") === path) return;
+
+        var result = await apiPost("page-rename", {
+            path: path,
+            newName: newName,
+            csrf: config.csrfToken || ""
+        });
+
+        // If the currently open file was renamed, update editor state
+        if (state.currentPath === path && result.to) {
+            state.currentPath = result.to;
+            elements.currentFile.textContent = result.to;
+            fileBrowser.setActivePath(result.to);
+        }
+
+        var msg = "Renamed to " + (result.to || newName);
+        if (result.updatedMenus && result.updatedMenus.length > 0) {
+            msg += " (updated " + result.updatedMenus.length + " menu" + (result.updatedMenus.length > 1 ? "s" : "") + ")";
+        }
+        setStatus(msg, "ok");
         fileBrowser.clearSelection();
         await loadFiles();
         if (typeof loadLogTail === "function") loadLogTail();

@@ -685,6 +685,62 @@ function editor_move_media_file(string $contentDir, string $subdir, string $from
 }
 
 // ----------------------------------------------------------------------------
+// Rename a media file (image or generic file) within its current folder.
+// After renaming the file on disk, updates all .md file references using
+// editor_update_media_references(). Returns a JSON response with the new
+// path and the list of updated pages.
+// ----------------------------------------------------------------------------
+function editor_rename_media_file(string $contentDir, string $subdir, string $from, string $newName): void
+{
+    if ($from === '' || strpos($from, '..') !== false) {
+        editor_error_response('Invalid source path.', 400);
+    }
+    $newName = trim($newName);
+    if ($newName === '' || strpos($newName, '/') !== false || strpos($newName, '..') !== false) {
+        editor_error_response('Invalid file name.', 400);
+    }
+    if (preg_match('#[^a-zA-Z0-9._-]#', $newName)) {
+        editor_error_response('File name contains invalid characters.', 400);
+    }
+
+    $baseDir = $contentDir . '/' . $subdir;
+    $srcFull = realpath($baseDir . '/' . ltrim($from, '/'));
+    if ($srcFull === false || !is_file($srcFull) || strpos($srcFull, realpath($baseDir)) !== 0) {
+        editor_error_response('File not found.', 404);
+    }
+
+    $dir = dirname($srcFull);
+    $destFull = $dir . '/' . $newName;
+
+    // No change — return early
+    if ($srcFull === $destFull) {
+        editor_json_response(['ok' => true, 'from' => $from, 'to' => $from, 'updatedPages' => []]);
+        return;
+    }
+
+    if (is_file($destFull)) {
+        editor_error_response('A file with that name already exists.', 400);
+    }
+
+    if (!rename($srcFull, $destFull)) {
+        editor_error_response('Could not rename file.', 500);
+    }
+
+    // Build the new relative path (same folder, new name)
+    $fromDir = dirname($from);
+    $newRelative = ($fromDir === '.' ? '' : $fromDir . '/') . $newName;
+
+    // Update references in all .md files
+    $updatedPages = editor_update_media_references($contentDir, $subdir, $from, $newRelative);
+
+    editor_log('Renamed ' . $subdir . '/' . $from . ' to ' . $subdir . '/' . $newRelative);
+    if (!empty($updatedPages)) {
+        editor_log('Updated references in: ' . implode(', ', $updatedPages));
+    }
+    editor_json_response(['ok' => true, 'from' => $from, 'to' => $newRelative, 'updatedPages' => $updatedPages]);
+}
+
+// ----------------------------------------------------------------------------
 // Scan all .md files in the content directory for references to a moved media
 // file and update them to the new path. Handles both relative paths
 // (e.g. "images/old.webp") and absolute paths (e.g. "/content/images/old.webp").

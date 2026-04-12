@@ -177,6 +177,59 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         return;
     }
 
+    // Rename a page file in place and update any menu references
+    if ($action === 'page-rename') {
+        $path = (string) ($payload['path'] ?? '');
+        $newName = (string) ($payload['newName'] ?? '');
+
+        $resolved = editor_resolve_existing_md_path($path, $contentDir);
+        if ($resolved === null) {
+            editor_error_response('File not found.', 404);
+            return;
+        }
+
+        // Validate new filename
+        $newName = trim($newName);
+        if ($newName === '' || preg_match('#[^a-zA-Z0-9._-]#', $newName)) {
+            editor_error_response('Invalid file name.', 400);
+            return;
+        }
+        if (!str_ends_with(strtolower($newName), '.md')) {
+            $newName .= '.md';
+        }
+
+        // Build new path in same directory
+        $dir = dirname($resolved['absolute']);
+        $newAbsolute = $dir . '/' . $newName;
+        $dirRelative = dirname($resolved['relative']);
+        $newRelative = ($dirRelative === '.' ? '' : $dirRelative . '/') . $newName;
+
+        if ($newAbsolute === $resolved['absolute']) {
+            editor_json_response(['ok' => true, 'from' => $resolved['relative'], 'to' => $newRelative, 'updatedMenus' => []]);
+            return;
+        }
+
+        if (is_file($newAbsolute)) {
+            editor_error_response('A file with that name already exists.', 400);
+            return;
+        }
+
+        if (!rename($resolved['absolute'], $newAbsolute)) {
+            editor_error_response('Could not rename file.', 500);
+            return;
+        }
+
+        // Update menu references
+        $updatedMenus = editor_update_menu_references($contentDir, $resolved['relative'], $newRelative);
+
+        editor_log('Renamed page ' . $resolved['relative'] . ' to ' . $newRelative);
+        if (!empty($updatedMenus)) {
+            editor_log('Updated menu references in: ' . implode(', ', $updatedMenus));
+        }
+        editor_json_response(['ok' => true, 'from' => $resolved['relative'], 'to' => $newRelative, 'updatedMenus' => $updatedMenus]);
+        return;
+    }
+
     // Create a subfolder under content/ (delegates to shared helper with empty subdir)
     if ($action === 'page-create-folder') {
         editor_create_media_folder($contentDir, '', (string) ($payload['path'] ?? ''));
@@ -326,10 +379,12 @@ function handle_post_action(string $action, array $payload, string $contentDir):
     if ($action === 'image-delete-folder') { editor_delete_media_folder($contentDir, 'images', (string) ($payload['path'] ?? '')); return; }
     if ($action === 'image-move') { editor_move_media_file($contentDir, 'images', (string) ($payload['from'] ?? ''), (string) ($payload['to'] ?? '')); return; }
     if ($action === 'image-delete') { editor_delete_media_file($contentDir, 'images', (string) ($payload['path'] ?? '')); return; }
+    if ($action === 'image-rename') { editor_rename_media_file($contentDir, 'images', (string) ($payload['path'] ?? ''), (string) ($payload['newName'] ?? '')); return; }
     if ($action === 'file-create-folder') { editor_create_media_folder($contentDir, 'files', (string) ($payload['path'] ?? '')); return; }
     if ($action === 'file-delete-folder') { editor_delete_media_folder($contentDir, 'files', (string) ($payload['path'] ?? '')); return; }
     if ($action === 'file-move') { editor_move_media_file($contentDir, 'files', (string) ($payload['from'] ?? ''), (string) ($payload['to'] ?? '')); return; }
     if ($action === 'file-delete') { editor_delete_media_file($contentDir, 'files', (string) ($payload['path'] ?? '')); return; }
+    if ($action === 'file-rename') { editor_rename_media_file($contentDir, 'files', (string) ($payload['path'] ?? ''), (string) ($payload['newName'] ?? '')); return; }
 
     // Check if a media file (image or generic file) can be safely deleted
     // by verifying it is not referenced in any .md page
@@ -1234,6 +1289,71 @@ function menu_items_contain_path(array $items, string $relativePath): bool
         }
     }
     return false;
+}
+
+// ----------------------------------------------------------------------------
+// Scan all .menu files and update references from an old .md path to a new
+// one. Parses each menu into a tree, walks it to replace matching paths,
+// re-serializes, and writes back. Returns an array of menu filenames that
+// were updated.
+// ----------------------------------------------------------------------------
+function editor_update_menu_references(string $contentDir, string $oldRelative, string $newRelative): array
+{
+    $menuDefs = MenuLoader::discoverMenus($contentDir);
+    $updatedMenus = [];
+
+    foreach ($menuDefs as $key => $def) {
+        $menuFile = $contentDir . '/' . ($def['file'] ?? '');
+        if (!is_file($menuFile)) {
+            continue;
+        }
+
+        $items = MenuLoader::parseRaw($menuFile);
+        $changed = false;
+        $items = editor_replace_menu_paths($items, $oldRelative, $newRelative, $changed);
+
+        if ($changed) {
+            $content = serialize_menu_items($items);
+            file_put_contents($menuFile, $content, LOCK_EX);
+            $updatedMenus[] = $def['file'] ?? $key;
+        }
+    }
+
+    return $updatedMenus;
+}
+
+// ----------------------------------------------------------------------------
+// Recursively walk a menu item tree and replace any path matching the old
+// relative .md path with the new one. Sets $changed to true if any
+// replacement was made.
+// ----------------------------------------------------------------------------
+function editor_replace_menu_paths(array $items, string $oldRelative, string $newRelative, bool &$changed): array
+{
+    // Normalize for comparison — menu paths may or may not include .md
+    $oldNorm = ltrim($oldRelative, '/');
+    $oldNoExt = preg_replace('/\.md$/i', '', $oldNorm);
+    $newNoExt = preg_replace('/\.md$/i', '', ltrim($newRelative, '/'));
+
+    foreach ($items as &$item) {
+        $itemPath = ltrim(trim($item['path'] ?? ''), '/');
+        $itemPathNoExt = preg_replace('/\.md$/i', '', $itemPath);
+
+        if (strcasecmp($itemPathNoExt, $oldNoExt) === 0) {
+            // Preserve original style: if it had .md, keep .md; otherwise don't
+            if (preg_match('/\.md$/i', $item['path'])) {
+                $item['path'] = $newRelative;
+            } else {
+                $item['path'] = $newNoExt;
+            }
+            $changed = true;
+        }
+
+        if (!empty($item['children'])) {
+            $item['children'] = editor_replace_menu_paths($item['children'], $oldRelative, $newRelative, $changed);
+        }
+    }
+
+    return $items;
 }
 
 // ----------------------------------------------------------------------------

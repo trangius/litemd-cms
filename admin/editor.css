@@ -317,6 +317,11 @@ body {
     color: #999;
 }
 
+.sidebar-action-btn:disabled:not(.btn-danger) {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
 .sidebar-action-btn[hidden] {
     display: none;
 }

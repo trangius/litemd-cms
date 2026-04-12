@@ -69,6 +69,9 @@
         onDelete: function (paths) {
             deleteSelectedFiles(paths).catch(function (err) { window.alert(err.message || "Delete failed."); });
         },
+        onRename: function (path) {
+            renameFile(path).catch(function (err) { window.alert(err.message || "Rename failed."); });
+        },
         onRefresh: function () {
             loadFiles();
         },
@@ -128,6 +131,10 @@
             clearPreview();
             await loadFiles();
         }
+    }
+
+    async function renameFile(path) {
+        await EditorUtils.renameMediaFile("files", "file-rename", path, "file", browser, loadFiles);
     }
 
     // ----------------------------------------------------------------------------

@@ -194,6 +194,63 @@
     }
 
     // ----------------------------------------------------------------------------
+    // Shared rename flow for media files (images and generic files). Prompts for
+    // a new filename, calls the rename API, clears the browser selection, reloads
+    // the file list, and re-selects the renamed file. Returns null if the user
+    // cancels, or the API result on success.
+    //
+    //   subdir:       "images" or "files"
+    //   renameAction: API action name (e.g. "image-rename")
+    //   path:         relative path of the file to rename
+    //   label:        human-readable noun for messages (e.g. "image", "file")
+    //   browser:      FileBrowser instance (for selection management)
+    //   reloadFn:     async function to reload the file list after rename
+    // ----------------------------------------------------------------------------
+    async function renameMediaFile(subdir, renameAction, path, label, browser, reloadFn) {
+        var currentName = path.split("/").pop();
+        var dotIndex = currentName.lastIndexOf(".");
+        var nameWithoutExt = dotIndex > 0 ? currentName.substring(0, dotIndex) : currentName;
+        var ext = dotIndex > 0 ? currentName.substring(dotIndex) : "";
+
+        var newName = window.prompt("Rename " + label + ":", nameWithoutExt);
+        if (newName === null || newName.trim() === "") return null;
+        newName = newName.trim();
+
+        // Re-append the original extension if the user didn't include one
+        if (ext && newName.indexOf(".") === -1) {
+            newName = newName + ext;
+        }
+
+        // Build the full new filename for comparison
+        var parts = path.split("/");
+        parts[parts.length - 1] = newName;
+        var newPath = parts.join("/");
+        if (newPath === path) return null;
+
+        try {
+            var result = await apiPost(renameAction, {
+                path: path,
+                newName: newName,
+                csrf: config.csrfToken || ""
+            });
+
+            // Refresh the browser and re-select the renamed file
+            browser.clearSelection();
+            await reloadFn();
+            if (result.to) {
+                browser.setSelectedPaths([result.to]);
+                browser.setActivePath(result.to);
+                browser.render();
+            }
+
+            return result;
+        } catch (err) {
+            window.alert("Could not rename " + label + ": " + (err.message || "Unknown error"));
+            return null;
+        }
+    }
+
+    // ----------------------------------------------------------------------------
     // Render a masked password input with Save and Cancel buttons inside the
     // given container. Clears the container first and restores its previous
     // content on cancel. Used by both the admins table and the user menu.
@@ -321,6 +378,7 @@
         handleError: handleError,
         formatSize: formatSize,
         deleteMediaWithCheck: deleteMediaWithCheck,
+        renameMediaFile: renameMediaFile,
         renderPasswordInput: renderPasswordInput,
     };
 })();

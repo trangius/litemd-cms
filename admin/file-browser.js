@@ -58,11 +58,12 @@ function FileBrowser(config) {
     const onUpload = config.onUpload || function () {};
     const onSelectionChange = config.onSelectionChange || function () {};
     const onDelete = config.onDelete || function () {};
+    const onRename = config.onRename || null;
     const onRefresh = config.onRefresh || function () {};
     const onFileMoved = config.onFileMoved || function () {};
 
     // DOM references (created in buildUI)
-    let breadcrumbEl, gridEl, deleteFolderBtn, deleteBtnEl, uploadInput;
+    let breadcrumbEl, gridEl, deleteFolderBtn, deleteBtnEl, renameBtnEl, uploadInput;
 
     const folderSvgSmall = '<svg width="14" height="14" viewBox="0 0 20 20"><path d="M2 5a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
 
@@ -114,6 +115,13 @@ function FileBrowser(config) {
         html += '<svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M5 6h10l-1 11H6L5 6z" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="3" y1="6" x2="17" y2="6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M8 6V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
         html += '</button>';
 
+        // Rename button (only if onRename callback is provided, disabled until exactly 1 file selected)
+        if (onRename) {
+            html += '<button type="button" class="sidebar-action-btn fb-rename-btn" title="Rename selected" disabled>';
+            html += '<svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M13.586 3.586a2 2 0 1 1 2.828 2.828l-9.5 9.5-3.5 1 1-3.5 9.172-9.172z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+            html += '</button>';
+        }
+
         // View toggle (optional, for images)
         if (showViewToggle) {
             html += '<div class="fb-view-toggle">';
@@ -137,6 +145,7 @@ function FileBrowser(config) {
         gridEl = containerEl.querySelector('.fb-grid');
         deleteFolderBtn = containerEl.querySelector('.fb-delete-folder-btn');
         deleteBtnEl = containerEl.querySelector('.fb-delete-btn');
+        renameBtnEl = containerEl.querySelector('.fb-rename-btn');
         uploadInput = containerEl.querySelector('.fb-upload-input');
 
         // Bind static events
@@ -165,6 +174,14 @@ function FileBrowser(config) {
         deleteBtnEl.addEventListener('click', function () {
             onDelete(selectedPaths.slice());
         });
+
+        if (renameBtnEl) {
+            renameBtnEl.addEventListener('click', function () {
+                if (selectedPaths.length === 1) {
+                    onRename(selectedPaths[0]);
+                }
+            });
+        }
 
         // View toggle
         if (showViewToggle) {
@@ -272,6 +289,11 @@ function FileBrowser(config) {
         // Enable/disable the delete button based on file selection
         if (deleteBtnEl) {
             deleteBtnEl.disabled = selectedPaths.length === 0;
+        }
+
+        // Enable rename only when exactly 1 file is selected
+        if (renameBtnEl) {
+            renameBtnEl.disabled = selectedPaths.length !== 1;
         }
 
         // Set grid class for view mode
