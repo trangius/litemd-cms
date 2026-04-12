@@ -12,7 +12,6 @@
         infoName: document.getElementById("images-info-name"),
         infoSize: document.getElementById("images-info-size"),
         infoPath: document.getElementById("images-info-path"),
-        deleteBtn: document.getElementById("images-delete-btn"),
     };
 
     // Shared utilities from editor-utils.js
@@ -78,6 +77,9 @@
                 }
             }
         },
+        onDelete: function (paths) {
+            deleteSelectedImages(paths).catch(function (err) { window.alert(err.message || "Delete failed."); });
+        },
         onRefresh: function () {
             loadImages();
         },
@@ -115,19 +117,17 @@
         elements.infoPanel.hidden = true;
     }
 
-    async function deleteSelected() {
-        var paths = browser.getSelectedPaths();
-        if (paths.length === 0) return;
-        var msg = paths.length === 1
-            ? "Delete \"" + paths[0].split("/").pop() + "\"? This cannot be undone."
-            : "Delete " + paths.length + " images? This cannot be undone.";
-        if (!window.confirm(msg)) return;
-        for (var i = 0; i < paths.length; i++) {
-            await apiPost("image-delete", { path: paths[i] });
+    // ----------------------------------------------------------------------------
+    // Delete selected images using the shared media-delete-with-check flow.
+    // Checks for page references before confirming and deleting.
+    // ----------------------------------------------------------------------------
+    async function deleteSelectedImages(paths) {
+        var deleted = await EditorUtils.deleteMediaWithCheck("images", "image-delete", paths, "image");
+        if (deleted.length > 0) {
+            browser.clearSelection();
+            clearPreview();
+            await loadImages();
         }
-        browser.clearSelection();
-        clearPreview();
-        await loadImages();
     }
 
     async function uploadImage(fileObj, folder) {
@@ -145,14 +145,7 @@
         await loadImages();
     }
 
-    function bindEvents() {
-        elements.deleteBtn.addEventListener("click", function () {
-            deleteSelected().catch(function (err) { window.alert(err.message); });
-        });
-    }
-
     async function init() {
-        bindEvents();
         try { await loadImages(); } catch (err) { EditorUtils.handleError(err); }
     }
 

@@ -33,7 +33,6 @@
         historyButton: document.getElementById("history-btn"),
         reloadButton: document.getElementById("reload-btn"),
         saveButton: document.getElementById("save-btn"),
-        deleteButton: document.getElementById("delete-btn"),
     };
 
     // ----------------------------------------------------------------------------
@@ -167,7 +166,6 @@
         elements.historyButton.disabled = !hasFile;
         elements.reloadButton.disabled = !hasFile;
         elements.saveButton.disabled = !hasFile || !state.dirty;
-        elements.deleteButton.disabled = !hasFile;
     }
 
     // ----------------------------------------------------------------------------
@@ -420,6 +418,9 @@
         },
         onSelectionChange: function () {},
         onFolderChange: function () {},
+        onDelete: function (paths) {
+            deleteSelectedPages(paths).catch(handleError);
+        },
         onFileMoved: function (fromPath, toPath) {
             // Update the editor path if the currently open file was moved,
             // preserving any unsaved content in the editor
@@ -707,6 +708,63 @@
         updateEditorButtons();
         elements.previewFrame.srcdoc = "";
         await loadFiles();
+    }
+
+    // ----------------------------------------------------------------------------
+    // Delete one or more selected pages from the file browser. Checks each path
+    // for menu references first, then confirms and deletes the safe ones. If the
+    // currently open file was among the deleted, clears the editor state.
+    // ----------------------------------------------------------------------------
+    async function deleteSelectedPages(paths) {
+        if (!paths || paths.length === 0) return;
+
+        // Phase 1: check each path for menu references
+        var blocked = [];
+        var safe = [];
+        for (var i = 0; i < paths.length; i++) {
+            try {
+                await apiPost("delete-check", { path: paths[i], csrf: config.csrfToken || "" });
+                safe.push(paths[i]);
+            } catch (err) {
+                blocked.push(paths[i].split("/").pop() + ": " + (err.message || "Cannot delete"));
+            }
+        }
+
+        // Notify about blocked files
+        if (blocked.length > 0) {
+            window.alert("Cannot delete:\n" + blocked.join("\n"));
+        }
+        if (safe.length === 0) return;
+
+        // Phase 2: confirm deletion of safe files
+        var msg = safe.length === 1
+            ? "Delete \"" + safe[0] + "\"?\n\nA backup will be created."
+            : "Delete " + safe.length + " pages?\n\nBackups will be created.";
+        if (!window.confirm(msg)) return;
+
+        // Phase 3: delete each safe file
+        for (var j = 0; j < safe.length; j++) {
+            try {
+                await apiPost("delete", { path: safe[j], csrf: config.csrfToken || "" });
+            } catch (err) {
+                window.alert("Could not delete " + safe[j] + ": " + (err.message || "Unknown error"));
+            }
+        }
+
+        // If the currently open file was deleted, clear the editor
+        if (state.currentPath && safe.indexOf(state.currentPath) !== -1) {
+            state.currentPath = null;
+            elements.currentFile.textContent = "No file selected";
+            elements.editorText.value = "";
+            setDirty(false);
+            updateEditorButtons();
+            elements.previewFrame.srcdoc = "";
+        }
+
+        setStatus("Deleted " + safe.length + " page(s).", "ok");
+        fileBrowser.clearSelection();
+        await loadFiles();
+        if (typeof loadLogTail === "function") loadLogTail();
     }
 
     // ----------------------------------------------------------------------------
@@ -1178,11 +1236,6 @@
         elements.saveButton.addEventListener("click", function () {
             clearPreviewDebounce();
             saveCurrent().catch(handleError);
-        });
-
-        elements.deleteButton.addEventListener("click", function () {
-            clearPreviewDebounce();
-            deleteCurrent().catch(handleError);
         });
 
         window.addEventListener("beforeunload", function (event) {

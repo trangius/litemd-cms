@@ -17,7 +17,6 @@
         infoName: document.getElementById("files-info-name"),
         infoSize: document.getElementById("files-info-size"),
         infoPath: document.getElementById("files-info-path"),
-        deleteBtn: document.getElementById("files-delete-btn"),
     };
 
     // ----------------------------------------------------------------------------
@@ -66,6 +65,9 @@
                     showFileInfo(f, paths.length);
                 }
             }
+        },
+        onDelete: function (paths) {
+            deleteSelectedFiles(paths).catch(function (err) { window.alert(err.message || "Delete failed."); });
         },
         onRefresh: function () {
             loadFiles();
@@ -116,21 +118,16 @@
     }
 
     // ----------------------------------------------------------------------------
-    // Delete selected files.
+    // Delete selected files using the shared media-delete-with-check flow.
+    // Checks for page references before confirming and deleting.
     // ----------------------------------------------------------------------------
-    async function deleteSelected() {
-        var paths = browser.getSelectedPaths();
-        if (paths.length === 0) return;
-        var msg = paths.length === 1
-            ? "Delete \"" + paths[0].split("/").pop() + "\"? This cannot be undone."
-            : "Delete " + paths.length + " files? This cannot be undone.";
-        if (!window.confirm(msg)) return;
-        for (var i = 0; i < paths.length; i++) {
-            await apiPost("file-delete", { path: paths[i] });
+    async function deleteSelectedFiles(paths) {
+        var deleted = await EditorUtils.deleteMediaWithCheck("files", "file-delete", paths, "file");
+        if (deleted.length > 0) {
+            browser.clearSelection();
+            clearPreview();
+            await loadFiles();
         }
-        browser.clearSelection();
-        clearPreview();
-        await loadFiles();
     }
 
     // ----------------------------------------------------------------------------
@@ -151,17 +148,7 @@
         await loadFiles();
     }
 
-    // ----------------------------------------------------------------------------
-    // Bind events.
-    // ----------------------------------------------------------------------------
-    function bindEvents() {
-        elements.deleteBtn.addEventListener("click", function () {
-            deleteSelected().catch(function (err) { window.alert(err.message); });
-        });
-    }
-
     async function init() {
-        bindEvents();
         try { await loadFiles(); } catch (err) { EditorUtils.handleError(err); }
     }
 
