@@ -293,14 +293,20 @@ function FileBrowser(config) {
             deleteFolderBtn.hidden = currentFolder === "" || !isEmpty;
         }
 
-        // Enable/disable the delete button based on file selection
+        // Count how many selected files are actually visible in this folder
+        var visiblePaths = contents.files.map(function (f) { return f.path; });
+        var visibleSelected = selectedPaths.filter(function (p) { return visiblePaths.indexOf(p) !== -1; });
+
+        // Hide delete/rename when the folder has no files at all; otherwise
+        // enable only when there's a visible selection
         if (deleteBtnEl) {
-            deleteBtnEl.disabled = selectedPaths.length === 0;
+            deleteBtnEl.hidden = contents.files.length === 0;
+            deleteBtnEl.disabled = visibleSelected.length === 0;
         }
 
-        // Enable rename only when exactly 1 file is selected
         if (renameBtnEl) {
-            renameBtnEl.disabled = selectedPaths.length !== 1;
+            renameBtnEl.hidden = contents.files.length === 0;
+            renameBtnEl.disabled = visibleSelected.length !== 1;
         }
 
         // Set grid class for view mode
@@ -487,6 +493,7 @@ function FileBrowser(config) {
         try {
             await apiPost(createFolderAction, { path: fullPath, csrf: (window.EDITOR_CONFIG || {}).csrfToken || "" });
             currentFolder = fullPath;
+            self.clearSelection();
             onRefresh();
         } catch (err) {
             window.alert(err.message || "Could not create folder.");
