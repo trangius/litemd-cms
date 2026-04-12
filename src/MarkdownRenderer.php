@@ -24,8 +24,8 @@ final class MarkdownRenderer
 
     // ----------------------------------------------------------------------------
     // Main entry point: transform raw markdown into HTML. Handles front matter
-    // extraction, custom tag conversion, shortcodes, hero wrapping, and
-    // Parsedown rendering. Returns HTML, title, and metadata.
+    // extraction, custom tag conversion, shortcodes, and Parsedown rendering.
+    // Returns HTML, title, and metadata.
     // ----------------------------------------------------------------------------
     /**
      * Render markdown content to HTML and extract metadata.
@@ -42,8 +42,8 @@ final class MarkdownRenderer
         $normalized = str_replace(["\r\n", "\r"], "\n", $markdown);
         [$body, $meta] = $this->extractFrontMatter($normalized);
         $body = $this->convertCustomTags($body);
-        $body = $this->wrapHeroFromHeading($body);
         $body = $this->applyShortcodes($body);
+        $body = $this->wrapSectionsAroundHeadings($body);
         $body = $this->enableMarkdownInDivs($body);
         $body = $this->normalizeHtmlIndentation($body);
 
@@ -188,54 +188,6 @@ final class MarkdownRenderer
         }
 
         return implode("\n", $result);
-    }
-
-    // ----------------------------------------------------------------------------
-    // If the document starts with a level-1 heading, wrap it and any
-    // immediately following paragraph text in a <section class="hero"> block.
-    // Remaining content below the hero is wrapped in content sections.
-    // ----------------------------------------------------------------------------
-    private function wrapHeroFromHeading(string $markdown): string
-    {
-        $lines = explode("\n", ltrim($markdown, "\n"));
-        if (empty($lines)) {
-            return $markdown;
-        }
-
-        if (strpos($lines[0], '# ') !== 0) {
-            return $markdown;
-        }
-
-        // Collect consecutive non-blank, non-heading lines after the h1 as hero content
-        $heroLines = [];
-        $heroLines[] = $lines[0];
-        $i = 1;
-
-        while ($i < count($lines)) {
-            $line = $lines[$i];
-            if (trim($line) === '') {
-                // Stop hero block when encountering blank line after collecting some content
-                break;
-            }
-
-            if (str_starts_with($line, '#')) {
-                // Next heading – stop
-                break;
-            }
-
-            $heroLines[] = $line;
-            $i++;
-        }
-
-        // Wrap the collected hero lines in a <section> and process the rest of the body
-        $heroBlock = implode("\n", $heroLines);
-
-        $heroHtml = '<section class="hero" markdown="1">' . "\n" . $heroBlock . "\n" . '</section>';
-
-        $body = implode("\n", array_slice($lines, $i + 1));
-        $body = $this->wrapSectionsAroundHeadings($body);
-
-        return $heroHtml . "\n" . $body;
     }
 
     // ----------------------------------------------------------------------------
