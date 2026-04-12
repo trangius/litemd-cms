@@ -170,10 +170,10 @@ final class MarkdownRenderer
                 // Otherwise it is an opening shortcode directive
                 [$openTag, $closeTag, $type] = $this->openShortcode($directive);
                 if ($openTag !== null && $closeTag !== null && $type !== null) {
-            $result[] = $openTag;
-            $stack[] = ['close' => $closeTag, 'type' => $type];
-            continue;
-        }
+                    $result[] = $openTag;
+                    $stack[] = ['close' => $closeTag, 'type' => $type];
+                    continue;
+                }
             }
 
             $result[] = $line;
