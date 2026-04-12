@@ -671,7 +671,8 @@ function editor_check_media_references(string $contentDir, string $subdir, strin
 }
 
 // ----------------------------------------------------------------------------
-// Create a subfolder within a media subdirectory.
+// Create a subfolder within a media subdirectory (or directly under content/
+// when $subdir is empty, e.g. for page folders).
 // ----------------------------------------------------------------------------
 function editor_create_media_folder(string $contentDir, string $subdir, string $path): void
 {
@@ -679,19 +680,21 @@ function editor_create_media_folder(string $contentDir, string $subdir, string $
     if ($path === '' || strpos($path, '..') !== false || preg_match('#[^a-zA-Z0-9_/-]#', $path)) {
         editor_error_response('Invalid folder name.', 400);
     }
-    $targetDir = $contentDir . '/' . $subdir . '/' . $path;
+    $targetDir = $subdir !== '' ? $contentDir . '/' . $subdir . '/' . $path : $contentDir . '/' . $path;
     if (is_dir($targetDir)) {
         editor_error_response('Folder already exists.', 400);
     }
     if (!mkdir($targetDir, 0775, true)) {
         editor_error_response('Could not create folder.', 500);
     }
-    editor_log('Created ' . $subdir . ' folder ' . $path);
+    $logLabel = $subdir !== '' ? $subdir . ' folder' : 'page folder';
+    editor_log('Created ' . $logLabel . ' ' . $path);
     editor_json_response(['ok' => true, 'path' => $path]);
 }
 
 // ----------------------------------------------------------------------------
-// Delete an empty subfolder within a media subdirectory.
+// Delete an empty subfolder within a media subdirectory (or directly under
+// content/ when $subdir is empty, e.g. for page folders).
 // ----------------------------------------------------------------------------
 function editor_delete_media_folder(string $contentDir, string $subdir, string $path): void
 {
@@ -699,7 +702,7 @@ function editor_delete_media_folder(string $contentDir, string $subdir, string $
     if ($path === '' || strpos($path, '..') !== false) {
         editor_error_response('Invalid folder path.', 400);
     }
-    $baseDir = $contentDir . '/' . $subdir;
+    $baseDir = $subdir !== '' ? $contentDir . '/' . $subdir : $contentDir;
     $targetDir = realpath($baseDir . '/' . $path);
     if ($targetDir === false || !is_dir($targetDir) || strpos($targetDir, realpath($baseDir)) !== 0 || $targetDir === realpath($baseDir)) {
         editor_error_response('Folder not found.', 404);
@@ -711,6 +714,7 @@ function editor_delete_media_folder(string $contentDir, string $subdir, string $
     if (!rmdir($targetDir)) {
         editor_error_response('Could not delete folder.', 500);
     }
-    editor_log('Deleted ' . $subdir . ' folder ' . $path);
+    $logLabel = $subdir !== '' ? $subdir . ' folder' : 'page folder';
+    editor_log('Deleted ' . $logLabel . ' ' . $path);
     editor_json_response(['ok' => true, 'path' => $path]);
 }

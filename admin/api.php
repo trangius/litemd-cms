@@ -164,52 +164,15 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         return;
     }
 
-    // Create a subfolder under content/
+    // Create a subfolder under content/ (delegates to shared helper with empty subdir)
     if ($action === 'page-create-folder') {
-        $path = (string) ($payload['path'] ?? '');
-        $path = str_replace('\\', '/', trim($path, '/'));
-        if ($path === '' || strpos($path, '..') !== false || preg_match('#[^a-zA-Z0-9_/-]#', $path)) {
-            editor_error_response('Invalid folder name.', 400);
-            return;
-        }
-        $targetDir = $contentDir . '/' . $path;
-        if (is_dir($targetDir)) {
-            editor_error_response('Folder already exists.', 400);
-            return;
-        }
-        if (!mkdir($targetDir, 0775, true)) {
-            editor_error_response('Could not create folder.', 500);
-            return;
-        }
-        editor_log('Created page folder ' . $path);
-        editor_json_response(['ok' => true, 'path' => $path]);
+        editor_create_media_folder($contentDir, '', (string) ($payload['path'] ?? ''));
         return;
     }
 
-    // Delete an empty subfolder under content/
+    // Delete an empty subfolder under content/ (delegates to shared helper with empty subdir)
     if ($action === 'page-delete-folder') {
-        $path = (string) ($payload['path'] ?? '');
-        $path = str_replace('\\', '/', trim($path, '/'));
-        if ($path === '' || strpos($path, '..') !== false) {
-            editor_error_response('Invalid folder path.', 400);
-            return;
-        }
-        $targetDir = realpath($contentDir . '/' . $path);
-        if ($targetDir === false || !is_dir($targetDir) || strpos($targetDir, realpath($contentDir)) !== 0 || $targetDir === realpath($contentDir)) {
-            editor_error_response('Folder not found.', 404);
-            return;
-        }
-        $entries = array_diff(scandir($targetDir) ?: [], ['.', '..']);
-        if (!empty($entries)) {
-            editor_error_response('Folder is not empty.', 400);
-            return;
-        }
-        if (!rmdir($targetDir)) {
-            editor_error_response('Could not delete folder.', 500);
-            return;
-        }
-        editor_log('Deleted page folder ' . $path);
-        editor_json_response(['ok' => true, 'path' => $path]);
+        editor_delete_media_folder($contentDir, '', (string) ($payload['path'] ?? ''));
         return;
     }
 
