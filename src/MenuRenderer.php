@@ -138,16 +138,7 @@ final class MenuRenderer
             $html .= '</svg>';
             $html .= '</button>';
 
-            $html .= '<ul class="dropdown-menu">';
-            foreach ($item['children'] as $child) {
-                $html .= '<li>';
-                $html .= self::renderChildLink($child);
-                if (!empty($child['children'])) {
-                    $html .= self::renderHeaderSubmenu($child);
-                }
-                $html .= '</li>';
-            }
-            $html .= '</ul>';
+            $html .= self::renderHeaderSubmenu($item);
         } else {
             // Leaf items render as a simple anchor link
             $title = self::titleWithLock(self::esc($item['title']), $item);
