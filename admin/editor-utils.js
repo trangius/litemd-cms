@@ -173,9 +173,10 @@
 
         // Phase 2: confirm deletion of safe files
         var noun = safe.length === 1 ? label : label + "s";
+        var names = safe.map(function (p) { return p.split("/").pop(); });
         var msg = safe.length === 1
-            ? "Delete \"" + safe[0].split("/").pop() + "\"? This cannot be undone."
-            : "Delete " + safe.length + " " + noun + "? This cannot be undone.";
+            ? "Delete \"" + names[0] + "\"? This cannot be undone."
+            : "Delete " + safe.length + " " + noun + "?\n\n" + names.join("\n") + "\n\nThis cannot be undone.";
         if (!window.confirm(msg)) return [];
 
         // Phase 3: delete each safe file

@@ -737,9 +737,10 @@
         if (safe.length === 0) return;
 
         // Phase 2: confirm deletion of safe files
+        var names = safe.map(function (p) { return p.split("/").pop(); });
         var msg = safe.length === 1
-            ? "Delete \"" + safe[0] + "\"?\n\nA backup will be created."
-            : "Delete " + safe.length + " pages?\n\nBackups will be created.";
+            ? "Delete \"" + names[0] + "\"?\n\nA backup will be created."
+            : "Delete " + safe.length + " pages?\n\n" + names.join("\n") + "\n\nBackups will be created.";
         if (!window.confirm(msg)) return;
 
         // Phase 3: delete each safe file
