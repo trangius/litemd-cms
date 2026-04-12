@@ -11,6 +11,6 @@ $tabs = [
 ?>
 <nav class="editor-topnav" aria-label="Editor mode">
 <?php foreach ($tabs as $href => $tab): ?>
-    <a href="<?= $href ?>" class="topnav-btn<?= ($activeTab ?? '') === $href ? ' is-active' : '' ?>"><svg class="topnav-icon" viewBox="0 0 20 20"><?= $tab['icon'] ?></svg><?= $tab['label'] ?></a>
+    <a href="<?= htmlspecialchars($href, ENT_QUOTES, 'UTF-8') ?>" class="topnav-btn<?= ($activeTab ?? '') === $href ? ' is-active' : '' ?>"><svg class="topnav-icon" viewBox="0 0 20 20"><?= $tab['icon'] ?></svg><?= htmlspecialchars($tab['label'], ENT_QUOTES, 'UTF-8') ?></a>
 <?php endforeach; ?>
 </nav>

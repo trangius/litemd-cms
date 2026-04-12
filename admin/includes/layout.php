@@ -4,7 +4,6 @@
 //   $pageHeading  — h1 text
 //   $pageDesc     — subtitle text (can contain HTML)
 //   $activeTab    — which nav tab is active (editor/menus/images/members/help)
-//   $pageConfig   — extra keys merged into window.EDITOR_CONFIG
 //   $pageScripts  — array of script src paths to load after editor-utils.js
 //   $pageContent  — callback function that outputs the page body
 
@@ -23,7 +22,7 @@ $basePath = editor_detect_base_path();
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 
 // Merge base config with page-specific config
-$extraConfig = isset($pageConfigFn) ? $pageConfigFn() : ($pageConfig ?? []);
+$extraConfig = isset($pageConfigFn) ? $pageConfigFn() : [];
 $editorConfig = array_merge([
     'apiUrl' => 'api',
     'csrfToken' => $csrfToken,
@@ -43,6 +42,7 @@ $editorConfig = array_merge([
         <header class="editor-header">
             <div>
                 <h1><?= htmlspecialchars($pageHeading ?? \LiteMD\Config::get('admin_title', 'LiteMD') . ' Editor', ENT_QUOTES, 'UTF-8') ?></h1>
+                <!-- Intentionally unescaped: pages pass trusted HTML (e.g. <code>) -->
                 <p><?= $pageDesc ?? '' ?></p>
             </div>
 <?php if (!$authConfigured): ?>

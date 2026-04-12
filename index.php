@@ -236,7 +236,7 @@ if ($pageTitle === null && $matchedMenuItem !== null) {
 // qualified base href for the HTML <base> tag
 $siteName = Config::get('site_name', 'LiteMD');
 $documentTitle = $pageTitle ? $pageTitle . ' - ' . $siteName : $siteName;
-$assetPrefix = $basePath === '' ? '' : $basePath;
+$assetPrefix = $basePath;
 $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
 $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
 $baseHref = rtrim($scheme . '://' . $host . ($basePath === '' ? '' : $basePath), '/') . '/';

@@ -218,7 +218,7 @@ final class MarkdownRenderer
                 break;
             }
 
-            if (strpos($line, '#') === 0) {
+            if (str_starts_with($line, '#')) {
                 // Next heading – stop
                 break;
             }
