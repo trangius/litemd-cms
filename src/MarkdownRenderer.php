@@ -230,6 +230,16 @@ final class MarkdownRenderer
             return $markdown;
         }
 
+        // Merge user-defined custom tags from custom/tags.php (gitignored,
+        // so users can add their own tags without touching core files).
+        $userTagsFile = dirname(__DIR__) . '/custom/tags.php';
+        if (is_file($userTagsFile)) {
+            $userTags = require $userTagsFile;
+            if (is_array($userTags)) {
+                $tags = array_merge($tags, $userTags);
+            }
+        }
+
         // Run tags in a loop so nested tags (e.g. <btn> inside <leftimage>)
         // are resolved regardless of array order. Capped at 10 passes to
         // guard against infinite loops from mutually-recursive tags.

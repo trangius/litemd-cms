@@ -123,8 +123,21 @@ See [docs/themes.md](docs/themes.md) for details.
 
 ## Custom Tags
 
-Extensible content building blocks that let you add rich components to
-your Markdown pages.
+Rich content building blocks you can use inside your Markdown pages.
+LiteMD ships with these built-in tags:
+
+| Tag              | What it does                                    |
+| ---------------- | ----------------------------------------------- |
+| `<hero>`         | Hero banner section                             |
+| `<cards>` `<card>` | Card grid layout                             |
+| `<section>`      | Content section wrapper                         |
+| `<btn>`          | Styled link button                              |
+| `<resource>`     | Row of styled buttons from markdown links       |
+| `<leftimage>`    | Image on the left, text on the right            |
+| `<rightimage>`   | Image on the right, text on the left            |
+
+You can add your own without editing core files by dropping a
+`custom/tags.php` file (gitignored, survives `git pull`).
 
 See [docs/custom-tags.md](docs/custom-tags.md) for details.
 

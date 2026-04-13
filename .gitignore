@@ -8,6 +8,7 @@ content/
 # into it and the negation rules below can re-include specific subtrees.
 # Using custom/ (with trailing slash) would make git skip the whole dir.
 custom/*
+!custom/tags.example.php
 # Ship three example themes as starter bundles — everything else under
 # custom/ stays ignored so downstream sites keep full control of their own
 # overrides. To re-include files under a negated dir we need explicit
