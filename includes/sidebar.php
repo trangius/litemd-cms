@@ -19,5 +19,5 @@ if (empty($activeSidebarMenu)) {
             'toggleButtonLabel' => 'Toggle submenu',
         ]) ?>
     </nav>
-<!-- PLUGIN SLOT: sidebar-extras (widgets, filters below sidebar nav) -->
+<?php \LiteMD\Plugin::renderSlot('sidebar-extras'); ?>
 </aside>

@@ -25,7 +25,7 @@ $siteName = $siteName ?? Config::get('site_name', 'LiteMD');
                 <?= MenuRenderer::renderHeaderMenu($mainMenu) ?>
             </nav>
 
-<!-- PLUGIN SLOT: header-actions (Users plugin injects login button or user dropdown here) -->
+<?php \LiteMD\Plugin::renderSlot('header-actions', ['isLoggedIn' => $isLoggedIn ?? false, 'currentUser' => $currentUser ?? null]); ?>
 
             <!-- User account button: shows login/register form or logged-in status -->
 <?php include __DIR__ . '/user-menu.php'; ?>

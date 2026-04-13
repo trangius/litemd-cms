@@ -89,6 +89,12 @@ if ($requestPath === '') {
     $requestPath = '/' . $requestPath;
 }
 
+// Let plugins handle the URL before markdown routing. If a plugin claims this
+// path (e.g. /login, /gallery, /auth/newsletter), it runs and we stop here.
+if (Plugin::dispatchRoute($requestPath)) {
+    exit;
+}
+
 // Extract the slug from the request path, defaulting to 'index' for the root URL
 $slug = trim($requestPath, '/');
 $slug = $slug === '' ? 'index' : $slug;
@@ -338,7 +344,12 @@ if ($pageExists && $activeSlug !== null) {
     // its analytics on the same page. Silent no-op when neither file exists.
     Theme::includeStack('head-extra.php');
 ?>
-<!-- PLUGIN SLOT: head-extras (plugin CSS, meta tags, analytics snippets) -->
+<?php
+    // Plugin CSS and meta tags
+    foreach (Plugin::assets('css') as $cssUrl): ?>
+    <link rel="stylesheet" href="<?= htmlspecialchars($cssUrl, ENT_QUOTES, 'UTF-8') ?>">
+<?php endforeach; ?>
+<?php Plugin::renderSlot('head-extras'); ?>
 </head>
 <body<?= $bodyClassAttr !== '' ? ' class="' . htmlspecialchars($bodyClassAttr, ENT_QUOTES, 'UTF-8') . '"' : '' ?><?= $activeSidebarKey !== null ? ' data-active-sidebar="' . htmlspecialchars($activeSidebarKey, ENT_QUOTES, 'UTF-8') . '"' : '' ?>>
 <?php
@@ -358,11 +369,11 @@ if ($pageExists && $activeSlug !== null) {
         Theme::include('sidebar.php');
     }
 ?>
-<!-- PLUGIN SLOT: page-before-content (banners, breadcrumbs) -->
+<?php Plugin::renderSlot('page-before-content'); ?>
     <main class="main-content">
         <?= $contentHtml ?>
     </main>
-<!-- PLUGIN SLOT: page-after-content (comments, related posts) -->
+<?php Plugin::renderSlot('page-after-content'); ?>
     <script src="<?= htmlspecialchars($assetPrefix . '/assets/js/navigation.js', ENT_QUOTES, 'UTF-8') ?>"></script>
 <?php
     // If an active theme ships its own custom.js, load it before the site-level
@@ -382,6 +393,11 @@ if ($pageExists && $activeSlug !== null) {
     // neither file exists.
     Theme::includeStack('body-end.php');
 ?>
-<!-- PLUGIN SLOT: body-end-extras (plugin JS, chat widgets, trackers) -->
+<?php
+    // Plugin JS
+    foreach (Plugin::assets('js') as $jsUrl): ?>
+    <script src="<?= htmlspecialchars($jsUrl, ENT_QUOTES, 'UTF-8') ?>"></script>
+<?php endforeach; ?>
+<?php Plugin::renderSlot('body-end-extras'); ?>
 </body>
 </html>

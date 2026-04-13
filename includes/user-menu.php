@@ -22,7 +22,7 @@
                             <input type="checkbox" class="auth-newsletter-checkbox"<?= !empty($currentUser['newsletter']) ? ' checked' : '' ?>>
                             Subscribe to newsletter
                         </label>
-<!-- PLUGIN SLOT: auth-dropdown-extras (MailerLite adds newsletter checkbox here) -->
+<?php \LiteMD\Plugin::renderSlot('auth-dropdown-extras', ['currentUser' => $currentUser ?? null]); ?>
                         <button type="button" class="auth-logout-btn">Log out</button>
                         <button type="button" class="auth-remove-btn">Remove account</button>
                     </div>
