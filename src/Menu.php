@@ -419,7 +419,13 @@ final class MenuLoader
         }
 
         // Sort so _main.menu comes first, rest alphabetical
-        sort($files);
+        usort($files, function ($a, $b) {
+            $aIsMain = basename($a) === '_main.menu';
+            $bIsMain = basename($b) === '_main.menu';
+            if ($aIsMain) return -1;
+            if ($bIsMain) return 1;
+            return strcmp($a, $b);
+        });
 
         foreach ($files as $filePath) {
             $basename = basename($filePath);

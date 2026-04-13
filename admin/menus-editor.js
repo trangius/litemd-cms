@@ -6,6 +6,21 @@
     // Editor configuration supplied by the server-rendered page
     const config = window.EDITOR_CONFIG || {};
 
+    // Cookie name for remembering the last-selected menu
+    const MENU_COOKIE = (config.storagePrefix || "litemd") + "_lastMenu";
+
+    // Save the selected menu key to a cookie (30-day expiry)
+    function saveMenuCookie(key) {
+        var expires = new Date(Date.now() + 30 * 86400000).toUTCString();
+        document.cookie = MENU_COOKIE + "=" + encodeURIComponent(key) + ";expires=" + expires + ";path=/;SameSite=Lax";
+    }
+
+    // Read the saved menu key from the cookie, or return null
+    function readMenuCookie() {
+        var match = document.cookie.match(new RegExp("(?:^|; )" + MENU_COOKIE + "=([^;]*)"));
+        return match ? decodeURIComponent(match[1]) : null;
+    }
+
     // Centralised mutable state for the menu editor session
     const state = {
         menuKey: "",
@@ -618,6 +633,7 @@
 
         elements.menuFileSelect.addEventListener("change", function () {
             state.menuKey = elements.menuFileSelect.value || "";
+            saveMenuCookie(state.menuKey);
             elements.menuDeleteButton.hidden = (state.menuKey === "main");
             loadCurrentMenu().catch(handleError);
         });
@@ -635,6 +651,7 @@
             apiPost("menu-create", { name: name, csrf: config.csrfToken || "" })
                 .then(function () {
                     state.menuKey = name;
+                    saveMenuCookie(name);
                     return populateMenuDropdown();
                 })
                 .then(function () { return loadCurrentMenu(); })
@@ -649,6 +666,7 @@
             apiPost("menu-delete", { key: state.menuKey, csrf: config.csrfToken || "" })
                 .then(function () {
                     state.menuKey = "main";
+                    saveMenuCookie("main");
                     return populateMenuDropdown();
                 })
                 .then(function () { return loadCurrentMenu(); })
@@ -710,9 +728,11 @@
             option.textContent = menu.label + " (" + menu.file + ")";
             elements.menuFileSelect.appendChild(option);
         });
-        // Default to first available menu
+        // Restore last-used menu from cookie, or default to first available
         if (menus.length > 0 && !state.menuKey) {
-            state.menuKey = menus[0].key;
+            var saved = readMenuCookie();
+            var validKeys = menus.map(function (m) { return m.key; });
+            state.menuKey = (saved && validKeys.indexOf(saved) !== -1) ? saved : menus[0].key;
         }
         // Select current menu in dropdown and hide delete for main menu
         elements.menuFileSelect.value = state.menuKey;
