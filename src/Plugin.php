@@ -25,6 +25,12 @@ final class Plugin
     /** @var array<string, callable> Named services (e.g. 'database' => connect callable) */
     private static array $services = [];
 
+    /** @var array<int, array> Custom markdown tags registered by plugins */
+    private static array $customTags = [];
+
+    /** @var array<string, array{handler: callable, method: string}> Plugin API actions */
+    private static array $apiActions = [];
+
     // === Plugins call these to register themselves ===
 
     // ----------------------------------------------------------------------------
@@ -70,6 +76,25 @@ final class Plugin
     public static function addService(string $name, callable $provider): void
     {
         self::$services[$name] = $provider;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Add a custom markdown tag. Same format as src/CustomTags.php — either a
+    // wrapper tag (name/open/close) or a handler tag (name/pattern/handler).
+    // ----------------------------------------------------------------------------
+    public static function addCustomTag(array $tag): void
+    {
+        self::$customTags[] = $tag;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Add an API action that admin JS can call via apiGet/apiPost. The action
+    // name is matched in admin/api.php, and the handler runs with admin auth
+    // and CSRF already checked.
+    // ----------------------------------------------------------------------------
+    public static function addApiAction(string $action, callable $handler, string $method = 'GET'): void
+    {
+        self::$apiActions[$action] = ['handler' => $handler, 'method' => $method];
     }
 
     // === Core calls these to use what plugins registered ===
@@ -131,5 +156,31 @@ final class Plugin
             return $default;
         }
         return call_user_func(self::$services[$name]);
+    }
+
+    // ----------------------------------------------------------------------------
+    // Get all custom tags registered by plugins (merged into the tag list
+    // alongside core and user tags in MarkdownRenderer::convertCustomTags).
+    // ----------------------------------------------------------------------------
+    public static function customTags(): array
+    {
+        return self::$customTags;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Try to run a plugin API action. Returns true if the action was handled.
+    // Called from admin/api.php as a fallback after core actions.
+    // ----------------------------------------------------------------------------
+    public static function dispatchApiAction(string $action, string $method, array $payload = []): bool
+    {
+        if (!isset(self::$apiActions[$action])) {
+            return false;
+        }
+        $entry = self::$apiActions[$action];
+        if ($entry['method'] !== $method) {
+            return false;
+        }
+        call_user_func($entry['handler'], $payload);
+        return true;
     }
 }

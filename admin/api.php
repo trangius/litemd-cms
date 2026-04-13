@@ -858,7 +858,10 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         return;
     }
 
-    editor_error_response('Unknown action.', 400);
+    // Let plugins handle the action if core doesn't recognize it
+    if (\LiteMD\Plugin::dispatchApiAction($action, 'POST', $payload)) return;
+
+    editor_error_response('Unknown POST action: ' . $action, 400);
 }
 
 // ----------------------------------------------------------------------------
@@ -1297,7 +1300,10 @@ function handle_get_action(string $action, string $contentDir): void
         return;
     }
 
-    editor_error_response('Unknown action.', 400);
+    // Let plugins handle the action if core doesn't recognize it
+    if (\LiteMD\Plugin::dispatchApiAction($action, 'GET')) return;
+
+    editor_error_response('Unknown GET action: ' . $action, 400);
 }
 
 // ----------------------------------------------------------------------------

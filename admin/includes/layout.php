@@ -44,6 +44,10 @@ if (is_file($userTagsFile)) {
         }
     }
 }
+// Include custom tag names registered by plugins (e.g. <gallery>)
+foreach (\LiteMD\Plugin::customTags() as $t) {
+    if (is_array($t) && !empty($t['name'])) $customTagNames[] = $t['name'];
+}
 
 // Merge base config with page-specific config
 $extraConfig = isset($pageConfigFn) ? $pageConfigFn() : [];

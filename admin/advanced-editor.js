@@ -357,15 +357,10 @@
     // Install a plugin: call the API, reload the list on success.
     // -----------------------------------------------------------------------
     function installPlugin(slug) {
-        Utils.setStatus("Installing " + slug + "...", "info");
-        Utils.apiPost({ action: "plugin-install" }, { slug: slug })
+        Utils.apiPost("plugin-install", { slug: slug, csrf: config.csrfToken })
             .then(function () {
-                Utils.setStatus("Installed " + slug + ".", "ok");
                 state.pluginsLoaded = false;
                 loadPlugins();
-            })
-            .catch(function (err) {
-                Utils.setStatus("Install failed: " + err.message, "error");
             });
     }
 
@@ -383,7 +378,7 @@
         overlay.hidden = false;
 
         // Fetch the uninstall manifest
-        Utils.apiPost({ action: "plugin-uninstall-manifest" }, { slug: slug })
+        Utils.apiPost("plugin-uninstall-manifest", { slug: slug, csrf: config.csrfToken })
             .then(function (data) {
                 var actions = data.actions || [];
                 actionsList.innerHTML = "";
@@ -418,15 +413,10 @@
     // Run the actual uninstall, then reload the plugin list.
     // -----------------------------------------------------------------------
     function executeUninstall(slug) {
-        Utils.setStatus("Uninstalling " + slug + "...", "info");
-        Utils.apiPost({ action: "plugin-uninstall-execute" }, { slug: slug })
+        Utils.apiPost("plugin-uninstall-execute", { slug: slug, csrf: config.csrfToken })
             .then(function () {
-                Utils.setStatus("Uninstalled " + slug + ".", "ok");
                 state.pluginsLoaded = false;
                 loadPlugins();
-            })
-            .catch(function (err) {
-                Utils.setStatus("Uninstall failed: " + err.message, "error");
             });
     }
 

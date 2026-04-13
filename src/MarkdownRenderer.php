@@ -178,6 +178,12 @@ final class MarkdownRenderer
             }
         }
 
+        // Merge custom tags registered by plugins (e.g. <gallery>)
+        $pluginTags = \LiteMD\Plugin::customTags();
+        if (!empty($pluginTags)) {
+            $tags = array_merge($tags, $pluginTags);
+        }
+
         // Run tags in a loop so nested tags (e.g. <btn> inside <leftimage>)
         // are resolved regardless of array order. Capped at 10 passes to
         // guard against infinite loops from mutually-recursive tags.
