@@ -261,6 +261,11 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             editor_error_response('Invalid markdown path.', 400);
             return;
         }
+        // Underscore-prefixed files are system files and cannot be deleted
+        if (strpos(basename($resolved['relative']), '_') === 0) {
+            editor_error_response('System files cannot be deleted.', 400);
+            return;
+        }
         $menuRef = file_referenced_in_menu($resolved['relative']);
         if ($menuRef !== null) {
             editor_error_response(basename($resolved['relative']) . ' is in the ' . $menuRef . ' menu, so it cannot be deleted. If you really want to delete it, remove it from the menu first.', 400);
@@ -1271,6 +1276,12 @@ function delete_file(array $payload, string $contentDir): void
     $resolved = editor_resolve_existing_md_path($path, $contentDir);
     if ($resolved === null) {
         editor_error_response('Invalid markdown path.', 400);
+        return;
+    }
+
+    // Underscore-prefixed files are system files and cannot be deleted
+    if (strpos(basename($resolved['relative']), '_') === 0) {
+        editor_error_response('System files cannot be deleted.', 400);
         return;
     }
 

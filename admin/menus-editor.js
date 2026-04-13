@@ -535,7 +535,7 @@
         const pages = state.menuPages.filter(function (page) {
             // Hide special/internal pages that should never be in a menu
             const basename = page.split("/").pop();
-            if (basename === "404.md" || basename.charAt(0) === "_") return false;
+            if (basename.charAt(0) === "_") return false;
 
             if (showAll) return true;
             return !inCurrentMenu[page] && !inOtherMenus[page];

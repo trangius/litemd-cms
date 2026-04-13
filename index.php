@@ -119,7 +119,7 @@ if ($pageExists && $mdFile !== null) {
     $rendered = $renderer->render($markdown);
 } else {
     http_response_code(404);
-    $fallbackPath = $contentDir . '/404.md';
+    $fallbackPath = $contentDir . '/_404.md';
     if (is_file($fallbackPath)) {
         $markdown = (string) file_get_contents($fallbackPath);
         $rendered = $renderer->render($markdown);
