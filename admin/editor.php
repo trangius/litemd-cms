@@ -57,6 +57,15 @@ $pageConfigFn = function () use (&$basePath) {
     if (is_file($projectRoot . '/content/custom.css')) {
         $extraCssHrefs[] = $basePath . '/content/custom.css';
     }
+    // Admin design overrides CSS — must load last to win the cascade
+    $designOverrides = \LiteMD\Theme::designPath();
+    if (is_file($designOverrides)) {
+        if ($activeTheme !== null) {
+            $extraCssHrefs[] = $prefix . '/custom/themes/' . $activeTheme . '/design-overrides.css';
+        } else {
+            $extraCssHrefs[] = $prefix . '/custom/design-overrides.css';
+        }
+    }
 
     return [
         'previewCssHref' => $prefix . '/assets/css/styles.css',
