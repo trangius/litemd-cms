@@ -415,6 +415,32 @@
         };
     }
 
+    // ----------------------------------------------------------------------------
+    // Upload a file via FormData to the editor API. Used by the media editors
+    // and the media picker to avoid duplicating the fetch+FormData pattern.
+    //
+    //   action:    API action name (e.g. "image-upload", "file-upload")
+    //   fieldName: form field name for the file (e.g. "image", "file")
+    //   fileObj:   the File object to upload
+    //   folder:    target folder path (empty string for root)
+    //
+    // Returns the parsed JSON payload on success, or throws on failure.
+    // ----------------------------------------------------------------------------
+    async function uploadMedia(action, fieldName, fileObj, folder) {
+        var formData = new FormData();
+        formData.append(fieldName, fileObj);
+        formData.append("folder", folder);
+        formData.append("csrf", config.csrfToken || "");
+        var response = await fetch(config.apiUrl + "?action=" + encodeURIComponent(action), {
+            method: "POST", credentials: "same-origin", body: formData,
+        });
+        var payload = await response.json().catch(function () { return { ok: false, error: "Invalid response." }; });
+        if (!response.ok || !payload.ok) {
+            throw new Error(payload.error || "Upload failed.");
+        }
+        return payload;
+    }
+
     // Expose as globals
     window.EditorUtils = {
         escapeHtml: escapeHtml,
@@ -425,6 +451,7 @@
         formatSize: formatSize,
         deleteMediaWithCheck: deleteMediaWithCheck,
         renameMediaFile: renameMediaFile,
+        uploadMedia: uploadMedia,
         renderPasswordInput: renderPasswordInput,
         initTabSwitcher: initTabSwitcher,
     };

@@ -10,33 +10,11 @@ $pageConfigFn = function () use (&$basePath) {
     require_once dirname(__DIR__) . '/src/Theme.php';
 
     $prefix = $basePath === '' ? '' : $basePath;
-    $projectRoot = dirname(__DIR__);
 
     // Theme tokens are now in the theme's custom.css — no inline style needed.
     // Just collect the CSS files for the preview iframe.
     \LiteMD\Theme::initFromConfig();
-
-    // Collect CSS files the theme/site provide for the preview iframe
-    $extraCssHrefs = [];
-    $activeTheme = \LiteMD\Theme::getActive();
-    if ($activeTheme !== null && is_file($projectRoot . '/custom/themes/' . $activeTheme . '/assets/css/custom.css')) {
-        $extraCssHrefs[] = $prefix . '/custom/themes/' . $activeTheme . '/assets/css/custom.css';
-    }
-    if (is_file($projectRoot . '/custom/assets/css/custom.css')) {
-        $extraCssHrefs[] = $prefix . '/custom/assets/css/custom.css';
-    }
-    if (is_file($projectRoot . '/content/custom.css')) {
-        $extraCssHrefs[] = $basePath . '/content/custom.css';
-    }
-    // Admin design overrides CSS — must load last to win the cascade
-    $designOverrides = \LiteMD\Theme::designPath();
-    if (is_file($designOverrides)) {
-        if ($activeTheme !== null) {
-            $extraCssHrefs[] = $prefix . '/custom/themes/' . $activeTheme . '/design-overrides.css';
-        } else {
-            $extraCssHrefs[] = $prefix . '/custom/design-overrides.css';
-        }
-    }
+    $extraCssHrefs = \LiteMD\Theme::collectCssHrefs($prefix);
 
     return [
         'previewCssHref' => $prefix . '/assets/css/styles.css',

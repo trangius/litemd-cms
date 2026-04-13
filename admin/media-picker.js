@@ -158,18 +158,11 @@
             },
             onFileClick: function (file) { selectPickerFile(file); },
             onUpload: function (fileObj, folder) {
-                const formData = new FormData();
-                const fieldName = showThumbnails ? "image" : "file";
-                const uploadAction = showThumbnails ? "image-upload" : "file-upload";
-                formData.append(fieldName, fileObj);
-                formData.append("folder", folder);
-                formData.append("csrf", (window.EDITOR_CONFIG || {}).csrfToken || "");
-                fetch(apiUrl + "?action=" + uploadAction, {
-                    method: "POST", credentials: "same-origin", body: formData,
-                }).then(function (r) { return r.json(); }).then(function (data) {
-                    if (data.ok) loadPickerData(data.path);
-                    else window.alert(data.error || "Upload failed.");
-                }).catch(function () { window.alert("Upload failed — network error."); });
+                var fieldName = showThumbnails ? "image" : "file";
+                var uploadAction = showThumbnails ? "image-upload" : "file-upload";
+                EditorUtils.uploadMedia(uploadAction, fieldName, fileObj, folder)
+                    .then(function (data) { loadPickerData(data.path); })
+                    .catch(function (err) { window.alert(err.message || "Upload failed."); });
             },
             onSelectionChange: function () {},
             onRefresh: function () { loadPickerData(); },

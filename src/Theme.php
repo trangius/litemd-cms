@@ -62,6 +62,51 @@ final class Theme
     }
 
     // ----------------------------------------------------------------------------
+    // Collect the CSS hrefs that theme, site, and design overrides provide.
+    // Returns an ordered array of URL strings suitable for <link> tags or the
+    // editor preview iframe. Both index.php and admin/editor.php call this
+    // instead of duplicating the same file-existence checks.
+    //
+    //   $urlPrefix: URL prefix (typically the base path, e.g. "/blog")
+    //   $cacheBust: append a cache-busting query string to design-overrides.css
+    //               (needed for end-user pages, not for admin preview iframes)
+    // ----------------------------------------------------------------------------
+    public static function collectCssHrefs(string $urlPrefix, bool $cacheBust = false): array
+    {
+        $root = dirname(__DIR__);
+        $hrefs = [];
+        $activeTheme = self::$activeTheme;
+
+        // Theme custom.css — loads first so site rules cascade on top
+        if ($activeTheme !== null && is_file($root . '/custom/themes/' . $activeTheme . '/assets/css/custom.css')) {
+            $hrefs[] = $urlPrefix . '/custom/themes/' . $activeTheme . '/assets/css/custom.css';
+        }
+
+        // Site-level custom.css
+        if (is_file($root . '/custom/assets/css/custom.css')) {
+            $hrefs[] = $urlPrefix . '/custom/assets/css/custom.css';
+        }
+
+        // Content-level custom.css (legacy location)
+        if (is_file($root . '/content/custom.css')) {
+            $hrefs[] = $urlPrefix . '/content/custom.css';
+        }
+
+        // Design overrides — loads last so it wins over everything
+        $designPath = self::designPath();
+        if (is_file($designPath)) {
+            $suffix = $cacheBust ? '?v=' . time() . mt_rand(100, 999) : '';
+            if ($activeTheme !== null) {
+                $hrefs[] = $urlPrefix . '/custom/themes/' . $activeTheme . '/design-overrides.css' . $suffix;
+            } else {
+                $hrefs[] = $urlPrefix . '/custom/design-overrides.css' . $suffix;
+            }
+        }
+
+        return $hrefs;
+    }
+
+    // ----------------------------------------------------------------------------
     // Scan custom/themes/ and return an array of all installed themes. Each
     // entry contains the theme's folder name and its design tokens (from
     // theme.php). Themes whose theme.php is missing or invalid get an empty
