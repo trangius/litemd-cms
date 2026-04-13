@@ -1234,10 +1234,17 @@ function create_file(array $payload, string $contentDir): void
         return;
     }
 
-    // Write initial content with a title derived from the filename
+    // Build initial content from _newpage.md template, replacing {{title}}
+    // with a title derived from the filename
     $baseName = basename($relative, '.md');
     $title = ucfirst(str_replace(['-', '_'], ' ', $baseName));
-    $content = "---\ntitle: " . $title . "\n---\n\n# " . $title . "\n";
+    $templatePath = rtrim($contentDir, '/') . '/_newpage.md';
+    if (is_file($templatePath)) {
+        $content = file_get_contents($templatePath);
+        $content = str_replace('{{title}}', $title, $content);
+    } else {
+        $content = "---\ntitle: " . $title . "\n---\n\n# " . $title . "\n";
+    }
 
     if (!write_atomic($absolutePath, $content)) {
         editor_error_response('Could not create file.', 500);
