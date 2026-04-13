@@ -31,11 +31,19 @@ $pageContent = function () use ($currentUserRole) {
 ?>
         <!-- Sub-tab navigation -->
         <nav class="advanced-tabs" aria-label="Advanced sections">
-            <button class="advanced-tab is-active" data-tab="settings">Settings</button>
-            <button class="advanced-tab" data-tab="theme">Theme</button>
+            <button type="button" class="scroll-arrow scroll-arrow--left" aria-label="Scroll left" hidden>
+                <svg width="12" height="12" viewBox="0 0 12 12"><path d="M8 2L4 6l4 4" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>
+            </button>
+            <div class="scroll-track">
+                <button class="advanced-tab is-active" data-tab="settings">Settings</button>
+                <button class="advanced-tab" data-tab="theme">Theme</button>
 <?php if ($currentUserRole === 'superadmin'): ?>
-            <button class="advanced-tab" data-tab="admins">Admins</button>
+                <button class="advanced-tab" data-tab="admins">Admins</button>
 <?php endif; ?>
+            </div>
+            <button type="button" class="scroll-arrow scroll-arrow--right" aria-label="Scroll right" hidden>
+                <svg width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>
+            </button>
         </nav>
 
         <!-- Settings panel: controls on left, preview on right -->
@@ -92,9 +100,17 @@ $pageContent = function () use ($currentUserRole) {
         <section class="advanced-panel" id="panel-theme" hidden>
             <!-- Sub-sub-tab navigation for the theme panel -->
             <nav class="theme-subtabs" aria-label="Theme sections">
-                <button class="theme-subtab is-active" data-subtab="themes">Select Theme</button>
-                <button class="theme-subtab" data-subtab="customize">Customize</button>
-                <button class="theme-subtab" data-subtab="css">CSS</button>
+                <button type="button" class="scroll-arrow scroll-arrow--left" aria-label="Scroll left" hidden>
+                    <svg width="12" height="12" viewBox="0 0 12 12"><path d="M8 2L4 6l4 4" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>
+                </button>
+                <div class="scroll-track">
+                    <button class="theme-subtab is-active" data-subtab="themes">Select Theme</button>
+                    <button class="theme-subtab" data-subtab="customize">Customize</button>
+                    <button class="theme-subtab" data-subtab="css">CSS</button>
+                </div>
+                <button type="button" class="scroll-arrow scroll-arrow--right" aria-label="Scroll right" hidden>
+                    <svg width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>
+                </button>
             </nav>
 
             <!-- Themes browser: sidebar list + preview iframe -->

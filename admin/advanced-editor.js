@@ -8,9 +8,11 @@
 
     // -----------------------------------------------------------------------
     // Sub-tab switching using the shared initTabSwitcher helper.
+    // Scroll arrows are wired via initScrollableNav on the .advanced-tabs nav.
     // -----------------------------------------------------------------------
     var restoreTabs;
     function initTabs() {
+        Utils.initScrollableNav(document.querySelector(".advanced-tabs"));
         restoreTabs = Utils.initTabSwitcher({
             btnSelector: ".advanced-tab",
             panelSelector: ".advanced-panel",

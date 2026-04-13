@@ -15,6 +15,7 @@
     // -----------------------------------------------------------------------
     var restoreSubtabs;
     function initSubtabs() {
+        Utils.initScrollableNav(document.querySelector(".theme-subtabs"));
         restoreSubtabs = Utils.initTabSwitcher({
             btnSelector: ".theme-subtab",
             panelSelector: ".theme-subpanel",

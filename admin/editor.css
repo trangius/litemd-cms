@@ -2169,10 +2169,19 @@ body {
 /* Sub-tab bar: underline-style tabs below the top nav */
 .advanced-tabs {
     display: flex;
+    align-items: center;
     gap: 0;
     padding: 0 1.25rem;
     background: var(--bg-surface);
     border-bottom: 2px solid var(--border);
+}
+
+/* Arrow margins for advanced sub-tabs */
+.advanced-tabs .scroll-arrow--left {
+    margin-right: 0.5rem;
+}
+.advanced-tabs .scroll-arrow--right {
+    margin-left: 0.5rem;
 }
 
 .advanced-tab {
@@ -2212,11 +2221,20 @@ body {
 /* Nested sub-tabs inside a panel (used by the Theme panel) */
 .theme-subtabs {
     display: flex;
+    align-items: center;
     gap: 0;
     padding: 0 1.25rem;
     background: var(--bg-body);
     border-bottom: 1px solid var(--border);
     flex-shrink: 0;
+}
+
+/* Arrow margins for theme sub-sub-tabs */
+.theme-subtabs .scroll-arrow--left {
+    margin-right: 0.5rem;
+}
+.theme-subtabs .scroll-arrow--right {
+    margin-left: 0.5rem;
 }
 
 .theme-subtab {
