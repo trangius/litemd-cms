@@ -7,19 +7,19 @@ Switch themes by changing one line in `config.php`:
 'theme' => 'ocean',
 ```
 
-Reload the page and the whole site is wearing that theme. Unset the key (or
-set it to `null`) to go back to the core defaults.
+Reload the page and the whole site is wearing that theme. If no theme is
+set, the bundled `classic` theme is used automatically.
 
 ## What a theme folder can contain
 
-Everything below is optional. A theme can be one file (`theme.php`) or a
-full layout override with its own PHP and CSS.
+Everything below is optional except `custom.css` — that's where the theme's
+colors, fonts, and border radius live.
 
 ```
 custom/themes/yourname/
-├── theme.php                          ← colors, fonts, border radius (PHP array)
+├── theme.php                          ← metadata (description) — not visual tokens
 ├── assets/
-│   ├── css/custom.css                 ← extra CSS rules the tokens can't express
+│   ├── css/custom.css                 ← colors, fonts, border radius, dark mode, extra CSS
 │   └── js/custom.js                   ← extra JavaScript
 └── includes/
     ├── header.php                     ← replace the site header
@@ -29,55 +29,53 @@ custom/themes/yourname/
     └── body-end.php                   ← inject things right before </body>
 ```
 
-## Design tokens (`theme.php`)
+## Design tokens (`custom.css`)
 
-`theme.php` is a tiny file that returns an array. Every key is optional — if
-you leave one out, the core default kicks in. There are eleven of them:
+All visual tokens are defined as CSS custom properties in the theme's
+`assets/css/custom.css`. The core stylesheet uses these variables everywhere,
+so changing one value recolors the whole site.
 
-| Key              | What it controls                                  |
-| ---------------- | ------------------------------------------------- |
-| `primary_base`   | Accent color (links, buttons, active states)     |
-| `primary_dark`   | Hover/pressed variant of primary                  |
-| `primary_light`  | Softer variant of primary                         |
-| `text`           | Main body text color                              |
-| `text_light`     | Muted text (captions, hints)                      |
-| `background`     | Page background                                   |
-| `background_alt` | Panels, cards, alternating rows                   |
-| `border`         | Hairlines, dividers, input borders                |
-| `font_heading`   | Font stack for headings (h1–h6)                   |
-| `font_body`      | Font stack for body text                          |
-| `border_radius`  | Rounded corners on buttons, cards, inputs         |
+| CSS variable       | What it controls                                  |
+| ------------------ | ------------------------------------------------- |
+| `--primary-base`   | Accent color (links, buttons, active states)      |
+| `--primary-dark`   | Hover/pressed variant of primary                  |
+| `--primary-light`  | Softer variant of primary                         |
+| `--text`           | Main body text color                              |
+| `--text-light`     | Muted text (captions, hints)                      |
+| `--background`     | Page background                                   |
+| `--background-alt` | Panels, cards, alternating rows                   |
+| `--border`         | Hairlines, dividers, input borders                |
+| `--font-heading`   | Font stack for headings (h1–h6)                   |
+| `--font-body`      | Font stack for body text                          |
+| `--border-radius`  | Rounded corners on buttons, cards, inputs         |
 
-Example:
+Example (`custom.css`):
+
+```css
+:root {
+    --primary-base:   #0e7490;
+    --primary-dark:   #0c5e75;
+    --text:           #0f172a;
+    --background:     #f0f9ff;
+    --font-heading:   "Merriweather", Georgia, serif;
+    --border-radius:  8px;
+}
+```
+
+## Theme metadata (`theme.php`)
+
+`theme.php` is optional and only holds metadata — not visual tokens. Right
+now there's one key:
 
 ```php
 <?php
 return [
-    'primary_base'  => '#0e7490',
-    'primary_dark'  => '#0c5e75',
-    'text'          => '#0f172a',
-    'background'    => '#f0f9ff',
-    'font_heading'  => '"Merriweather", Georgia, serif',
-    'border_radius' => '8px',
+    'description' => 'Bright and airy — teal-cyan accents on pale sky.',
 ];
 ```
 
-The CMS injects these as CSS variables (`--primary-base`, etc.) in the
-page head. The core stylesheet already uses those variables everywhere,
-so one edit recolors the whole site.
-
-## Per-site tweaks without forking the theme
-
-If you like a theme but want to change one value for your specific
-deployment, add a `theme_overrides` block in `config.php`. It merges on top
-of whatever the active theme provides — key by key:
-
-```php
-'theme' => 'ocean',
-'theme_overrides' => [
-    'primary_base' => '#ff00ff',       // everything else stays ocean
-],
-```
+The `description` shows up in the admin's theme picker. If omitted, the
+theme still works — it just won't have a description in the admin.
 
 ## Layout overrides
 
@@ -101,17 +99,45 @@ any theme without forking it.
 
 ## CSS and JavaScript
 
-If a theme ships its own `assets/css/custom.css`, the CMS loads it
-automatically when that theme is active. Same for `assets/js/custom.js`. They
-load *before* the site-level files under `custom/assets/`, so site-level
-rules cascade on top and win specificity ties.
+The theme's `assets/css/custom.css` is loaded automatically when that theme
+is active. Same for `assets/js/custom.js`. They load *before* the site-level
+files under `custom/assets/`, so site-level rules cascade on top and win
+specificity ties.
 
 Load order in the `<head>`:
 
-1. Core stylesheet (`assets/css/styles.css`)
-2. Inline `<style>` block with the merged theme tokens
-3. Active theme's `custom.css` (if present)
-4. Site-level `custom/assets/css/custom.css` (if present)
+1. Core stylesheet (`assets/css/styles.css`) — layout only, no colors
+2. Active theme's `custom.css` — all theme tokens (light + dark) and extra CSS
+3. Site-level `custom/assets/css/custom.css` (if present)
+4. Site-level `content/custom.css` (if present — editable via the admin CSS editor)
+5. `design-overrides.css` (if present — generated by the admin Customize editor)
+
+## Admin design overrides (`design-overrides.css`)
+
+When a site admin customizes colors or fonts through the admin's
+**Advanced > Theme > Customize** panel, the changes are saved as a
+generated CSS file at `custom/themes/<active>/design-overrides.css`. This
+file loads last in the cascade, so it overrides everything — the theme's
+`custom.css` tokens and any site-level CSS.
+
+The file looks like this:
+
+```css
+/* Auto-generated by the admin editor. Do not edit this file.
+   To add custom styles, use content/custom.css or the CSS editor. */
+:root {
+    --primary-base: #ff6600;
+}
+body.theme-dark {
+    --primary-base: #ff9944;
+}
+```
+
+It only contains overrides — values the admin changed from the theme
+defaults. Clicking "Reset" in the admin deletes the file entirely.
+
+As a theme developer, you don't need to create or manage this file. Just
+know that it exists and wins over your `custom.css` when present.
 
 ## Injection slots
 
@@ -146,24 +172,31 @@ body.theme-dark {
 }
 ```
 
-See `papyrus` or `console` for working examples.
+The day/night toggle button in the header only appears when the active
+theme has a `body.theme-dark` block in its `custom.css`. If your theme
+doesn't define dark colors, the toggle hides automatically — no
+configuration needed.
 
-## The three example themes
+See `papyrus` or `console` for working examples. `ocean` is an example
+of a light-only theme (no dark block, no toggle).
+
+## The bundled themes
 
 In increasing complexity:
 
-- **`ocean`** — the simplest. One file (`theme.php`), just tokens.
-  Teal / cyan, near-white background, serif heading.
-- **`papyrus`** — tokens plus a little CSS polish plus day/night mode.
-  Warm cream paper look with decorative heading borders, burnt orange
-  accent, serif body text.
+- **`classic`** — the default theme. Muted blue-gray accents, serif
+  headings, system sans-serif body. Light and dark modes. Used
+  automatically when no theme is configured.
+- **`ocean`** — the simplest custom theme. Just a `custom.css` with
+  light tokens. Teal/cyan, near-white background, serif heading. Light
+  only (no dark mode, no toggle).
+- **`papyrus`** — tokens plus CSS polish plus dark mode. Warm cream paper
+  look with decorative heading borders, burnt-orange accent, serif body.
 - **`console`** — the advanced example. Restructures the desktop layout
   (vertical sidebar on the left, horizontal sub-menu top bar), handles
   arbitrary menu depth with cascading hover dropdowns, and falls back to
-  the core layout on mobile. Monospace terminal aesthetic, day and night
+  the core layout on mobile. Monospace terminal aesthetic, light and dark
   modes.
-
-Each folder has its own `README.md`.
 
 ## Switching and sharing
 
