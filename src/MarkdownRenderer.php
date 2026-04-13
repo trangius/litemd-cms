@@ -24,7 +24,7 @@ final class MarkdownRenderer
 
     // ----------------------------------------------------------------------------
     // Main entry point: transform raw markdown into HTML. Handles front matter
-    // extraction, custom tag conversion, shortcodes, and Parsedown rendering.
+    // extraction, custom tag conversion, and Parsedown rendering.
     // Returns HTML, title, and metadata.
     // ----------------------------------------------------------------------------
     /**
@@ -42,7 +42,6 @@ final class MarkdownRenderer
         $normalized = str_replace(["\r\n", "\r"], "\n", $markdown);
         [$body, $meta] = $this->extractFrontMatter($normalized);
         $body = $this->convertCustomTags($body);
-        $body = $this->applyShortcodes($body);
         $body = $this->wrapSectionsAroundHeadings($body);
         $body = $this->enableMarkdownInDivs($body);
         $body = $this->normalizeHtmlIndentation($body);
@@ -153,67 +152,6 @@ final class MarkdownRenderer
     }
 
     // ----------------------------------------------------------------------------
-    // Process triple-colon shortcode directives (e.g. ::: hero, ::: cards).
-    // Converts shortcode fences into HTML wrapper elements using a stack to
-    // track nesting.
-    // ----------------------------------------------------------------------------
-    private function applyShortcodes(string $markdown): string
-    {
-        $lines = explode("\n", $markdown);
-        $result = [];
-        /** @var array<int, array{close:string,type:string}> $stack */
-        $stack = [];
-
-        // Process each line: handle closing markers, explicit close directives,
-        // opening directives, and pass-through content lines
-        foreach ($lines as $line) {
-            $trimmed = trim($line);
-
-            // Bare ::: closes the most recent shortcode
-            if ($trimmed === ':::') {
-                $this->appendClosingTag($result, $stack);
-                continue;
-            }
-
-            if (preg_match('/^:::\s*(.*)$/', $trimmed, $matches)) {
-                $directive = $matches[1];
-
-                // ::: end or ::: close also closes the most recent shortcode
-                if ($directive === '' || strtolower($directive) === 'end' || strtolower($directive) === 'close') {
-                    $this->appendClosingTag($result, $stack);
-                    continue;
-                }
-
-                // :::/type closes a specific shortcode type by name
-                if (preg_match('/^\/\s*(\w+)/', $directive, $closeMatch)) {
-                    $this->appendClosingTag($result, $stack, strtolower($closeMatch[1]));
-                    continue;
-                }
-
-                // Otherwise it is an opening shortcode directive
-                [$openTag, $closeTag, $type] = $this->openShortcode($directive);
-                if ($openTag !== null && $closeTag !== null && $type !== null) {
-                    $result[] = $openTag;
-                    $stack[] = ['close' => $closeTag, 'type' => $type];
-                    continue;
-                }
-            }
-
-            $result[] = $line;
-        }
-
-        // Close any remaining unclosed shortcodes at end of input
-        while (!empty($stack)) {
-            $closing = array_pop($stack);
-            if ($closing !== null && $closing['close'] !== '') {
-                $result[] = $closing['close'];
-            }
-        }
-
-        return implode("\n", $result);
-    }
-
-    // ----------------------------------------------------------------------------
     // Apply custom tag definitions from src/CustomTags.php. Supports two types:
     // wrapper tags (simple open/close HTML) and handler tags (regex + callback).
     // See CustomTags.php for how to add new tags.
@@ -310,91 +248,6 @@ final class MarkdownRenderer
         }
 
         return implode("\n", $result);
-    }
-
-    // ----------------------------------------------------------------------------
-    // Map a shortcode directive name (e.g. "hero", "cards", "card") to its
-    // opening HTML tag, closing HTML tag, and type identifier. Returns nulls
-    // for unrecognized directive types.
-    // ----------------------------------------------------------------------------
-    private function openShortcode(string $directive): array
-    {
-        $parts = preg_split('/\s+/', trim($directive));
-        if ($parts === false || $parts === []) {
-            return [null, null, null];
-        }
-
-        $type = strtolower(array_shift($parts));
-        $extraClasses = array_filter($parts, static fn ($part) => $part !== '');
-
-        switch ($type) {
-            case 'hero':
-                $classes = array_merge(['hero'], $extraClasses);
-                return [
-                    '<section class="' . implode(' ', $classes) . '" markdown="1">',
-                    '</section>',
-                    'hero',
-                ];
-
-            case 'section':
-                $base = array_merge(['content-section'], $extraClasses);
-                return [
-                    '<section class="' . implode(' ', $base) . '" markdown="1">',
-                    '</section>',
-                    'section',
-                ];
-
-            case 'cards':
-                $classes = array_merge(['module-overview'], $extraClasses);
-                return [
-                    '<div class="' . implode(' ', $classes) . '" markdown="1">',
-                    '</div>',
-                    'cards',
-                ];
-
-            case 'card':
-                $classes = array_merge(['module-card'], $extraClasses);
-                return [
-                    '<div class="' . implode(' ', $classes) . '" markdown="1">',
-                    '</div>',
-                    'card',
-                ];
-
-            case 'resource':
-            case 'resource-links':
-                $linkClasses = array_merge(['resource-links'], $extraClasses);
-                return [
-                    '<div class="resources-section"><div class="' . implode(' ', $linkClasses) . '">',
-                    '</div></div>',
-                    'resource',
-                ];
-
-            default:
-                return [null, null, null];
-        }
-    }
-
-    // ----------------------------------------------------------------------------
-    // Pop closing tags from the shortcode stack. If a specific type is given,
-    // close tags until that type is found; otherwise close only the topmost.
-    // ----------------------------------------------------------------------------
-    /**
-     * @param array<int, array{close:string,type:string}> $stack
-     */
-    private function appendClosingTag(array &$result, array &$stack, ?string $type = null): void
-    {
-        while (!empty($stack)) {
-            $closing = array_pop($stack);
-            if ($closing === null) {
-                continue;
-            }
-
-            $result[] = $closing['close'];
-
-            if ($type === null || $type === $closing['type']) {
-                break;
-            }
-        }
     }
 
     // ----------------------------------------------------------------------------

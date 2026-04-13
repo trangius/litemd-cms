@@ -37,8 +37,8 @@
 // - Tags are case-insensitive: <Hero> and <hero> both work
 // - Order does not matter — nested tags are resolved automatically
 //   via multiple passes (e.g. <btn> inside <leftimage> works fine)
-// - The ::: shortcode syntax (e.g. ::: hero) is a separate system and
-//   is NOT affected by this file
+// - Tags are processed before Parsedown runs, so generated HTML will be
+//   parsed normally
 // ============================================================================
 
 return [

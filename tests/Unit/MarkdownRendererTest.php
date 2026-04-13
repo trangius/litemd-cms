@@ -9,7 +9,7 @@ use PHPUnit\Framework\TestCase;
 
 // ----------------------------------------------------------------------------
 // Tests for MarkdownRenderer: front matter extraction, title detection,
-// hero wrapping, shortcodes, custom tags, and section wrapping.
+// hero wrapping, custom tags, and section wrapping.
 // ----------------------------------------------------------------------------
 final class MarkdownRendererTest extends TestCase
 {
@@ -121,7 +121,7 @@ final class MarkdownRendererTest extends TestCase
 
     // ----------------------------------------------------------------------------
     // A leading # heading renders as a plain <h1> (auto-hero wrapping was removed;
-    // users should use the ::: hero shortcode explicitly).
+    // users should use the <hero> custom tag explicitly).
     // ----------------------------------------------------------------------------
     public function test_render_leading_h1_is_plain_heading(): void
     {
@@ -149,79 +149,6 @@ final class MarkdownRendererTest extends TestCase
         $this->assertStringNotContainsString('class="hero"', $result['html']);
         // Section wrapping still works for h2
         $this->assertStringContainsString('content-section', $result['html']);
-    }
-
-    // ========================================================================
-    // Shortcode tests
-    // ========================================================================
-
-    public function test_render_hero_shortcode(): void
-    {
-        $md = "::: hero\n# Title\nDescription\n:::";
-        $result = $this->renderer->render($md);
-
-        $this->assertStringContainsString('class="hero"', $result['html']);
-    }
-
-    public function test_render_cards_shortcode(): void
-    {
-        $md = "::: cards\nSome content\n:::";
-        $result = $this->renderer->render($md);
-
-        $this->assertStringContainsString('class="module-overview"', $result['html']);
-    }
-
-    public function test_render_card_shortcode(): void
-    {
-        $md = "::: card\nCard content\n:::";
-        $result = $this->renderer->render($md);
-
-        $this->assertStringContainsString('class="module-card"', $result['html']);
-    }
-
-    public function test_render_section_shortcode(): void
-    {
-        $md = "::: section\nSection content\n:::";
-        $result = $this->renderer->render($md);
-
-        $this->assertStringContainsString('class="content-section"', $result['html']);
-    }
-
-    public function test_render_resource_shortcode(): void
-    {
-        $md = "::: resource\nResource content\n:::";
-        $result = $this->renderer->render($md);
-
-        $this->assertStringContainsString('class="resources-section"', $result['html']);
-    }
-
-    public function test_render_nested_shortcodes(): void
-    {
-        $md = "::: cards\n::: card\nCard text\n:::\n::: card\nCard 2\n:::\n:::";
-        $result = $this->renderer->render($md);
-
-        $this->assertStringContainsString('module-overview', $result['html']);
-        $this->assertStringContainsString('module-card', $result['html']);
-    }
-
-    // ----------------------------------------------------------------------------
-    // Unclosed shortcodes should auto-close at end of input.
-    // ----------------------------------------------------------------------------
-    public function test_render_unclosed_shortcode_auto_closes(): void
-    {
-        $md = "::: hero\nSome content with no closing";
-        $result = $this->renderer->render($md);
-
-        // Should still produce valid output with the hero section
-        $this->assertStringContainsString('class="hero"', $result['html']);
-    }
-
-    public function test_render_shortcode_with_extra_classes(): void
-    {
-        $md = "::: hero centered\nTitle\n:::";
-        $result = $this->renderer->render($md);
-
-        $this->assertStringContainsString('hero centered', $result['html']);
     }
 
     // ========================================================================
@@ -328,21 +255,6 @@ final class MarkdownRendererTest extends TestCase
 
     // ----------------------------------------------------------------------------
     // Full fixture file test: verifies the complete rendering pipeline
-    // processes a file with shortcodes end-to-end.
-    // ----------------------------------------------------------------------------
-    public function test_render_full_shortcodes_fixture(): void
-    {
-        $md = file_get_contents($this->fixturesDir . '/shortcodes.md');
-        $result = $this->renderer->render($md);
-
-        $this->assertStringContainsString('hero', $result['html']);
-        $this->assertStringContainsString('module-overview', $result['html']);
-        $this->assertStringContainsString('module-card', $result['html']);
-        $this->assertStringContainsString('content-section', $result['html']);
-    }
-
-    // ----------------------------------------------------------------------------
-    // Full fixture file test: verifies the complete rendering pipeline
     // processes custom tags end-to-end.
     // ----------------------------------------------------------------------------
     public function test_render_full_custom_tags_fixture(): void
@@ -353,17 +265,6 @@ final class MarkdownRendererTest extends TestCase
         $this->assertStringContainsString('resource-link', $result['html']);
         $this->assertStringContainsString('content-image-row', $result['html']);
         $this->assertStringContainsString('content-image-row--reverse', $result['html']);
-        $this->assertStringContainsString('resources-section', $result['html']);
-    }
-
-    // ----------------------------------------------------------------------------
-    // The resource-links shortcode alias should work the same as resource.
-    // ----------------------------------------------------------------------------
-    public function test_render_resource_links_shortcode_alias(): void
-    {
-        $md = "::: resource-links\nContent\n:::";
-        $result = $this->renderer->render($md);
-
         $this->assertStringContainsString('resources-section', $result['html']);
     }
 
@@ -537,85 +438,6 @@ final class MarkdownRendererTest extends TestCase
 
         $this->assertStringContainsString('class="resource-link"', $result['html']);
         $this->assertStringContainsString('UPPERCASE', $result['html']);
-    }
-
-    // ========================================================================
-    // applyShortcodes() — additional coverage
-    // ========================================================================
-
-    // ----------------------------------------------------------------------------
-    // The ::: columns shortcode is not a recognized type. The directive line
-    // stays as raw text and the closing ::: is consumed, so the content and
-    // the directive itself both appear as plain text in the output.
-    // ----------------------------------------------------------------------------
-    public function test_applyShortcodes_unrecognized_type_passed_through(): void
-    {
-        $md = "::: columns\nColumn content\n:::";
-        $result = $this->renderer->render($md);
-
-        // No wrapper div/section should be generated for unrecognized types
-        $this->assertStringNotContainsString('<section', $result['html']);
-        $this->assertStringNotContainsString('<div class="module', $result['html']);
-        $this->assertStringContainsString('Column content', $result['html']);
-    }
-
-    // ----------------------------------------------------------------------------
-    // The ::: end and ::: close directives should close the current shortcode.
-    // ----------------------------------------------------------------------------
-    public function test_applyShortcodes_explicit_end_close(): void
-    {
-        $md = "::: hero\nHero text\n::: end";
-        $result = $this->renderer->render($md);
-
-        $this->assertStringContainsString('class="hero"', $result['html']);
-        $this->assertStringContainsString('Hero text', $result['html']);
-    }
-
-    // ----------------------------------------------------------------------------
-    // The :::/type syntax should close a specific shortcode by name.
-    // ----------------------------------------------------------------------------
-    public function test_applyShortcodes_close_by_type(): void
-    {
-        $md = "::: cards\n::: card\nInner card\n:::/ card\n:::/ cards";
-        $result = $this->renderer->render($md);
-
-        $this->assertStringContainsString('module-overview', $result['html']);
-        $this->assertStringContainsString('module-card', $result['html']);
-    }
-
-    // ----------------------------------------------------------------------------
-    // Multiple sequential shortcodes should each produce their own wrapper.
-    // ----------------------------------------------------------------------------
-    public function test_applyShortcodes_multiple_sequential(): void
-    {
-        $md = "::: hero\nTitle\n:::\n\n::: section\nBody text\n:::\n\n::: resource\n[Link](/url)\n:::";
-        $result = $this->renderer->render($md);
-
-        $this->assertStringContainsString('class="hero"', $result['html']);
-        $this->assertStringContainsString('content-section', $result['html']);
-        $this->assertStringContainsString('resources-section', $result['html']);
-    }
-
-    // ----------------------------------------------------------------------------
-    // Shortcodes with extra CSS classes should include them in the output.
-    // ----------------------------------------------------------------------------
-    public function test_applyShortcodes_extra_classes_on_section(): void
-    {
-        $md = "::: section wide dark\nStyled content\n:::";
-        $result = $this->renderer->render($md);
-
-        $this->assertStringContainsString('content-section wide dark', $result['html']);
-    }
-
-    // ----------------------------------------------------------------------------
-    // The ::: card shortcode with extra classes should include them.
-    // ----------------------------------------------------------------------------
-    public function test_applyShortcodes_extra_classes_on_card(): void
-    {
-        $md = "::: card highlight\nHighlighted card\n:::";
-        $result = $this->renderer->render($md);
-
-        $this->assertStringContainsString('module-card highlight', $result['html']);
     }
 
     // ========================================================================

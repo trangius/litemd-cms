@@ -32,9 +32,8 @@ So I built one.
   selection, body class)
 - **Admin panel** — page editor with live preview, visual menu editor,
   media manager, file browser, backup history
-- **Shortcodes** — hero sections, card grids, resource links, and more
-  inside your Markdown
-- **Custom tags** — extensible content building blocks
+- **Custom tags** — extensible content building blocks (hero, cards,
+  buttons, image rows, and more)
 - **Themes** — design tokens, layout overrides, CSS/JS injection, dark
   mode support
 - **Plugins** — extensible behavior (authentication, newsletter, analytics)
