@@ -12,40 +12,13 @@ $pageConfigFn = function () use (&$basePath) {
     $prefix = $basePath === '' ? '' : $basePath;
     $projectRoot = dirname(__DIR__);
 
-    // Build the same inline theme tokens that index.php emits, so the
-    // preview iframe sees the active theme's colors and fonts
+    // Theme tokens are now in the theme's custom.css — no inline style needed.
+    // Just collect the CSS files for the preview iframe.
     \LiteMD\Theme::setActive(
         is_string(\LiteMD\Config::get('theme')) ? (string) \LiteMD\Config::get('theme') : 'classic'
     );
-    $themeConfig = array_merge(
-        \LiteMD\Theme::tokens(),
-        (array) \LiteMD\Config::get('theme_overrides', [])
-    );
-    $themeMap = [
-        'primary_base'   => '--primary-base',
-        'primary_dark'   => '--primary-dark',
-        'primary_light'  => '--primary-light',
-        'text'           => '--text',
-        'text_light'     => '--text-light',
-        'background'     => '--background',
-        'background_alt' => '--background-alt',
-        'border'         => '--border',
-        'font_heading'   => '--font-heading',
-        'font_body'      => '--font-body',
-        'border_radius'  => '--border-radius',
-    ];
-    $themeDecls = [];
-    foreach ($themeMap as $configKey => $cssVar) {
-        if (isset($themeConfig[$configKey]) && $themeConfig[$configKey] !== '') {
-            $value = str_replace('</', '', (string) $themeConfig[$configKey]);
-            $themeDecls[] = $cssVar . ': ' . $value;
-        }
-    }
-    $previewThemeStyle = !empty($themeDecls)
-        ? ':root { ' . implode('; ', $themeDecls) . '; }'
-        : '';
 
-    // Collect any extra CSS files the theme/site provide
+    // Collect CSS files the theme/site provide for the preview iframe
     $extraCssHrefs = [];
     $activeTheme = \LiteMD\Theme::getActive();
     if ($activeTheme !== null && is_file($projectRoot . '/custom/themes/' . $activeTheme . '/assets/css/custom.css')) {
@@ -70,7 +43,6 @@ $pageConfigFn = function () use (&$basePath) {
     return [
         'previewCssHref' => $prefix . '/assets/css/styles.css',
         'previewBaseHref' => $basePath === '' ? '/' : $basePath . '/',
-        'previewThemeStyle' => $previewThemeStyle,
         'previewExtraCssHrefs' => $extraCssHrefs,
         'imagesBaseUrl' => $prefix . '/content/images/',
         'filesBaseUrl' => $prefix . '/content/files/',

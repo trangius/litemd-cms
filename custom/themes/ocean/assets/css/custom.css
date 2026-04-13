@@ -1,0 +1,17 @@
+/* Ocean — teal-cyan accents on pale sky, serif headings, rounded corners.
+   Light mode only (no dark mode, no toggle). */
+
+/* Light mode tokens */
+:root {
+    --primary-base:   #0e7490;   /* teal-cyan accent */
+    --primary-dark:   #0c5e75;   /* hover/active variant */
+    --primary-light:  #22b6d6;   /* softer variant */
+    --text:           #0f172a;   /* deep slate text */
+    --text-light:     #475569;   /* muted text */
+    --background:     #f0f9ff;   /* very pale sky */
+    --background-alt: #e0f2fe;   /* pale sky for panels */
+    --border:         #bae6fd;   /* soft sky-blue lines */
+    --font-heading:   "Merriweather", Georgia, serif;
+    --font-body:      -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --border-radius:  8px;       /* rounder than default */
+}

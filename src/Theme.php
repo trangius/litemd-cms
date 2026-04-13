@@ -11,8 +11,8 @@ namespace LiteMD;
 // repo never has to be edited and `git pull` upgrades stay painless.
 //
 // Also tracks the active named theme (a folder under custom/themes/<name>/).
-// When a theme is active, its theme.php contributes color/font tokens that
-// the front controller merges with theme_overrides from config.php.
+// When a theme is active, its custom.css provides all color/font tokens as
+// CSS variables. The admin can override them via design-overrides.css.
 //
 // This class only handles the public-site includes/ directory. The admin area
 // has its own admin/includes/ directory which is not part of this overlay.
@@ -81,26 +81,21 @@ final class Theme
                 continue;
             }
 
-            // Load tokens from theme.php if it exists
-            $tokenFile = $path . '/theme.php';
-            $tokens = [];
-            if (is_file($tokenFile)) {
-                $loaded = require $tokenFile;
-                if (is_array($loaded)) {
-                    $tokens = $loaded;
+            // Read description from theme.php (metadata only)
+            $description = '';
+            $metaFile = $path . '/theme.php';
+            if (is_file($metaFile)) {
+                $meta = require $metaFile;
+                if (is_array($meta) && isset($meta['description']) && is_string($meta['description'])) {
+                    $description = $meta['description'];
                 }
             }
 
-            // Pull description out of tokens (it's metadata, not a CSS token)
-            $description = '';
-            if (isset($tokens['description']) && is_string($tokens['description'])) {
-                $description = $tokens['description'];
-                unset($tokens['description']);
-            }
-
-            // Parse dark mode tokens from custom.css if it exists
+            // Parse light and dark tokens from custom.css
             $customCss = $path . '/assets/css/custom.css';
-            $darkTokens = self::extractCssVarBlock(self::readFile($customCss), 'body.theme-dark');
+            $cssContent = self::readFile($customCss);
+            $tokens = self::extractCssVarBlock($cssContent, ':root');
+            $darkTokens = self::extractCssVarBlock($cssContent, 'body.theme-dark');
 
             $themes[] = ['name' => $entry, 'description' => $description, 'tokens' => $tokens, 'dark' => $darkTokens];
         }
@@ -114,28 +109,17 @@ final class Theme
     }
 
     // ----------------------------------------------------------------------------
-    // Load and return the active theme's color/font token array from its
-    // theme.php file. Returns an empty array if no theme is active, or the
-    // theme folder has no theme.php, or the file does not return an array.
-    // The returned array is intended to be array_merge'd with config.php's
-    // theme_overrides to produce the final inline <style> tokens.
+    // Load and return the active theme's light mode tokens by parsing the
+    // :root { } block from its custom.css. Returns an empty array if no
+    // theme is active or the CSS file is missing.
     // ----------------------------------------------------------------------------
     public static function tokens(): array
     {
         if (self::$activeTheme === null) {
             return [];
         }
-        $file = dirname(__DIR__) . '/custom/themes/' . self::$activeTheme . '/theme.php';
-        if (!is_file($file)) {
-            return [];
-        }
-        $tokens = require $file;
-        if (!is_array($tokens)) {
-            return [];
-        }
-        // Strip metadata keys that aren't CSS tokens
-        unset($tokens['description']);
-        return $tokens;
+        $file = dirname(__DIR__) . '/custom/themes/' . self::$activeTheme . '/assets/css/custom.css';
+        return self::extractCssVarBlock(self::readFile($file), ':root');
     }
 
     // ----------------------------------------------------------------------------

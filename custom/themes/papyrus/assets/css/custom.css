@@ -1,18 +1,25 @@
 /* ===========================================================================
-   Papyrus theme — extra polish on top of the token overrides in theme.php.
+   Papyrus theme — warm cream paper, burnt-orange accents, serif type.
    Vintage-book feel: drop shadows on cards, decorative double-rule borders
-   on headings, italic emphasis, generous letter spacing, dropcap-ish first
-   letter on the first paragraph after an h1.
+   on headings, italic emphasis, generous letter spacing.
    =========================================================================== */
 
-/* ---------------------------------------------------------------------------
-   Night mode palette. theme.php returns the day tokens as the :root default
-   (warm cream paper, dark brown text). When the site's day/night toggle adds
-   .theme-dark to <body>, this block overrides every color with a dark-paper
-   variant: deep aged-leather background, warm cream text, brighter burnt
-   orange accent for contrast. Fonts and border radius stay exactly as in
-   day mode — only the colors change.
-   --------------------------------------------------------------------------- */
+/* Light mode tokens */
+:root {
+    --primary-base:   #b8651f;   /* burnt orange accent */
+    --primary-dark:   #934f15;   /* hover variant */
+    --primary-light:  #d68b46;   /* softer variant */
+    --text:           #3d2c1e;   /* dark cocoa body text */
+    --text-light:     #7a5f48;   /* muted brown for hints */
+    --background:     #fbf6e9;   /* cream parchment page background */
+    --background-alt: #f3ebd2;   /* warmer cream for panels and cards */
+    --border:         #d4c5a0;   /* warm tan borders */
+    --font-heading:   "Lora", Georgia, "Times New Roman", serif;
+    --font-body:      Georgia, "Times New Roman", serif;
+    --border-radius:  2px;       /* sharp small corners */
+}
+
+/* Dark mode palette — aged leather background, brighter burnt orange accent */
 body.theme-dark {
     --primary-base:   #e88c3c;   /* brighter burnt orange — readable on dark */
     --primary-dark:   #c06f24;   /* hover variant */

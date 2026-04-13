@@ -302,13 +302,8 @@ if ($pageExists && $activeSlug !== null) {
     <base href="<?= htmlspecialchars($baseHref, ENT_QUOTES, 'UTF-8') ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars($assetPrefix . '/assets/css/styles.css', ENT_QUOTES, 'UTF-8') ?>">
 <?php
-    // Inline theme tokens. Each key maps to a CSS custom property declared at
-    // :root in styles.css. The final token map is the active theme's theme.php
-    // array merged with config.php's theme_overrides on top — so a site can
-    // pick a theme and still tweak individual colors without forking the theme.
-    // Because this <style> block is emitted after the main stylesheet link, it
-    // overrides the defaults without anyone having to edit a CSS file. Missing
-    // keys fall through to the defaults in assets/css/styles.css.
+    // Set the active theme. All visual tokens (colors, fonts, border radius)
+    // are defined in the theme's custom.css — no inline <style> emission needed.
     Theme::setActive(is_string(Config::get('theme')) ? (string) Config::get('theme') : 'classic');
 
     // Admin-only theme preview: ?_preview_theme=xxx&_pt=token temporarily
@@ -334,55 +329,17 @@ if ($pageExists && $activeSlug !== null) {
         }
     }
 
-    $themeConfig = array_merge(
-        Theme::tokens(),
-        (array) Config::get('theme_overrides', [])
-    );
-    $themeMap = [
-        'primary_base'   => '--primary-base',
-        'primary_dark'   => '--primary-dark',
-        'primary_light'  => '--primary-light',
-        'text'           => '--text',
-        'text_light'     => '--text-light',
-        'background'     => '--background',
-        'background_alt' => '--background-alt',
-        'border'         => '--border',
-        'font_heading'   => '--font-heading',
-        'font_body'      => '--font-body',
-        'border_radius'  => '--border-radius',
-    ];
-
-    // Build the list of CSS variable declarations from whichever known keys
-    // are present in the config; skip everything we don't recognize so a typo
-    // can't inject arbitrary properties
-    $themeDecls = [];
-    foreach ($themeMap as $configKey => $cssVar) {
-        if (isset($themeConfig[$configKey]) && $themeConfig[$configKey] !== '') {
-            // Style tag contents are raw text in HTML5, so htmlspecialchars
-            // would leave literal &quot; inside the CSS and break font values.
-            // Emit values verbatim, but defensively strip "</" so a malformed
-            // config can never close the <style> tag and break out into HTML.
-            $value = str_replace('</', '', (string) $themeConfig[$configKey]);
-            $themeDecls[] = $cssVar . ': ' . $value;
-        }
-    }
-
-    // Only emit the <style> block when at least one token is overridden, so
-    // default sites stay clean and have no extra markup in <head>
-    if (!empty($themeDecls)) {
-        echo "    <style>:root { " . implode('; ', $themeDecls) . "; }</style>\n";
-    }
-
 ?>
 <?php
-    // If the merged token config references any Google Fonts, emit a single
-    // <link> tag to load them. Checks both font_heading and font_body against
-    // the known Google Font map in Theme. Deduplicates so a font used for both
-    // heading and body only loads once.
+    // If the active theme's CSS uses Google Fonts, emit a <link> tag to load
+    // them. Checks both font_heading and font_body from the theme's :root
+    // tokens against the known Google Font map. Deduplicates so a font used
+    // for both heading and body only loads once.
+    $themeTokens = Theme::tokens();
     $googleFontFamilies = [];
     foreach (['font_heading', 'font_body'] as $fontKey) {
-        if (isset($themeConfig[$fontKey])) {
-            $gfQuery = Theme::googleFontUrl((string) $themeConfig[$fontKey]);
+        if (isset($themeTokens[$fontKey])) {
+            $gfQuery = Theme::googleFontUrl((string) $themeTokens[$fontKey]);
             if ($gfQuery !== null) {
                 $googleFontFamilies[$gfQuery] = true;
             }

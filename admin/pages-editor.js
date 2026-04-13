@@ -461,12 +461,6 @@
             }
         }
 
-        // Inline theme tokens (<style> with CSS variable overrides)
-        var themeStyle = "";
-        if (config.previewThemeStyle) {
-            themeStyle = "<style>" + config.previewThemeStyle + "</style>";
-        }
-
         const previewDoc = [
             "<!DOCTYPE html>",
             "<html lang=\"en\">",
@@ -476,7 +470,6 @@
             "<title>" + escapeHtml(previewTitle) + "</title>",
             "<base href=\"" + escapeHtml(config.previewBaseHref || "../") + "\">",
             "<link rel=\"stylesheet\" href=\"" + escapeHtml(config.previewCssHref || "../assets/css/styles.css") + "\">",
-            themeStyle,
             extraCssLinks,
             "</head>",
             "<body>",

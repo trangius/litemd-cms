@@ -10,13 +10,22 @@
    this stylesheet decides which one is visible.
    =========================================================================== */
 
-/* ---------------------------------------------------------------------------
-   Dark mode palette. theme.php returns the light tokens as the :root default;
-   when the site's day/night toggle adds .theme-dark to <body>, this block
-   overrides every token with a dark value. Same font stacks, same 0 radius —
-   only the colors change, per the user request. Applies on BOTH desktop and
-   mobile because it's pure color.
-   --------------------------------------------------------------------------- */
+/* Light mode tokens */
+:root {
+    --primary-base:   #047857;   /* dark green accent — readable on light bg */
+    --primary-dark:   #065f46;   /* hover variant */
+    --primary-light:  #10b981;   /* brighter green */
+    --text:           #1f2937;   /* dark slate body text */
+    --text-light:     #6b7280;   /* muted gray for hints */
+    --background:     #f7f5f0;   /* warm off-white page background */
+    --background-alt: #ebe8e0;   /* warmer cream for panels */
+    --border:         #d4d4d4;   /* soft light-gray borders */
+    --font-heading:   ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --font-body:      ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --border-radius:  0;         /* sharp corners */
+}
+
+/* Dark mode palette — bright terminal green on near-black */
 body.theme-dark {
     --primary-base:   #10b981;   /* bright terminal green on dark bg */
     --primary-dark:   #059669;   /* hover variant */
