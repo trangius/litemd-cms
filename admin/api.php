@@ -716,6 +716,14 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         return;
     }
 
+    // List all available plugins with install state and dependency info
+    if ($action === 'plugin-list') {
+        \LiteMD\PluginLoader::loadInstalled();
+        $plugins = \LiteMD\PluginLoader::scanAvailable();
+        editor_json_response(['ok' => true, 'plugins' => $plugins]);
+        return;
+    }
+
     editor_error_response('Unknown action.', 400);
 }
 
@@ -1144,6 +1152,148 @@ function handle_get_action(string $action, string $contentDir): void
             return;
         }
         editor_json_response(['ok' => true, 'token' => $token]);
+        return;
+    }
+
+    // Install a plugin: check dependencies, run setup(), add to installed list
+    if ($action === 'plugin-install') {
+        $slug = (string) ($payload['slug'] ?? '');
+        if ($slug === '') {
+            editor_error_response('Missing plugin slug.', 400);
+            return;
+        }
+
+        $pluginsDir = dirname($contentDir) . '/plugins';
+        $file = $pluginsDir . '/' . $slug . '/Plugin.php';
+        if (!is_file($file)) {
+            editor_error_response('Plugin not found: ' . $slug, 404);
+            return;
+        }
+
+        require_once $file;
+        $pascal = str_replace(' ', '', ucwords(str_replace('-', ' ', $slug)));
+        $class = 'LiteMD\\Plugins\\' . $pascal . '\\Plugin';
+
+        if (!class_exists($class) || !method_exists($class, 'meta')) {
+            editor_error_response('Invalid plugin: missing meta().', 400);
+            return;
+        }
+
+        // Check dependencies
+        $meta = $class::meta();
+        $installed = \LiteMD\Config::get('installed_plugins', []);
+        $depCheck = \LiteMD\PluginLoader::checkDependencies($meta['requires'] ?? [], $installed);
+        if (!$depCheck['met']) {
+            editor_error_response('Missing dependencies: ' . implode(', ', $depCheck['missing']), 400);
+            return;
+        }
+
+        // Already installed?
+        if (in_array($slug, $installed, true)) {
+            editor_error_response('Plugin already installed.', 400);
+            return;
+        }
+
+        // Run setup()
+        if (method_exists($class, 'setup')) {
+            try {
+                $class::setup();
+            } catch (\Throwable $e) {
+                editor_error_response('Setup failed: ' . $e->getMessage(), 500);
+                return;
+            }
+        }
+
+        // Add to installed_plugins in config.php
+        save_config($contentDir, function (&$config) use ($slug) {
+            $list = $config['installed_plugins'] ?? [];
+            $list[] = $slug;
+            $config['installed_plugins'] = array_values(array_unique($list));
+        }, 'Installed plugin: ' . $slug);
+        return;
+    }
+
+    // Return the list of cleanup actions a plugin would perform on uninstall
+    if ($action === 'plugin-uninstall-manifest') {
+        $slug = (string) ($payload['slug'] ?? '');
+        if ($slug === '') {
+            editor_error_response('Missing plugin slug.', 400);
+            return;
+        }
+
+        $pluginsDir = dirname($contentDir) . '/plugins';
+        $file = $pluginsDir . '/' . $slug . '/Plugin.php';
+        if (!is_file($file)) {
+            editor_error_response('Plugin not found: ' . $slug, 404);
+            return;
+        }
+
+        require_once $file;
+        $pascal = str_replace(' ', '', ucwords(str_replace('-', ' ', $slug)));
+        $class = 'LiteMD\\Plugins\\' . $pascal . '\\Plugin';
+
+        if (!class_exists($class) || !method_exists($class, 'uninstall')) {
+            editor_json_response(['ok' => true, 'actions' => []]);
+            return;
+        }
+
+        // Get cleanup actions, strip the execute callables (not JSON-safe)
+        $actions = $class::uninstall();
+        $manifest = [];
+        foreach ($actions as $a) {
+            $manifest[] = [
+                'description' => $a['description'] ?? '',
+                'destructive' => $a['destructive'] ?? false,
+            ];
+        }
+        editor_json_response(['ok' => true, 'actions' => $manifest]);
+        return;
+    }
+
+    // Actually run the uninstall: execute all cleanup actions, remove from config
+    if ($action === 'plugin-uninstall-execute') {
+        $slug = (string) ($payload['slug'] ?? '');
+        if ($slug === '') {
+            editor_error_response('Missing plugin slug.', 400);
+            return;
+        }
+
+        $pluginsDir = dirname($contentDir) . '/plugins';
+        $file = $pluginsDir . '/' . $slug . '/Plugin.php';
+        if (!is_file($file)) {
+            editor_error_response('Plugin not found: ' . $slug, 404);
+            return;
+        }
+
+        require_once $file;
+        $pascal = str_replace(' ', '', ucwords(str_replace('-', ' ', $slug)));
+        $class = 'LiteMD\\Plugins\\' . $pascal . '\\Plugin';
+
+        // Run each cleanup action
+        if (class_exists($class) && method_exists($class, 'uninstall')) {
+            $actions = $class::uninstall();
+            foreach ($actions as $a) {
+                if (isset($a['execute']) && is_callable($a['execute'])) {
+                    try {
+                        ($a['execute'])();
+                    } catch (\Throwable $e) {
+                        editor_log('Plugin uninstall error (' . $slug . '): ' . $e->getMessage());
+                    }
+                }
+            }
+        }
+
+        // Remove from installed_plugins and plugin config
+        save_config($contentDir, function (&$config) use ($slug) {
+            $list = $config['installed_plugins'] ?? [];
+            $list = array_values(array_filter($list, function ($s) use ($slug) {
+                return $s !== $slug;
+            }));
+            $config['installed_plugins'] = $list;
+            if (isset($config['plugins'][$slug])) {
+                unset($config['plugins'][$slug]);
+            }
+        }, 'Uninstalled plugin: ' . $slug);
         return;
     }
 
