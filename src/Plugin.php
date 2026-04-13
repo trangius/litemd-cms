@@ -1,0 +1,135 @@
+<?php
+
+declare(strict_types=1);
+
+namespace LiteMD;
+
+// ----------------------------------------------------------------------------
+// Plugins push things into these five lists. Core reads the lists to decide
+// what to render, which routes exist, and what JS/CSS to load.
+// ----------------------------------------------------------------------------
+final class Plugin
+{
+    /** @var array<string, callable[]> Named slots — each key maps to a list of callbacks */
+    private static array $slots = [];
+
+    /** @var array<string, callable> URL patterns mapped to handler callables */
+    private static array $routes = [];
+
+    /** @var array<int, array{slug: string, label: string, file: string}> Plugin admin pages */
+    private static array $adminPages = [];
+
+    /** @var array{js: string[], css: string[]} Plugin asset URLs */
+    private static array $assets = ['js' => [], 'css' => []];
+
+    /** @var array<string, callable> Named services (e.g. 'database' => connect callable) */
+    private static array $services = [];
+
+    // === Plugins call these to register themselves ===
+
+    // ----------------------------------------------------------------------------
+    // Add a callback to a named slot. When core renders that slot, this callback
+    // runs and its return value is printed as HTML.
+    // ----------------------------------------------------------------------------
+    public static function addToSlot(string $name, callable $callback): void
+    {
+        self::$slots[$name][] = $callback;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Claim a URL. When someone visits this path, the plugin handles it instead
+    // of the normal markdown page lookup.
+    // ----------------------------------------------------------------------------
+    public static function addRoute(string $pattern, callable $handler): void
+    {
+        self::$routes[$pattern] = $handler;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Add a page to the admin. Shows up in the admin nav bar.
+    // ----------------------------------------------------------------------------
+    public static function addAdminPage(array $page): void
+    {
+        self::$adminPages[] = $page;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Add a JS or CSS file to the page. Core prints the <script> or <link> tag.
+    // ----------------------------------------------------------------------------
+    public static function addAsset(string $type, string $url): void
+    {
+        if ($type === 'js' || $type === 'css') {
+            self::$assets[$type][] = $url;
+        }
+    }
+
+    // ----------------------------------------------------------------------------
+    // Provide a shared service other plugins can use. MySQL plugin registers
+    // 'database', and any plugin that needs a DB calls getService('database').
+    // ----------------------------------------------------------------------------
+    public static function addService(string $name, callable $provider): void
+    {
+        self::$services[$name] = $provider;
+    }
+
+    // === Core calls these to use what plugins registered ===
+
+    // ----------------------------------------------------------------------------
+    // Print the HTML for a slot. Runs every callback registered for that name.
+    // Does nothing if no plugin registered for it.
+    // ----------------------------------------------------------------------------
+    public static function renderSlot(string $name, array $ctx = []): void
+    {
+        if (empty(self::$slots[$name])) {
+            return;
+        }
+        foreach (self::$slots[$name] as $callback) {
+            echo (string) call_user_func($callback, $ctx);
+        }
+    }
+
+    // ----------------------------------------------------------------------------
+    // Check if any plugin wants to handle this URL. Returns true if one did,
+    // false if not (so normal markdown routing continues).
+    // ----------------------------------------------------------------------------
+    public static function dispatchRoute(string $requestUri): bool
+    {
+        // Strip query string for matching
+        $path = strtok($requestUri, '?');
+        foreach (self::$routes as $pattern => $handler) {
+            if ($path === $pattern) {
+                call_user_func($handler);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Get all plugin admin pages (for rendering the admin nav).
+    // ----------------------------------------------------------------------------
+    public static function adminPages(): array
+    {
+        return self::$adminPages;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Get all plugin JS or CSS URLs.
+    // ----------------------------------------------------------------------------
+    public static function assets(string $type): array
+    {
+        return self::$assets[$type] ?? [];
+    }
+
+    // ----------------------------------------------------------------------------
+    // Get a shared service by name (e.g. 'database' returns a PDO connection).
+    // Returns $default if nobody registered that service.
+    // ----------------------------------------------------------------------------
+    public static function getService(string $name, $default = null)
+    {
+        if (!isset(self::$services[$name])) {
+            return $default;
+        }
+        return call_user_func(self::$services[$name]);
+    }
+}
