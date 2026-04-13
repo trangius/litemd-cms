@@ -14,6 +14,8 @@ require_once __DIR__ . '/src/MarkdownRenderer.php';
 require_once __DIR__ . '/src/MenuRenderer.php';
 require_once __DIR__ . '/src/Auth.php';
 require_once __DIR__ . '/src/Theme.php';
+require_once __DIR__ . '/src/Plugin.php';
+require_once __DIR__ . '/src/PluginLoader.php';
 
 use LiteMD\Config;
 use LiteMD\MarkdownRenderer;
@@ -22,6 +24,12 @@ use LiteMD\MenuRenderer;
 use LiteMD\Auth;
 use LiteMD\Theme;
 use LiteMD\BasePath;
+use LiteMD\Plugin;
+use LiteMD\PluginLoader;
+
+// Load installed plugins — each plugin's register() runs here, populating
+// the slot, route, asset, admin page, and service registries
+PluginLoader::loadInstalled();
 
 // Start session and check authentication status
 Auth::start();
