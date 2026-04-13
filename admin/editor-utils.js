@@ -405,10 +405,28 @@
         updateArrows();
     }
 
+    // ----------------------------------------------------------------------------
+    // Initialize the dark/light theme toggle. Reads the saved preference from
+    // localStorage and toggles the data-theme attribute on <html>. The inline
+    // script in <head> already applies the initial value to prevent flicker.
+    // ----------------------------------------------------------------------------
+    function initThemeToggle() {
+        var btn = document.getElementById("theme-toggle");
+        if (!btn) return;
+
+        btn.addEventListener("click", function () {
+            var isDark = document.documentElement.getAttribute("data-theme") === "dark";
+            var next = isDark ? "light" : "dark";
+            document.documentElement.setAttribute("data-theme", next);
+            try { localStorage.setItem("admin-theme", next); } catch (e) {}
+        });
+    }
+
     // Run auto-init functions when DOM is ready
     function onReady() {
         initUserMenu();
         initTopnavOverflow();
+        initThemeToggle();
     }
     if (document.readyState === "loading") {
         document.addEventListener("DOMContentLoaded", onReady);

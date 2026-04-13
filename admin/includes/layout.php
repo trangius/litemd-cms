@@ -63,6 +63,8 @@ $editorConfig = array_merge([
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($pageTitle ?? \LiteMD\Config::get('admin_title', 'LiteMD') . ' Editor', ENT_QUOTES, 'UTF-8') ?></title>
     <link rel="stylesheet" href="editor.css">
+    <!-- Apply saved theme immediately to prevent flash of wrong theme -->
+    <script>try{var t=localStorage.getItem('admin-theme');if(t==='dark')document.documentElement.setAttribute('data-theme','dark')}catch(e){}</script>
 </head>
 <body>
     <div class="editor-shell">
@@ -78,7 +80,12 @@ $editorConfig = array_merge([
             </p>
 <?php endif; ?>
 <?php if ($currentUser): ?>
-            <!-- User menu: icon button + dropdown for password change and logout -->
+            <!-- Dark mode toggle + user menu in the header top-right -->
+            <div style="display:flex;align-items:center">
+            <button class="theme-toggle" id="theme-toggle" title="Toggle dark mode">
+                <svg class="theme-toggle-icon icon-moon" viewBox="0 0 20 20"><path d="M17.3 13.3A7.5 7.5 0 0 1 6.7 2.7a7.5 7.5 0 1 0 10.6 10.6z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+                <svg class="theme-toggle-icon icon-sun" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.5" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="10" y1="2" x2="10" y2="4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="10" y1="16" x2="10" y2="18" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="2" y1="10" x2="4" y2="10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="16" y1="10" x2="18" y2="10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="4.2" y1="4.2" x2="5.6" y2="5.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="14.4" y1="14.4" x2="15.8" y2="15.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="4.2" y1="15.8" x2="5.6" y2="14.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="14.4" y1="5.6" x2="15.8" y2="4.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            </button>
             <div class="user-menu">
                 <button class="user-menu-toggle" id="user-menu-toggle" title="<?= htmlspecialchars($currentUser['username'], ENT_QUOTES, 'UTF-8') ?>">
                     <svg class="user-menu-icon" viewBox="0 0 20 20"><circle cx="10" cy="7" r="3.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 18v-1.5C3 13.5 6 11 10 11s7 2.5 7 5.5V18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
@@ -89,6 +96,7 @@ $editorConfig = array_merge([
                     <div id="user-menu-pw-form"></div>
                     <button class="user-menu-item user-menu-logout" id="user-menu-logout">Log out</button>
                 </div>
+            </div>
             </div>
 <?php endif; ?>
         </header>
