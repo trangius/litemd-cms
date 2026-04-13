@@ -414,10 +414,12 @@ if ($pageExists && $activeSlug !== null) {
     $designOverridesFile = Theme::designPath();
     if (is_file($designOverridesFile)):
         // The path is always under custom/ — build href from the theme or fallback
+        // Cache-bust with a random nonce so browsers never serve a stale version
+        $cacheBust = '?v=' . time() . mt_rand(100, 999);
         if ($activeTheme !== null) {
-            $designOverridesHref = $assetPrefix . '/custom/themes/' . $activeTheme . '/design-overrides.css';
+            $designOverridesHref = $assetPrefix . '/custom/themes/' . $activeTheme . '/design-overrides.css' . $cacheBust;
         } else {
-            $designOverridesHref = $assetPrefix . '/custom/design-overrides.css';
+            $designOverridesHref = $assetPrefix . '/custom/design-overrides.css' . $cacheBust;
         }
 ?>
     <link rel="stylesheet" href="<?= htmlspecialchars($designOverridesHref, ENT_QUOTES, 'UTF-8') ?>">

@@ -57,8 +57,12 @@
                 state.settingsLoaded = true;
 
                 // Load the preview iframe for the Settings tab
-                var iframe = document.getElementById("settings-preview-iframe");
-                if (iframe) iframe.src = "../";
+                if (window.ThemeEditor && window.ThemeEditor.loadPreview) {
+                    window.ThemeEditor.loadPreview("settings-preview-iframe");
+                } else {
+                    var iframe = document.getElementById("settings-preview-iframe");
+                    if (iframe) iframe.src = "../";
+                }
             })
             .catch(function (err) {
                 Utils.setStatus("Failed to load settings: " + err.message, "error");

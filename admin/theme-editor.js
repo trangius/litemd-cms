@@ -234,6 +234,26 @@
     // Customize Theme tab (design tokens)
     // ========================================================================
 
+    // All preview iframe IDs across the admin. Used by reloadAllPreviews()
+    // to refresh every iframe after a design save or reset.
+    var ALL_PREVIEW_IFRAMES = [
+        "themes-preview-iframe",
+        "customize-preview-iframe",
+        "css-preview-iframe",
+        "settings-preview-iframe",
+    ];
+
+    // -----------------------------------------------------------------------
+    // Reload all preview iframes with a fresh preview token. Called after
+    // design save/reset so every tab reflects the latest state.
+    // -----------------------------------------------------------------------
+    function reloadAllPreviews() {
+        if (!activeThemeName) return;
+        ALL_PREVIEW_IFRAMES.forEach(function (id) {
+            loadPreview(id, activeThemeName);
+        });
+    }
+
     // Maps design token keys to CSS custom property names for live preview
     var TOKEN_TO_CSS = {
         primary_base: "--primary-base", primary_dark: "--primary-dark",
@@ -689,10 +709,7 @@
             csrf: config.csrfToken || "",
         })
             .then(function () {
-                // Reload the Select Theme preview so it reflects the saved changes
-                if (activeThemeName) {
-                    loadPreview("themes-preview-iframe", activeThemeName);
-                }
+                reloadAllPreviews();
             })
             .catch(function (err) {
                 Utils.setStatus("Failed to save design: " + err.message, "error");
@@ -718,10 +735,7 @@
                 renderDesignFonts();
                 renderDesignShape();
                 loadPreview("customize-preview-iframe", activeThemeName);
-                // Reload the Select Theme preview too
-                if (activeThemeName) {
-                    loadPreview("themes-preview-iframe", activeThemeName);
-                }
+                reloadAllPreviews();
             })
             .catch(function (err) {
                 Utils.setStatus("Failed to reset design: " + err.message, "error");
@@ -783,5 +797,9 @@
     }
 
     // Expose init so advanced-editor.js can call it when the Theme tab is shown
-    window.ThemeEditor = { init: init };
+    window.ThemeEditor = {
+        init: init,
+        loadPreview: function (iframeId) { loadPreview(iframeId, activeThemeName); },
+        reloadAllPreviews: reloadAllPreviews,
+    };
 })();
