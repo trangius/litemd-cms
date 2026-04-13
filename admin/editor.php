@@ -15,7 +15,7 @@ $pageConfigFn = function () use (&$basePath) {
     // Build the same inline theme tokens that index.php emits, so the
     // preview iframe sees the active theme's colors and fonts
     \LiteMD\Theme::setActive(
-        is_string(\LiteMD\Config::get('theme')) ? (string) \LiteMD\Config::get('theme') : null
+        is_string(\LiteMD\Config::get('theme')) ? (string) \LiteMD\Config::get('theme') : 'classic'
     );
     $themeConfig = array_merge(
         \LiteMD\Theme::tokens(),

@@ -1601,7 +1601,7 @@ function ensure_active_theme(): void
     \LiteMD\Theme::setActive(
         is_string(\LiteMD\Config::get('theme'))
             ? (string) \LiteMD\Config::get('theme')
-            : null
+            : 'classic'
     );
 }
 

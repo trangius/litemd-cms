@@ -1,6 +1,11 @@
 <?php
 // Shared theme toggle partial: light/dark mode switch button.
 // Included by both the core header and theme header overrides.
+// Only rendered when the active theme has dark mode colors defined.
+if (empty(\LiteMD\Theme::darkDefaults())
+    && empty(\LiteMD\Theme::darkDesignOverrides())) {
+    return;
+}
 ?>
             <button class="theme-toggle" type="button" aria-pressed="false" aria-label="Switch to dark mode" title="Switch to dark mode">
                 <svg class="theme-toggle-icon theme-toggle-icon--moon" viewBox="0 0 24 24" aria-hidden="true">

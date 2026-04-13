@@ -1,0 +1,12 @@
+/* Classic theme — dark mode palette. Soft blue tones that complement the
+   muted blue-gray light mode. */
+body.theme-dark {
+    --primary-base:   #a3b9ff;   /* brighter blue for dark backgrounds */
+    --primary-dark:   #8296d6;   /* hover variant */
+    --primary-light:  #c5d4ff;   /* softer variant */
+    --text:           #e5e7eb;   /* near-white body text */
+    --text-light:     #9ca3af;   /* muted gray for hints */
+    --background:     #0f172a;   /* deep navy page background */
+    --background-alt: #1f2937;   /* slightly lighter for panels */
+    --border:         rgba(255, 255, 255, 0.15);   /* translucent white borders */
+}

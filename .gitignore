@@ -18,6 +18,8 @@ custom/themes/*
 !custom/themes/ocean/**
 !custom/themes/papyrus/
 !custom/themes/papyrus/**
+!custom/themes/classic/
+!custom/themes/classic/**
 !custom/themes/console/
 !custom/themes/console/**
 # design-overrides.css is per-site visual customization managed through the admin UI

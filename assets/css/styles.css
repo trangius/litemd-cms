@@ -1,31 +1,16 @@
 /* ===================================
    CSS Custom Properties
    =================================== */
+/* Color, font, and border-radius variables are defined by the active theme
+   (loaded via inline <style> from theme.php). This file only declares
+   layout variables that are theme-independent. */
 :root {
-    /* Colors */
-    --primary-base: #637cad;
-    --primary-dark: #4d629a;
-    --primary-light: #8396bd;
-    --text: #2c3e50;
-    --text-light: #6c7a89;
-    --background: #fefefe;
-    --background-alt: #f8f9fa;
-    --border: #dee2e6;
-    --overlay: rgba(0, 0, 0, 0.5);
-
     /* Spacing */
     --spacing-xs: 0.5rem;
     --spacing-sm: 1rem;
     --spacing-md: 1.5rem;
     --spacing-lg: 2rem;
     --spacing-xl: 3rem;
-
-    /* Border radius */
-    --border-radius: 4px;
-
-    /* Typography */
-    --font-heading: "Georgia", "Times New Roman", serif;
-    --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 
     /* Header */
     --header-height: 60px;
@@ -38,18 +23,6 @@
 
     /* Transitions */
     --transition-speed: 0.3s;
-}
-
-body.theme-dark {
-    --primary-base: #a3b9ff;
-    --primary-dark: #8296d6;
-    --primary-light: #c5d4ff;
-    --text: #e5e7eb;
-    --text-light: #9ca3af;
-    --background: #0f172a;
-    --background-alt: #1f2937;
-    --border: rgba(255, 255, 255, 0.15);
-    --overlay: rgba(15, 17, 26, 0.75);
 }
 
 /* ===================================

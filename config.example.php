@@ -19,9 +19,9 @@ return [
 
     // Active theme. Names a folder under custom/themes/<name>/. The theme can
     // ship its own colors/fonts (theme.php), CSS (assets/css/custom.css), JS,
-    // and even layout overrides (includes/header.php, etc.). Leave unset or
-    // null to use the built-in defaults from assets/css/styles.css.
-    // 'theme' => 'ocean',
+    // and even layout overrides (includes/header.php, etc.). Defaults to
+    // 'classic' if not set. Bundled themes: classic, ocean, papyrus, console.
+    'theme' => 'classic',
 
     // Per-site token overrides. Merged on top of whatever the active theme
     // (if any) provides, so you can use a theme and still tweak individual
