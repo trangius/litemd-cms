@@ -294,16 +294,12 @@
         border_radius: "--border-radius",
     };
 
-    // Token definitions: key (matches design-overrides.css variables), label for the UI
-    var DESIGN_COLORS = [
-        { key: "primary_base",   label: "Primary" },
-        { key: "primary_dark",   label: "Primary Dark" },
-        { key: "primary_light",  label: "Primary Light" },
-        { key: "text",           label: "Text" },
-        { key: "text_light",     label: "Text Light" },
-        { key: "background",     label: "Background" },
-        { key: "background_alt", label: "Background Alt" },
-        { key: "border",         label: "Border" },
+    // Token definitions paired by row for the two-column layout
+    var DESIGN_COLOR_ROWS = [
+        [{ key: "primary_base",   label: "Primary" },       { key: "primary_dark",   label: "Primary Dark" }],
+        [{ key: "primary_light",  label: "Primary Light" },  { key: "border",         label: "Border" }],
+        [{ key: "text",           label: "Text" },           { key: "text_light",     label: "Text Light" }],
+        [{ key: "background",     label: "Background" },     { key: "background_alt", label: "Background Alt" }],
     ];
 
     // Design tab state: theme defaults (light + dark), user overrides
@@ -422,41 +418,51 @@
     }
 
     // -----------------------------------------------------------------------
-    // Render the color section: light mode on top, dark mode below (only if
-    // the active theme has dark tokens). Each section has a clear heading.
+    // Render the color section: light mode on top, dark mode below. Each
+    // section renders two color fields per row using DESIGN_COLOR_ROWS.
+    // Dark mode section only appears if the theme has dark tokens.
     // -----------------------------------------------------------------------
     function renderDesignColors() {
         var container = document.getElementById("design-colors");
         if (!container) return;
         container.innerHTML = "";
 
-        // Light mode section
+        // Builds a grid from DESIGN_COLOR_ROWS with two fields per row
+        function buildGrid(defaults, overrides, onchange) {
+            var grid = document.createElement("div");
+            grid.className = "design-color-grid";
+            DESIGN_COLOR_ROWS.forEach(function (row) {
+                var rowEl = document.createElement("div");
+                rowEl.className = "design-color-pair";
+                row.forEach(function (token) {
+                    rowEl.appendChild(buildColorField(token, defaults, overrides, onchange));
+                });
+                grid.appendChild(rowEl);
+            });
+            return grid;
+        }
+
+        // Light mode section (heading inside the box)
+        var lightSection = document.createElement("div");
+        lightSection.className = "design-light-section";
         var lightHeading = document.createElement("div");
         lightHeading.className = "design-mode-heading";
         lightHeading.textContent = "Light Mode";
-        container.appendChild(lightHeading);
-
-        var lightGrid = document.createElement("div");
-        lightGrid.className = "design-grid design-grid-1";
-        DESIGN_COLORS.forEach(function (token) {
-            lightGrid.appendChild(buildColorField(token, designDefaults, designOverrides, markOverride));
-        });
-        container.appendChild(lightGrid);
+        lightSection.appendChild(lightHeading);
+        lightSection.appendChild(buildGrid(designDefaults, designOverrides, markOverride));
+        container.appendChild(lightSection);
 
         // Dark mode section (only if the theme defines dark tokens)
         var hasDark = Object.keys(darkDefaults).length > 0;
         if (hasDark) {
+            var darkSection = document.createElement("div");
+            darkSection.className = "design-dark-section";
             var darkHeading = document.createElement("div");
-            darkHeading.className = "design-mode-heading design-mode-heading--dark";
+            darkHeading.className = "design-mode-heading";
             darkHeading.textContent = "Dark Mode";
-            container.appendChild(darkHeading);
-
-            var darkGrid = document.createElement("div");
-            darkGrid.className = "design-grid design-grid-1";
-            DESIGN_COLORS.forEach(function (token) {
-                darkGrid.appendChild(buildColorField(token, darkDefaults, darkOverrides, markDarkOverride));
-            });
-            container.appendChild(darkGrid);
+            darkSection.appendChild(darkHeading);
+            darkSection.appendChild(buildGrid(darkDefaults, darkOverrides, markDarkOverride));
+            container.appendChild(darkSection);
         }
     }
 
