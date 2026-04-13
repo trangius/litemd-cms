@@ -1,7 +1,8 @@
 <?php
 
-// Polyfills for PHP functions not available in older versions.
-// Loaded early by both the front controller and admin bootstrap.
+// Polyfills for PHP functions not available in older versions, plus
+// cross-platform utility functions. Loaded early by both the front
+// controller and admin bootstrap.
 
 // ----------------------------------------------------------------------------
 // Polyfill: str_ends_with for PHP versions earlier than 8.0
@@ -79,4 +80,14 @@ if (!function_exists('array_key_last')) {
 
         return key($array);
     }
+}
+
+// ----------------------------------------------------------------------------
+// Convert Windows backslashes to forward slashes for cross-platform path
+// consistency. Used throughout the project on any path that may come from
+// PHP's filesystem functions on Windows (realpath, dirname, SplFileInfo, etc.).
+// ----------------------------------------------------------------------------
+function normalize_slashes(string $path): string
+{
+    return str_replace('\\', '/', $path);
 }

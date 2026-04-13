@@ -27,7 +27,7 @@ function editor_content_dir(): string
         throw new RuntimeException('Content directory is unavailable.');
     }
 
-    return str_replace('\\', '/', $contentDir);
+    return normalize_slashes($contentDir);
 }
 
 // ----------------------------------------------------------------------------
@@ -434,7 +434,7 @@ function editor_log_tail(int $lines = 20): array
 // ----------------------------------------------------------------------------
 function editor_normalize_relative_md_path(string $path): ?string
 {
-    $normalized = str_replace('\\', '/', trim($path));
+    $normalized = normalize_slashes(trim($path));
     $normalized = ltrim($normalized, '/');
     $normalized = preg_replace('#/+#', '/', $normalized) ?? $normalized;
 
@@ -481,7 +481,7 @@ function editor_resolve_existing_md_path(string $path, string $contentDir): ?arr
     }
 
     // Ensure the resolved path is actually inside the content directory (prevent symlink escape)
-    $absolute = str_replace('\\', '/', $realPath);
+    $absolute = normalize_slashes($realPath);
     $contentPrefix = rtrim($contentDir, '/') . '/';
 
     if (strpos($absolute, $contentPrefix) !== 0) {
@@ -522,7 +522,7 @@ function editor_list_md_files(string $contentDir): array
             continue;
         }
 
-        $absolute = str_replace('\\', '/', $file->getPathname());
+        $absolute = normalize_slashes($file->getPathname());
         if (strpos($absolute, '/.backups/') !== false) {
             continue;
         }
@@ -559,7 +559,7 @@ function editor_list_media_dir(string $contentDir, string $subdir, ?array $allow
         RecursiveIteratorIterator::SELF_FIRST
     );
     foreach ($iterator as $item) {
-        $absolute = str_replace('\\', '/', $item->getPathname());
+        $absolute = normalize_slashes($item->getPathname());
         $relative = substr($absolute, $prefixLen);
         if ($item->isDir()) {
             $folders[] = $relative;
@@ -610,7 +610,7 @@ function editor_move_media_file(string $contentDir, string $subdir, string $from
     if ($from === '' || strpos($from, '..') !== false) {
         editor_error_response('Invalid source path.', 400);
     }
-    $to = str_replace('\\', '/', trim($to, '/'));
+    $to = normalize_slashes(trim($to, '/'));
     if ($to !== '' && (strpos($to, '..') !== false || preg_match('#[^a-zA-Z0-9_/-]#', $to))) {
         editor_error_response('Invalid destination folder.', 400);
     }
@@ -780,7 +780,7 @@ function editor_check_media_references(string $contentDir, string $subdir, strin
 // ----------------------------------------------------------------------------
 function editor_create_media_folder(string $contentDir, string $subdir, string $path): void
 {
-    $path = str_replace('\\', '/', trim($path, '/'));
+    $path = normalize_slashes(trim($path, '/'));
     if ($path === '' || strpos($path, '..') !== false || preg_match('#[^a-zA-Z0-9_/-]#', $path)) {
         editor_error_response('Invalid folder name.', 400);
     }
@@ -802,7 +802,7 @@ function editor_create_media_folder(string $contentDir, string $subdir, string $
 // ----------------------------------------------------------------------------
 function editor_delete_media_folder(string $contentDir, string $subdir, string $path): void
 {
-    $path = str_replace('\\', '/', trim($path, '/'));
+    $path = normalize_slashes(trim($path, '/'));
     if ($path === '' || strpos($path, '..') !== false) {
         editor_error_response('Invalid folder path.', 400);
     }

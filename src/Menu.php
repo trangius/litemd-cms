@@ -173,11 +173,9 @@ final class MenuLoader
             if ($mdPath !== null) {
                 $fullPath = rtrim($contentDir, '/') . '/' . $mdPath;
                 if (is_file($fullPath)) {
-                    $content = (string) file_get_contents($fullPath);
-                    if (preg_match('/^---\s*\n(.*?)\n---/s', $content, $m)) {
-                        if (preg_match('/^member\s*:\s*yes\s*$/mi', $m[1])) {
-                            $item['memberOnly'] = true;
-                        }
+                    $meta = MarkdownRenderer::extractMeta((string) file_get_contents($fullPath));
+                    if (strtolower($meta['member'] ?? '') === 'yes') {
+                        $item['memberOnly'] = true;
                     }
                 }
             }
@@ -282,7 +280,7 @@ final class MenuLoader
         } else {
             // Normalize internal path: ensure .md extension, strip content/ prefix,
             // derive slug and build the final internal URL
-            $normalizedPath = str_replace('\\', '/', ltrim($normalizedPath, '/'));
+            $normalizedPath = normalize_slashes(ltrim($normalizedPath, '/'));
 
             if ($normalizedPath === '') {
                 $normalizedPath = 'index.md';

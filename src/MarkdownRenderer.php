@@ -95,9 +95,32 @@ final class MarkdownRenderer
 
         $frontMatter = substr($trimmed, 4, $endPos - 4);
         $remaining = substr($trimmed, $endPos + 4);
-        $meta = $this->parseFrontMatter($frontMatter);
+        $meta = self::parseFrontMatter($frontMatter);
 
         return [ltrim($remaining, "\n"), $meta];
+    }
+
+    // ----------------------------------------------------------------------------
+    // Extract only the front matter metadata from a markdown string, without
+    // rendering. Used by Menu.php to check page properties (e.g. member: yes)
+    // without duplicating the front matter parsing logic.
+    // ----------------------------------------------------------------------------
+    /**
+     * @return array<string, string>
+     */
+    public static function extractMeta(string $markdown): array
+    {
+        $trimmed = ltrim($markdown, "\n");
+        if (strpos($trimmed, "---\n") !== 0) {
+            return [];
+        }
+
+        $endPos = strpos($trimmed, "\n---", 4);
+        if ($endPos === false) {
+            return [];
+        }
+
+        return self::parseFrontMatter(substr($trimmed, 4, $endPos - 4));
     }
 
     // ----------------------------------------------------------------------------
@@ -107,7 +130,7 @@ final class MarkdownRenderer
     /**
      * @return array<string, string>
      */
-    private function parseFrontMatter(string $block): array
+    private static function parseFrontMatter(string $block): array
     {
         $meta = [];
         $lines = preg_split('/\r?\n/', trim($block)) ?: [];

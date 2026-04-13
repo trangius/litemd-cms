@@ -136,7 +136,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
     if ($action === 'page-move') {
         $from = (string) ($payload['from'] ?? '');
         $to = (string) ($payload['to'] ?? '');
-        $to = str_replace('\\', '/', trim($to, '/'));
+        $to = normalize_slashes(trim($to, '/'));
         if ($from === '' || strpos($from, '..') !== false) {
             editor_error_response('Invalid source path.', 400);
             return;
@@ -770,7 +770,7 @@ function handle_media_upload(string $contentDir, string $subdir, ?array $allowed
 
     // Determine target directory
     $folder = (string) ($_POST['folder'] ?? '');
-    $folder = str_replace('\\', '/', trim($folder, '/'));
+    $folder = normalize_slashes(trim($folder, '/'));
     if ($folder !== '' && (strpos($folder, '..') !== false || preg_match('#[^a-zA-Z0-9_/-]#', $folder))) {
         editor_error_response('Invalid folder name.', 400);
         return;
@@ -834,7 +834,7 @@ function handle_get_action(string $action, string $contentDir): void
         );
         foreach ($dirIter as $item) {
             if (!$item->isDir()) continue;
-            $abs = str_replace('\\', '/', $item->getPathname());
+            $abs = normalize_slashes($item->getPathname());
             if (strpos($abs, '/.backups') !== false) continue;
             if (strpos($abs, '/.') !== false) continue;
             $rel = substr($abs, $prefixLen);

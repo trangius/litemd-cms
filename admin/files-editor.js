@@ -14,18 +14,9 @@
         showViewToggle: false,
         emptyMessage: "Select a file to view details",
 
-        // ----------------------------------------------------------------------------
-        // List-only renderer with a document icon.
-        // ----------------------------------------------------------------------------
+        // List-only renderer — delegates to the shared document icon renderer
         renderFileItem: function (file, isSelected, viewMode, isActive) {
-            var cls = "fb-file-item";
-            if (isSelected) cls += " selected";
-            if (isActive) cls += " active";
-            return '<div class="' + cls + '" data-path="' + escapeHtml(file.path) + '">'
-                + '<svg class="fb-file-icon" width="14" height="14" viewBox="0 0 20 20"><path d="M4 3h8l4 4v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 3v4h4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>'
-                + '<span class="fb-file-name">' + escapeHtml(file.name) + '</span>'
-                + '<span class="fb-file-size">' + formatSize(file.size) + '</span>'
-                + '</div>';
+            return EditorUtils.renderDocListItem(file, isSelected, isActive);
         },
 
         // ----------------------------------------------------------------------------

@@ -21,7 +21,7 @@ final class BasePath
     public static function detect(string $stripSuffix = ''): string
     {
         $scriptName = $_SERVER['SCRIPT_NAME'] ?? '';
-        $scriptDir = str_replace('\\', '/', dirname($scriptName));
+        $scriptDir = normalize_slashes(dirname($scriptName));
 
         if ($scriptDir === '' || $scriptDir === '.' || $scriptDir === '/' || $scriptDir === '\\') {
             return '';
@@ -41,7 +41,7 @@ final class BasePath
         // it in the script path (can happen on certain XAMPP / CGI setups)
         $docRoot = $_SERVER['DOCUMENT_ROOT'] ?? '';
         if ($docRoot !== '' && $basePath !== '') {
-            $docRoot = str_replace('\\', '/', rtrim($docRoot, '/'));
+            $docRoot = normalize_slashes(rtrim($docRoot, '/'));
             if (strpos($basePath, $docRoot) === 0) {
                 $basePath = substr($basePath, strlen($docRoot));
                 if ($basePath === false || $basePath === '') {
@@ -61,7 +61,7 @@ final class BasePath
     // ----------------------------------------------------------------------------
     public static function normalize(string $basePath): string
     {
-        $basePath = str_replace('\\', '/', trim($basePath));
+        $basePath = normalize_slashes(trim($basePath));
 
         if ($basePath === '' || $basePath === '.' || $basePath === '/') {
             return '';

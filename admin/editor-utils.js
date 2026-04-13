@@ -441,6 +441,49 @@
         return payload;
     }
 
+    // ----------------------------------------------------------------------------
+    // Render a file list item with a document icon. Used by the files editor
+    // and the media picker's list view for non-image files.
+    // ----------------------------------------------------------------------------
+    function renderDocListItem(file, isSelected, isActive) {
+        var cls = "fb-file-item";
+        if (isSelected) cls += " selected";
+        if (isActive) cls += " active";
+        return '<div class="' + cls + '" data-path="' + escapeHtml(file.path) + '">'
+            + '<svg class="fb-file-icon" width="14" height="14" viewBox="0 0 20 20"><path d="M4 3h8l4 4v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 3v4h4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>'
+            + '<span class="fb-file-name">' + escapeHtml(file.name) + '</span>'
+            + '<span class="fb-file-size">' + formatSize(file.size) + '</span>'
+            + '</div>';
+    }
+
+    // ----------------------------------------------------------------------------
+    // Render an image thumbnail item. Used by the images editor and the media
+    // picker when showing thumbnails.
+    // ----------------------------------------------------------------------------
+    function renderThumbItem(file, isSelected, isActive, baseUrl) {
+        var cls = "image-thumb-item";
+        if (isSelected) cls += " selected";
+        if (isActive) cls += " active";
+        return '<div class="' + cls + '" data-path="' + escapeHtml(file.path) + '">'
+            + '<img src="' + escapeHtml(baseUrl + file.path) + '" alt="' + escapeHtml(file.name) + '" loading="lazy">'
+            + '<span class="image-thumb-name">' + escapeHtml(file.name) + '</span>'
+            + '</div>';
+    }
+
+    // ----------------------------------------------------------------------------
+    // Bind standard modal-close behaviour to an overlay element: clicking the
+    // overlay background or pressing Escape closes the modal. Centralises the
+    // pattern shared by media-picker and menus-editor modals.
+    // ----------------------------------------------------------------------------
+    function bindModalClose(overlayEl, closeFn) {
+        overlayEl.addEventListener("click", function (e) {
+            if (e.target === overlayEl) closeFn();
+        });
+        document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape" && !overlayEl.hidden) closeFn();
+        });
+    }
+
     // Expose as globals
     window.EditorUtils = {
         escapeHtml: escapeHtml,
@@ -452,6 +495,9 @@
         deleteMediaWithCheck: deleteMediaWithCheck,
         renameMediaFile: renameMediaFile,
         uploadMedia: uploadMedia,
+        renderDocListItem: renderDocListItem,
+        renderThumbItem: renderThumbItem,
+        bindModalClose: bindModalClose,
         renderPasswordInput: renderPasswordInput,
         initTabSwitcher: initTabSwitcher,
     };

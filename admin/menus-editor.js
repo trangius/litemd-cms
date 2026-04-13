@@ -601,15 +601,7 @@
             updateAddModalButtons();
         });
 
-        addModal.overlay.addEventListener("click", function (e) {
-            if (e.target === addModal.overlay) closeAddModal();
-        });
-
-        document.addEventListener("keydown", function (e) {
-            if (e.key === "Escape" && !addModal.overlay.hidden) {
-                closeAddModal();
-            }
-        });
+        EditorUtils.bindModalClose(addModal.overlay, closeAddModal);
     }
 
     // ----------------------------------------------------------------------------

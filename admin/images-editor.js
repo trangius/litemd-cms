@@ -16,18 +16,13 @@
         emptyMessage: "Select an image to preview",
 
         // ----------------------------------------------------------------------------
-        // Renderer with thumbnail view (thumbs mode) and list view fallback.
+        // Renderer with thumbnail view (thumbs mode) and image-icon list fallback.
+        // Thumbs mode delegates to the shared thumbnail renderer; list mode uses
+        // a unique image icon SVG (not shared with files editor).
         // ----------------------------------------------------------------------------
         renderFileItem: function (file, isSelected, viewMode, isActive) {
-            var url = escapeHtml(config.imagesBaseUrl + file.path);
             if (viewMode === "thumbs") {
-                var thumbCls = "image-thumb-item";
-                if (isSelected) thumbCls += " selected";
-                if (isActive) thumbCls += " active";
-                return '<div class="' + thumbCls + '" data-path="' + escapeHtml(file.path) + '">'
-                    + '<img src="' + url + '" alt="' + escapeHtml(file.name) + '" loading="lazy">'
-                    + '<span class="image-thumb-name">' + escapeHtml(file.name) + '</span>'
-                    + '</div>';
+                return EditorUtils.renderThumbItem(file, isSelected, isActive, config.imagesBaseUrl);
             }
             var listCls = "fb-file-item";
             if (isSelected) listCls += " selected";
@@ -39,9 +34,7 @@
                 + '</div>';
         },
 
-        // ----------------------------------------------------------------------------
-        // Preview: full image display.
-        // ----------------------------------------------------------------------------
+        // Preview: full image display
         renderPreview: function (file, url, elements) {
             elements.previewArea.innerHTML = '<img src="' + escapeHtml(url) + '" alt="' + escapeHtml(file.name) + '" class="images-preview-img">';
         },
