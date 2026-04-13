@@ -724,49 +724,18 @@
     }
 
     // ----------------------------------------------------------------------------
-    // Delete one or more selected pages from the file browser. Checks each path
-    // for menu references first, then confirms and deletes the safe ones. If the
-    // currently open file was among the deleted, clears the editor state.
+    // Delete one or more selected pages from the file browser. Uses the shared
+    // deleteWithCheck flow, then clears the editor if the open file was deleted.
     // ----------------------------------------------------------------------------
     async function deleteSelectedPages(paths) {
-        if (!paths || paths.length === 0) return;
-
-        // Phase 1: check each path for menu references
-        var blocked = [];
-        var safe = [];
-        for (var i = 0; i < paths.length; i++) {
-            try {
-                await apiPost("delete-check", { path: paths[i], csrf: config.csrfToken || "" });
-                safe.push(paths[i]);
-            } catch (err) {
-                blocked.push(paths[i].split("/").pop() + ": " + (err.message || "Cannot delete"));
-            }
-        }
-
-        // Notify about blocked files
-        if (blocked.length > 0) {
-            window.alert("Cannot delete:\n" + blocked.join("\n"));
-        }
-        if (safe.length === 0) return;
-
-        // Phase 2: confirm deletion of safe files
-        var names = safe.map(function (p) { return p.split("/").pop(); });
-        var msg = safe.length === 1
-            ? "Delete \"" + names[0] + "\"?\n\nA backup will be created."
-            : "Delete " + safe.length + " pages?\n\n" + names.join("\n") + "\n\nBackups will be created.";
-        if (!window.confirm(msg)) return;
-
-        // Phase 3: delete each safe file
-        for (var j = 0; j < safe.length; j++) {
-            try {
-                await apiPost("delete", { path: safe[j], csrf: config.csrfToken || "" });
-            } catch (err) {
-                window.alert("Could not delete " + safe[j] + ": " + (err.message || "Unknown error"));
-            }
-        }
+        var deleted = await EditorUtils.deleteWithCheck(
+            "delete-check", "delete", paths, "page",
+            "A backup will be created."
+        );
+        if (deleted.length === 0) return;
 
         // If the currently open file was deleted, clear the editor
-        if (state.currentPath && safe.indexOf(state.currentPath) !== -1) {
+        if (state.currentPath && deleted.indexOf(state.currentPath) !== -1) {
             state.currentPath = null;
             elements.currentFile.textContent = "No file selected";
             elements.editorText.value = "";
@@ -775,7 +744,7 @@
             elements.previewFrame.srcdoc = "";
         }
 
-        setStatus("Deleted " + safe.length + " page(s).", "ok");
+        setStatus("Deleted " + deleted.length + " page(s).", "ok");
         fileBrowser.clearSelection();
         await loadFiles();
         if (typeof loadLogTail === "function") loadLogTail();

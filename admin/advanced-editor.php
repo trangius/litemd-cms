@@ -24,11 +24,7 @@ $pageScripts = ['theme-editor.js', 'advanced-editor.js'];
 $pageConfigFn = function () {
     require_once dirname(__DIR__) . '/src/Theme.php';
     \LiteMD\Theme::initFromConfig();
-    $siteConfig = \LiteMD\Config::load();
-    $wantsDark = !empty($siteConfig['preview_dark_mode']);
-    $themeHasDark = !empty(\LiteMD\Theme::darkDefaults())
-                 || !empty(\LiteMD\Theme::darkDesignOverrides());
-    return ['previewDarkMode' => $wantsDark && $themeHasDark];
+    return ['previewDarkMode' => \LiteMD\Theme::isPreviewDarkMode()];
 };
 
 $pageContent = function () use ($currentUserRole) {

@@ -304,6 +304,18 @@ final class Theme
     }
 
     // ----------------------------------------------------------------------------
+    // Check whether the preview iframe should use dark mode. True when the site
+    // config has preview_dark_mode enabled AND the active theme supports dark.
+    // ----------------------------------------------------------------------------
+    public static function isPreviewDarkMode(): bool
+    {
+        $siteConfig = \LiteMD\Config::load();
+        $wantsDark = !empty($siteConfig['preview_dark_mode']);
+        $themeHasDark = !empty(self::darkDefaults()) || !empty(self::darkDesignOverrides());
+        return $wantsDark && $themeHasDark;
+    }
+
+    // ----------------------------------------------------------------------------
     // Generate the CSS content for design-overrides.css from light and dark
     // override arrays. Only includes tokens that have values.
     // ----------------------------------------------------------------------------

@@ -380,16 +380,13 @@ function handle_post_action(string $action, array $payload, string $contentDir):
     }
 
     // Media folder/file actions — images and files share the same logic
-    if ($action === 'image-create-folder') { editor_create_media_folder($contentDir, 'images', (string) ($payload['path'] ?? '')); return; }
-    if ($action === 'image-delete-folder') { editor_delete_media_folder($contentDir, 'images', (string) ($payload['path'] ?? '')); return; }
-    if ($action === 'image-move') { editor_move_media_file($contentDir, 'images', (string) ($payload['from'] ?? ''), (string) ($payload['to'] ?? '')); return; }
-    if ($action === 'image-delete') { editor_delete_media_file($contentDir, 'images', (string) ($payload['path'] ?? '')); return; }
-    if ($action === 'image-rename') { editor_rename_media_file($contentDir, 'images', (string) ($payload['path'] ?? ''), (string) ($payload['newName'] ?? '')); return; }
-    if ($action === 'file-create-folder') { editor_create_media_folder($contentDir, 'files', (string) ($payload['path'] ?? '')); return; }
-    if ($action === 'file-delete-folder') { editor_delete_media_folder($contentDir, 'files', (string) ($payload['path'] ?? '')); return; }
-    if ($action === 'file-move') { editor_move_media_file($contentDir, 'files', (string) ($payload['from'] ?? ''), (string) ($payload['to'] ?? '')); return; }
-    if ($action === 'file-delete') { editor_delete_media_file($contentDir, 'files', (string) ($payload['path'] ?? '')); return; }
-    if ($action === 'file-rename') { editor_rename_media_file($contentDir, 'files', (string) ($payload['path'] ?? ''), (string) ($payload['newName'] ?? '')); return; }
+    foreach (['image' => 'images', 'file' => 'files'] as $prefix => $subdir) {
+        if ($action === $prefix . '-create-folder') { editor_create_media_folder($contentDir, $subdir, (string) ($payload['path'] ?? '')); return; }
+        if ($action === $prefix . '-delete-folder') { editor_delete_media_folder($contentDir, $subdir, (string) ($payload['path'] ?? '')); return; }
+        if ($action === $prefix . '-move')          { editor_move_media_file($contentDir, $subdir, (string) ($payload['from'] ?? ''), (string) ($payload['to'] ?? '')); return; }
+        if ($action === $prefix . '-delete')        { editor_delete_media_file($contentDir, $subdir, (string) ($payload['path'] ?? '')); return; }
+        if ($action === $prefix . '-rename')        { editor_rename_media_file($contentDir, $subdir, (string) ($payload['path'] ?? ''), (string) ($payload['newName'] ?? '')); return; }
+    }
 
     // Check if a media file (image or generic file) can be safely deleted
     // by verifying it is not referenced in any .md page

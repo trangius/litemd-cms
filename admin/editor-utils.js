@@ -140,25 +140,28 @@
     }
 
     // ----------------------------------------------------------------------------
-    // Shared delete-with-safety-check flow for media files (images and generic
-    // files). Checks each path via media-delete-check, alerts about blocked ones,
-    // confirms with the user, then deletes the safe ones. Returns the array of
-    // successfully deleted paths so callers can update their UI.
+    // Generic delete-with-safety-check flow. Checks each path via a safety-check
+    // API action, alerts about blocked ones, confirms with the user, then deletes
+    // the safe ones. Returns the array of successfully deleted paths.
     //
-    //   subdir:       "images" or "files"
-    //   deleteAction: API action name for the actual delete (e.g. "image-delete")
-    //   paths:        array of relative paths to delete
-    //   label:        human-readable noun for messages (e.g. "image", "file")
+    //   checkAction:       API action for the pre-delete safety check
+    //   deleteAction:      API action for the actual delete
+    //   paths:             array of relative paths to delete
+    //   label:             human-readable noun for messages (e.g. "page", "image")
+    //   confirmNote:       text shown after the file list (e.g. "A backup will be created.")
+    //   extraCheckPayload: optional object merged into the check payload (e.g. { subdir: "images" })
     // ----------------------------------------------------------------------------
-    async function deleteMediaWithCheck(subdir, deleteAction, paths, label) {
+    async function deleteWithCheck(checkAction, deleteAction, paths, label, confirmNote, extraCheckPayload) {
         if (!paths || paths.length === 0) return [];
 
-        // Phase 1: check each path for references in .md pages
+        // Phase 1: check each path for references
         var blocked = [];
         var safe = [];
         for (var i = 0; i < paths.length; i++) {
             try {
-                await apiPost("media-delete-check", { path: paths[i], subdir: subdir, csrf: config.csrfToken || "" });
+                var payload = { path: paths[i], csrf: config.csrfToken || "" };
+                if (extraCheckPayload) Object.assign(payload, extraCheckPayload);
+                await apiPost(checkAction, payload);
                 safe.push(paths[i]);
             } catch (err) {
                 blocked.push(paths[i].split("/").pop() + ": " + (err.message || "Cannot delete"));
@@ -174,9 +177,10 @@
         // Phase 2: confirm deletion of safe files
         var noun = safe.length === 1 ? label : label + "s";
         var names = safe.map(function (p) { return p.split("/").pop(); });
+        var note = confirmNote || "This cannot be undone.";
         var msg = safe.length === 1
-            ? "Delete \"" + names[0] + "\"? This cannot be undone."
-            : "Delete " + safe.length + " " + noun + "?\n\n" + names.join("\n") + "\n\nThis cannot be undone.";
+            ? "Delete \"" + names[0] + "\"? " + note
+            : "Delete " + safe.length + " " + noun + "?\n\n" + names.join("\n") + "\n\n" + note;
         if (!window.confirm(msg)) return [];
 
         // Phase 3: delete each safe file
@@ -191,6 +195,13 @@
         }
 
         return deleted;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Convenience wrapper for media files (images and generic files).
+    // ----------------------------------------------------------------------------
+    function deleteMediaWithCheck(subdir, deleteAction, paths, label) {
+        return deleteWithCheck("media-delete-check", deleteAction, paths, label, "This cannot be undone.", { subdir: subdir });
     }
 
     // ----------------------------------------------------------------------------
@@ -557,6 +568,7 @@
         apiPost: apiPost,
         handleError: handleError,
         formatSize: formatSize,
+        deleteWithCheck: deleteWithCheck,
         deleteMediaWithCheck: deleteMediaWithCheck,
         renameMediaFile: renameMediaFile,
         uploadMedia: uploadMedia,

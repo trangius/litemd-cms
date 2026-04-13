@@ -16,18 +16,11 @@ $pageConfigFn = function () use (&$basePath) {
     \LiteMD\Theme::initFromConfig();
     $extraCssHrefs = \LiteMD\Theme::collectCssHrefs($prefix, true);
 
-    // Check if the user wants dark mode in the preview AND the theme supports it
-    $siteConfig = \LiteMD\Config::load();
-    $wantsDark = !empty($siteConfig['preview_dark_mode']);
-    $themeHasDark = !empty(\LiteMD\Theme::darkDefaults())
-                 || !empty(\LiteMD\Theme::darkDesignOverrides());
-    $previewDark = $wantsDark && $themeHasDark;
-
     return [
         'previewCssHref' => $prefix . '/assets/css/styles.css',
         'previewBaseHref' => $basePath === '' ? '/' : $basePath . '/',
         'previewExtraCssHrefs' => $extraCssHrefs,
-        'previewDarkMode' => $previewDark,
+        'previewDarkMode' => \LiteMD\Theme::isPreviewDarkMode(),
         'imagesBaseUrl' => $prefix . '/content/images/',
         'filesBaseUrl' => $prefix . '/content/files/',
     ];
