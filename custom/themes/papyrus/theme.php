@@ -3,6 +3,7 @@
 // Serif everywhere, sharp small radius, vintage book feel. Pairs with custom.css
 // that adds drop shadows, decorative heading borders, and serif italic emphasis.
 return [
+    'description'    => 'Vintage book feel — burnt-orange accents on warm cream with serif type.',
     'primary_base'   => '#b8651f',                       // burnt orange accent
     'primary_dark'   => '#934f15',                       // hover variant
     'primary_light'  => '#d68b46',                       // softer variant

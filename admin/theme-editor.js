@@ -101,6 +101,14 @@
             name.textContent = theme.name;
             card.appendChild(name);
 
+            // Theme description
+            if (theme.description) {
+                var desc = document.createElement("div");
+                desc.className = "theme-card-desc";
+                desc.textContent = theme.description;
+                card.appendChild(desc);
+            }
+
             // Light mode swatches
             var swatchKeys = ["primary_base", "text", "background", "background_alt", "border"];
 

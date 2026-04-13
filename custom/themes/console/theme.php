@@ -9,6 +9,7 @@
 // assets/css/custom.css and kicks in when the site's day/night toggle adds
 // the theme-dark class to <body>. The papyrus theme uses the same pattern.
 return [
+    'description'    => 'Terminal-inspired — monospace everywhere, sharp corners, green accents.',
     'primary_base'   => '#047857',                                              // dark green accent — readable on light bg
     'primary_dark'   => '#065f46',                                              // hover variant
     'primary_light'  => '#10b981',                                              // brighter green

@@ -3,6 +3,7 @@
 // active theme in config.php gives an obvious visual change. Copy this folder
 // to make your own theme.
 return [
+    'description'    => 'Bright and airy — teal-cyan accents on pale sky with rounded corners.',
     'primary_base'   => '#0e7490',                          // teal-cyan accent
     'primary_dark'   => '#0c5e75',                          // hover/active variant
     'primary_light'  => '#22b6d6',                          // softer variant

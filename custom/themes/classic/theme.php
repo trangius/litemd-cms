@@ -3,6 +3,7 @@
 // system sans-serif body text. A neutral starting point that works well for most
 // content sites.
 return [
+    'description'    => 'Clean and neutral — muted blue-gray accents with serif headings.',
     'primary_base'   => '#637cad',                          // muted blue-gray accent
     'primary_dark'   => '#4d629a',                          // hover variant
     'primary_light'  => '#8396bd',                          // softer variant

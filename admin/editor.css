@@ -2652,8 +2652,14 @@ body {
 /* Theme name heading inside card */
 .theme-card-name {
     font-weight: 600;
-    margin-bottom: 0.4rem;
+    margin-bottom: 0.15rem;
     text-transform: capitalize;
+}
+.theme-card-desc {
+    font-size: 0.72rem;
+    color: #6c7a89;
+    margin-bottom: 0.4rem;
+    line-height: 1.3;
 }
 
 /* Color swatch row showing key theme colors */

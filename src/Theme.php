@@ -91,11 +91,18 @@ final class Theme
                 }
             }
 
+            // Pull description out of tokens (it's metadata, not a CSS token)
+            $description = '';
+            if (isset($tokens['description']) && is_string($tokens['description'])) {
+                $description = $tokens['description'];
+                unset($tokens['description']);
+            }
+
             // Parse dark mode tokens from custom.css if it exists
             $customCss = $path . '/assets/css/custom.css';
             $darkTokens = self::extractCssVarBlock(self::readFile($customCss), 'body.theme-dark');
 
-            $themes[] = ['name' => $entry, 'tokens' => $tokens, 'dark' => $darkTokens];
+            $themes[] = ['name' => $entry, 'description' => $description, 'tokens' => $tokens, 'dark' => $darkTokens];
         }
 
         // Sort alphabetically by name
@@ -123,7 +130,12 @@ final class Theme
             return [];
         }
         $tokens = require $file;
-        return is_array($tokens) ? $tokens : [];
+        if (!is_array($tokens)) {
+            return [];
+        }
+        // Strip metadata keys that aren't CSS tokens
+        unset($tokens['description']);
+        return $tokens;
     }
 
     // ----------------------------------------------------------------------------
