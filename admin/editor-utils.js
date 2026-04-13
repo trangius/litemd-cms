@@ -362,11 +362,58 @@
         }
     }
 
-    // Run user menu init when DOM is ready
-    if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", initUserMenu);
-    } else {
+    // ----------------------------------------------------------------------------
+    // Initialize overflow detection and scroll arrows for the admin top nav bar.
+    // Shows/hides left and right chevron buttons based on the scrollable track's
+    // scroll position. Attaches listeners for scroll, resize, and click events.
+    // ----------------------------------------------------------------------------
+    function initTopnavOverflow() {
+        var track = document.querySelector(".topnav-track");
+        if (!track) return;
+
+        var leftBtn = document.querySelector(".topnav-arrow--left");
+        var rightBtn = document.querySelector(".topnav-arrow--right");
+        if (!leftBtn || !rightBtn) return;
+
+        var scrollAmount = 150;
+
+        // Show or hide each arrow based on the track's current scroll position
+        function updateArrows() {
+            var scrollLeft = Math.round(track.scrollLeft);
+            var maxScroll = track.scrollWidth - track.clientWidth;
+            leftBtn.hidden = scrollLeft <= 1;
+            rightBtn.hidden = maxScroll - scrollLeft <= 1;
+        }
+
+        leftBtn.addEventListener("click", function () {
+            track.scrollBy({ left: -scrollAmount, behavior: "smooth" });
+        });
+
+        rightBtn.addEventListener("click", function () {
+            track.scrollBy({ left: scrollAmount, behavior: "smooth" });
+        });
+
+        track.addEventListener("scroll", updateArrows, { passive: true });
+
+        // Debounced resize handler — viewport changes can affect overflow
+        var resizeTimer;
+        window.addEventListener("resize", function () {
+            clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(updateArrows, 100);
+        });
+
+        updateArrows();
+    }
+
+    // Run auto-init functions when DOM is ready
+    function onReady() {
         initUserMenu();
+        initTopnavOverflow();
+    }
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", onReady);
+    } else {
+        onReady();
     }
 
     // -----------------------------------------------------------------------
@@ -500,5 +547,6 @@
         bindModalClose: bindModalClose,
         renderPasswordInput: renderPasswordInput,
         initTabSwitcher: initTabSwitcher,
+        initTopnavOverflow: initTopnavOverflow,
     };
 })();

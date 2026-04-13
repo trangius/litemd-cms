@@ -827,3 +827,30 @@ function editor_delete_media_folder(string $contentDir, string $subdir, string $
     editor_log('Deleted ' . $logLabel . ' ' . $path);
     editor_json_response(['ok' => true, 'path' => $path]);
 }
+
+// ----------------------------------------------------------------------------
+// Register a plugin nav tab for the admin top navigation bar.
+// Called by plugins during their register() phase. Each tab needs:
+//   slug  — URL segment (becomes the href and $activeTab value)
+//   label — display text
+//   icon  — SVG inner content for a 20×20 viewBox (same format as core tabs)
+//   role  — minimum role required: 'editor' (default), 'admin', or 'superadmin'
+// ----------------------------------------------------------------------------
+function editor_register_nav_tab(array $tab): void
+{
+    global $_editor_plugin_nav_tabs;
+    if (!isset($_editor_plugin_nav_tabs)) {
+        $_editor_plugin_nav_tabs = [];
+    }
+    $_editor_plugin_nav_tabs[] = $tab;
+}
+
+// ----------------------------------------------------------------------------
+// Return all registered plugin nav tabs. Used by topnav.php to merge plugin
+// tabs into the navigation bar after the core tabs.
+// ----------------------------------------------------------------------------
+function editor_get_plugin_nav_tabs(): array
+{
+    global $_editor_plugin_nav_tabs;
+    return $_editor_plugin_nav_tabs ?? [];
+}

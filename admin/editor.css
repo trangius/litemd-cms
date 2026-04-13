@@ -44,12 +44,35 @@ body {
     border-radius: 4px;
 }
 
+/* --- Top navigation bar with scrollable track and pinned Help --- */
 .editor-topnav {
     display: flex;
-    gap: 0.4rem;
-    padding: 0.65rem 1.25rem;
+    align-items: center;
+    gap: 0;
+    padding: 0.65rem 0;
     background: #f0f3f8;
     border-bottom: 1px solid #d5d8de;
+}
+
+/* Scrollable track holds core + plugin tabs (everything except Help) */
+.topnav-track {
+    display: flex;
+    gap: 0.4rem;
+    overflow-x: auto;
+    scroll-behavior: smooth;
+    flex: 1;
+    min-width: 0;
+    padding: 0 0.25rem;
+    scrollbar-width: none;           /* Firefox */
+}
+.topnav-track::-webkit-scrollbar {
+    display: none;                   /* Chrome / Safari / Edge */
+}
+
+/* Prevent tabs from shrinking or wrapping inside the track */
+.topnav-track .topnav-btn {
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .topnav-btn {
@@ -76,6 +99,43 @@ body {
     background: #0f62fe;
     border-color: #0f62fe;
     color: #fff;
+}
+
+/* Scroll arrows — small circular chevron buttons on each side of the track */
+.topnav-arrow {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    flex-shrink: 0;
+    border: 1px solid #c4c9d4;
+    background: #fff;
+    border-radius: 999px;
+    color: #616e7c;
+    cursor: pointer;
+    padding: 0;
+}
+.topnav-arrow:hover {
+    background: #e8ecf2;
+    color: #1f2933;
+}
+.topnav-arrow--left {
+    margin-left: 1.25rem;
+    margin-right: 0.25rem;
+}
+.topnav-arrow--right {
+    margin-right: 0.25rem;
+}
+.topnav-arrow[hidden] {
+    display: none;
+}
+
+/* Help pinned to the far right, always visible */
+.topnav-btn--pinned {
+    margin-left: auto;
+    margin-right: 1.25rem;
+    flex-shrink: 0;
 }
 
 .editor-layout {
