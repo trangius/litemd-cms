@@ -22,6 +22,8 @@ custom/themes/*
 !custom/themes/classic/**
 !custom/themes/console/
 !custom/themes/console/**
+!custom/themes/inverted/
+!custom/themes/inverted/**
 # design-overrides.css is per-site visual customization managed through the admin UI
 custom/themes/*/design-overrides.css
 .claude/

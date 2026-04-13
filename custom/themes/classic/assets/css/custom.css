@@ -15,14 +15,14 @@
     --border-radius:  4px;
 }
 
-/* Dark mode palette — soft blue tones on deep navy */
+/* Dark mode palette — warm blue tones on deep charcoal */
 body.theme-dark {
-    --primary-base:   #a3b9ff;   /* brighter blue for dark backgrounds */
-    --primary-dark:   #8296d6;   /* hover variant */
-    --primary-light:  #c5d4ff;   /* softer variant */
-    --text:           #e5e7eb;   /* near-white body text */
+    --primary-base:   #94a8c8;   /* warm dusty blue for dark backgrounds */
+    --primary-dark:   #8195b3;   /* hover variant */
+    --primary-light:  #b0bdd2;   /* softer warm-blue variant */
+    --text:           #ddd8d3;   /* warm off-white body text */
     --text-light:     #9ca3af;   /* muted gray for hints */
-    --background:     #0f172a;   /* deep navy page background */
-    --background-alt: #1f2937;   /* slightly lighter for panels */
-    --border:         rgba(255, 255, 255, 0.15);   /* translucent white borders */
+    --background:     #0a0e17;   /* very deep charcoal */
+    --background-alt: #141a26;   /* slightly lighter for panels */
+    --border:         rgba(255, 255, 255, 0.12);   /* translucent white borders */
 }
