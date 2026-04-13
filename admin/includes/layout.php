@@ -102,7 +102,6 @@ $editorConfig = array_merge([
         </header>
 
         <?php include __DIR__ . '/topnav.php'; ?>
-<!-- PLUGIN SLOT: admin-nav (plugin admin pages added to topnav via Plugin::adminPages()) -->
 
         <?php if (isset($pageContent)) $pageContent(); ?>
 
@@ -118,6 +117,10 @@ $editorConfig = array_merge([
 <?php foreach (($pageScripts ?? []) as $script): ?>
     <script src="<?= htmlspecialchars($script, ENT_QUOTES, 'UTF-8') ?>"<?= str_ends_with($script, '-editor.js') ? ' defer' : '' ?>></script>
 <?php endforeach; ?>
-<!-- PLUGIN SLOT: admin-body-end (plugin admin JS) -->
+<?php
+    // Plugin admin JS
+    foreach (\LiteMD\Plugin::assets('js') as $jsUrl): ?>
+    <script src="<?= htmlspecialchars($jsUrl, ENT_QUOTES, 'UTF-8') ?>"></script>
+<?php endforeach; ?>
 </body>
 </html>

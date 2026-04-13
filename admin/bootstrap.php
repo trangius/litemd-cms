@@ -2,11 +2,13 @@
 
 declare(strict_types=1);
 
-// Load polyfills, site config, and shared utilities
+// Load polyfills, site config, plugin system, and shared utilities
 require_once dirname(__DIR__) . '/src/polyfills.php';
 require_once dirname(__DIR__) . '/src/Config.php';
 require_once dirname(__DIR__) . '/src/BasePath.php';
 require_once dirname(__DIR__) . '/src/Http.php';
+require_once dirname(__DIR__) . '/src/Plugin.php';
+require_once dirname(__DIR__) . '/src/PluginLoader.php';
 
 // ----------------------------------------------------------------------------
 // Return the absolute path to the project root directory (one level up from admin/).
@@ -846,11 +848,23 @@ function editor_register_nav_tab(array $tab): void
 }
 
 // ----------------------------------------------------------------------------
-// Return all registered plugin nav tabs. Used by topnav.php to merge plugin
-// tabs into the navigation bar after the core tabs.
+// Return all registered plugin nav tabs. Merges manually registered tabs with
+// any admin pages plugins added via Plugin::addAdminPage().
 // ----------------------------------------------------------------------------
 function editor_get_plugin_nav_tabs(): array
 {
     global $_editor_plugin_nav_tabs;
-    return $_editor_plugin_nav_tabs ?? [];
+    $tabs = $_editor_plugin_nav_tabs ?? [];
+
+    // Pull in admin pages registered by plugins through the plugin system
+    foreach (\LiteMD\Plugin::adminPages() as $page) {
+        $tabs[] = [
+            'slug'  => 'plugin-page?slug=' . urlencode($page['slug'] ?? ''),
+            'label' => $page['label'] ?? $page['slug'] ?? 'Plugin',
+            'icon'  => $page['icon'] ?? '',
+            'role'  => $page['role'] ?? 'admin',
+        ];
+    }
+
+    return $tabs;
 }
