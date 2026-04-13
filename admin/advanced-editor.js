@@ -51,7 +51,11 @@
                 document.querySelectorAll("#settings-form [data-key]").forEach(function (input) {
                     var key = input.getAttribute("data-key");
                     if (settings[key] !== undefined && settings[key] !== null) {
-                        input.value = settings[key];
+                        if (input.type === "checkbox") {
+                            input.checked = !!settings[key];
+                        } else {
+                            input.value = settings[key];
+                        }
                     }
                 });
                 state.settingsLoaded = true;
@@ -76,17 +80,24 @@
         var settings = {};
         document.querySelectorAll("#settings-form [data-key]").forEach(function (input) {
             var key = input.getAttribute("data-key");
-            var val = input.value;
-            // Convert numeric fields
-            if (input.type === "number" && val !== "") {
-                val = parseInt(val, 10);
-                if (isNaN(val)) val = input.value;
+            var val;
+            if (input.type === "checkbox") {
+                val = input.checked ? 1 : 0;
+            } else {
+                val = input.value;
+                // Convert numeric fields
+                if (input.type === "number" && val !== "") {
+                    val = parseInt(val, 10);
+                    if (isNaN(val)) val = input.value;
+                }
             }
             settings[key] = val;
         });
 
         Utils.apiPost("advanced-settings-save", { settings: settings, csrf: config.csrfToken || "" })
             .then(function () {
+                // Reload the page so preview iframes pick up the new dark mode setting
+                window.location.reload();
             })
             .catch(function (err) {
                 Utils.setStatus("Failed to save settings: " + err.message, "error");

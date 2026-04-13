@@ -20,6 +20,17 @@ $pageDesc = 'Site settings, theme management, and admin users.';
 $activeTab = 'advanced';
 $pageScripts = ['theme-editor.js', 'advanced-editor.js'];
 
+// Pass preview dark mode flag so preview iframes can be forced light/dark
+$pageConfigFn = function () {
+    require_once dirname(__DIR__) . '/src/Theme.php';
+    \LiteMD\Theme::initFromConfig();
+    $siteConfig = \LiteMD\Config::load();
+    $wantsDark = !empty($siteConfig['preview_dark_mode']);
+    $themeHasDark = !empty(\LiteMD\Theme::darkDefaults())
+                 || !empty(\LiteMD\Theme::darkDesignOverrides());
+    return ['previewDarkMode' => $wantsDark && $themeHasDark];
+};
+
 $pageContent = function () use ($currentUserRole) {
 ?>
         <!-- Sub-tab navigation -->
@@ -62,6 +73,12 @@ $pageContent = function () use ($currentUserRole) {
                             <input type="number" id="setting-max_log_lines" class="advanced-input advanced-input-short" data-key="max_log_lines">
                             <span class="advanced-hint">Editor log line limit. -1 for unlimited.</span>
                         </label>
+
+                        <label class="advanced-field" style="flex-direction:row;align-items:center;gap:0.5rem">
+                            <input type="checkbox" id="setting-preview_dark_mode" data-key="preview_dark_mode" style="width:auto">
+                            <span class="advanced-label" style="text-transform:none;letter-spacing:0">Prefer dark mode in preview</span>
+                        </label>
+                        <span class="advanced-hint" style="margin-top:-0.75rem">Only applies if the active theme supports dark mode.</span>
 
                         <div class="advanced-actions">
                             <button class="advanced-btn advanced-btn-primary" id="settings-save">Save Settings</button>

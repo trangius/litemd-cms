@@ -417,7 +417,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
     if ($action === 'advanced-settings-save') {
         editor_require_role('admin', 'superadmin');
         $newSettings = (array) ($payload['settings'] ?? []);
-        $allowedKeys = ['site_name', 'storage_prefix', 'max_backups', 'max_log_lines'];
+        $allowedKeys = ['site_name', 'storage_prefix', 'max_backups', 'max_log_lines', 'preview_dark_mode'];
 
         save_config($contentDir, function (array &$existing) use ($allowedKeys, $newSettings) {
             foreach ($allowedKeys as $key) {
@@ -1065,10 +1065,11 @@ function handle_get_action(string $action, string $contentDir): void
         editor_require_role('admin', 'superadmin');
         $config = \LiteMD\Config::load();
         $editable = [
-            'site_name'      => $config['site_name'] ?? '',
-            'storage_prefix' => $config['storage_prefix'] ?? 'litemd',
-            'max_backups'    => $config['max_backups'] ?? -1,
-            'max_log_lines'  => $config['max_log_lines'] ?? -1,
+            'site_name'          => $config['site_name'] ?? '',
+            'storage_prefix'     => $config['storage_prefix'] ?? 'litemd',
+            'max_backups'        => $config['max_backups'] ?? -1,
+            'max_log_lines'      => $config['max_log_lines'] ?? -1,
+            'preview_dark_mode'  => $config['preview_dark_mode'] ?? 0,
         ];
         editor_json_response(['ok' => true, 'settings' => $editable]);
         return;

@@ -194,23 +194,39 @@
     // a short-lived preview token, then sets the iframe src. Used by both
     // the Themes browser and the Customize tab.
     // -----------------------------------------------------------------------
+    // After a preview iframe loads, force theme-dark on or off based on the
+    // preview_dark_mode setting so it doesn't inherit the visitor's preference.
+    // Uses { once: true } so repeated loadPreview calls don't stack listeners.
+    function syncPreviewDarkMode(iframe) {
+        if (!iframe) return;
+        iframe.addEventListener("load", function () {
+            try {
+                var body = iframe.contentDocument && iframe.contentDocument.body;
+                if (body) {
+                    body.classList.toggle("theme-dark", !!config.previewDarkMode);
+                }
+            } catch (e) { /* cross-origin — ignore */ }
+        }, { once: true });
+    }
+
     function loadPreview(iframeId, themeName) {
         // Skip if no theme name — avoids "Invalid theme name" API error
         if (!themeName) {
             var iframe = document.getElementById(iframeId);
-            if (iframe) iframe.src = "../";
+            if (iframe) { syncPreviewDarkMode(iframe); iframe.src = "../"; }
             return;
         }
         Utils.apiGet({ action: "theme-preview-token", theme: themeName })
             .then(function (data) {
                 var iframe = document.getElementById(iframeId);
                 if (iframe) {
+                    syncPreviewDarkMode(iframe);
                     iframe.src = "../?_preview_theme=" + encodeURIComponent(themeName) + "&_pt=" + encodeURIComponent(data.token);
                 }
             })
             .catch(function () {
                 var iframe = document.getElementById(iframeId);
-                if (iframe) iframe.src = "../";
+                if (iframe) { syncPreviewDarkMode(iframe); iframe.src = "../"; }
             });
     }
 
