@@ -413,34 +413,14 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         editor_require_role('admin', 'superadmin');
         $newSettings = (array) ($payload['settings'] ?? []);
         $allowedKeys = ['site_name', 'storage_prefix', 'max_backups', 'max_log_lines'];
-        $configFile = dirname($contentDir) . '/config.php';
 
-        // Load existing config to preserve non-editable keys
-        $existing = is_file($configFile) ? (array) require $configFile : [];
-        foreach ($allowedKeys as $key) {
-            if (array_key_exists($key, $newSettings)) {
-                $existing[$key] = $newSettings[$key];
+        save_config($contentDir, function (array &$existing) use ($allowedKeys, $newSettings) {
+            foreach ($allowedKeys as $key) {
+                if (array_key_exists($key, $newSettings)) {
+                    $existing[$key] = $newSettings[$key];
+                }
             }
-        }
-
-        // Snapshot config.php before overwriting so a bad save can be recovered
-        if (is_file($configFile)) {
-            $backupDir = rtrim($contentDir, '/') . '/.backups';
-            if (!is_dir($backupDir)) {
-                mkdir($backupDir, 0775, true);
-            }
-            $timestamp = date('Ymd-His');
-            copy($configFile, $backupDir . '/config--' . $timestamp . '.php.bak');
-        }
-
-        // Write config.php with PHP array export
-        $export = "<?php\n\nreturn " . var_export_short($existing) . ";\n";
-        if (!write_atomic($configFile, $export)) {
-            editor_error_response('Could not write config.php.', 500);
-            return;
-        }
-        editor_log('Updated site settings');
-        editor_json_response(['ok' => true]);
+        }, 'Updated site settings');
         return;
     }
 
@@ -458,19 +438,17 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         return;
     }
 
-    // Save visual design overrides to design.json for the active theme.
+    // Save visual design overrides as a generated design-overrides.css file.
     // Only the 11 known token keys are accepted; everything else is dropped.
+    // Save visual design overrides as a generated design-overrides.css file.
+    // Accepts light token keys and dark_ prefixed color keys in the payload.
     if ($action === 'advanced-design-save') {
         editor_require_role('admin', 'superadmin');
-        \LiteMD\Theme::setActive(
-            is_string(\LiteMD\Config::get('theme'))
-                ? (string) \LiteMD\Config::get('theme')
-                : null
-        );
+        ensure_active_theme();
         $overrides = (array) ($payload['overrides'] ?? []);
 
-        // Whitelist: only the known token keys are accepted
-        $allowed = [
+        // Whitelist: light tokens + dark_ prefixed color tokens
+        $allowedLight = [
             'primary_base', 'primary_dark', 'primary_light',
             'text', 'text_light',
             'background', 'background_alt',
@@ -478,22 +456,38 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             'font_heading', 'font_body',
             'border_radius',
         ];
-        $clean = [];
-        foreach ($allowed as $key) {
+        $allowedDark = [
+            'dark_primary_base', 'dark_primary_dark', 'dark_primary_light',
+            'dark_text', 'dark_text_light',
+            'dark_background', 'dark_background_alt',
+            'dark_border',
+        ];
+
+        // Split into light and dark arrays, sanitize
+        $light = [];
+        foreach ($allowedLight as $key) {
             if (isset($overrides[$key]) && is_string($overrides[$key]) && $overrides[$key] !== '') {
-                $clean[$key] = str_replace(['<', '>'], '', $overrides[$key]);
+                $light[$key] = str_replace(['<', '>'], '', $overrides[$key]);
+            }
+        }
+        $dark = [];
+        foreach ($allowedDark as $key) {
+            if (isset($overrides[$key]) && is_string($overrides[$key]) && $overrides[$key] !== '') {
+                // Strip dark_ prefix for the CSS builder
+                $dark[substr($key, 5)] = str_replace(['<', '>'], '', $overrides[$key]);
             }
         }
 
+        // Generate and write design-overrides.css
         $path = \LiteMD\Theme::designPath();
         $dir  = dirname($path);
         if (!is_dir($dir) && !mkdir($dir, 0775, true)) {
-            editor_error_response('Could not create directory for design.json.', 500);
+            editor_error_response('Could not create directory for design-overrides.css.', 500);
             return;
         }
-        $json = json_encode($clean, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        if (!write_atomic($path, $json)) {
-            editor_error_response('Could not write design.json.', 500);
+        $css = \LiteMD\Theme::buildOverrideCss($light, $dark);
+        if (!write_atomic($path, $css)) {
+            editor_error_response('Could not write design-overrides.css.', 500);
             return;
         }
         editor_log('Updated design tokens');
@@ -501,18 +495,14 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         return;
     }
 
-    // Reset visual design overrides by deleting design.json for the active theme.
+    // Reset visual design overrides by deleting design-overrides.css.
     if ($action === 'advanced-design-reset') {
         editor_require_role('admin', 'superadmin');
-        \LiteMD\Theme::setActive(
-            is_string(\LiteMD\Config::get('theme'))
-                ? (string) \LiteMD\Config::get('theme')
-                : null
-        );
+        ensure_active_theme();
         $path = \LiteMD\Theme::designPath();
         if (is_file($path)) {
             if (!unlink($path)) {
-                editor_error_response('Could not delete design.json.', 500);
+                editor_error_response('Could not delete design-overrides.css.', 500);
                 return;
             }
         }
@@ -540,28 +530,9 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             return;
         }
 
-        // Load existing config, set theme key, write back
-        $configFile = dirname($contentDir) . '/config.php';
-        $existing = is_file($configFile) ? (array) require $configFile : [];
-        $existing['theme'] = $themeName;
-
-        // Backup config.php before overwriting
-        if (is_file($configFile)) {
-            $backupDir = rtrim($contentDir, '/') . '/.backups';
-            if (!is_dir($backupDir)) {
-                mkdir($backupDir, 0775, true);
-            }
-            $timestamp = date('Ymd-His');
-            copy($configFile, $backupDir . '/config--' . $timestamp . '.php.bak');
-        }
-
-        $export = "<?php\n\nreturn " . var_export_short($existing) . ";\n";
-        if (!write_atomic($configFile, $export)) {
-            editor_error_response('Could not write config.php.', 500);
-            return;
-        }
-        editor_log('Activated theme: ' . $themeName);
-        editor_json_response(['ok' => true]);
+        save_config($contentDir, function (array &$existing) use ($themeName) {
+            $existing['theme'] = $themeName;
+        }, 'Activated theme: ' . $themeName);
         return;
     }
 
@@ -1110,20 +1081,21 @@ function handle_get_action(string $action, string $contentDir): void
     // Return the active theme's default tokens, user design overrides, and the
     // Google Font map so the admin Design tab can render controls with defaults,
     // current values, and font preview loading.
+    // Return light/dark defaults and overrides, parsed from CSS files.
+    // Light defaults come from theme.php, dark defaults from the theme's
+    // custom.css. Overrides come from design-overrides.css.
     if ($action === 'advanced-design-get') {
         editor_require_role('admin', 'superadmin');
-        \LiteMD\Theme::setActive(
-            is_string(\LiteMD\Config::get('theme'))
-                ? (string) \LiteMD\Config::get('theme')
-                : null
-        );
+        ensure_active_theme();
         editor_json_response([
-            'ok'          => true,
-            'theme'       => \LiteMD\Theme::getActive(),
-            'defaults'    => \LiteMD\Theme::tokens(),
-            'overrides'   => \LiteMD\Theme::designOverrides(),
-            'fontOptions' => \LiteMD\Theme::fontOptions(),
-            'googleFonts' => \LiteMD\Theme::googleFontList(),
+            'ok'            => true,
+            'theme'         => \LiteMD\Theme::getActive(),
+            'defaults'      => \LiteMD\Theme::tokens(),
+            'overrides'     => \LiteMD\Theme::designOverrides(),
+            'darkDefaults'  => \LiteMD\Theme::darkDefaults(),
+            'darkOverrides' => \LiteMD\Theme::darkDesignOverrides(),
+            'fontOptions'   => \LiteMD\Theme::fontOptions(),
+            'googleFonts'   => \LiteMD\Theme::googleFontList(),
         ]);
         return;
     }
@@ -1131,11 +1103,7 @@ function handle_get_action(string $action, string $contentDir): void
     // Return all installed themes with their tokens and the active theme name.
     if ($action === 'themes-list') {
         editor_require_role('admin', 'superadmin');
-        \LiteMD\Theme::setActive(
-            is_string(\LiteMD\Config::get('theme'))
-                ? (string) \LiteMD\Config::get('theme')
-                : null
-        );
+        ensure_active_theme();
         editor_json_response([
             'ok'     => true,
             'themes' => \LiteMD\Theme::listAll(),
@@ -1621,6 +1589,50 @@ function write_atomic(string $absolutePath, string $content): bool
     }
 
     return true;
+}
+
+// ----------------------------------------------------------------------------
+// Set the active theme from config.php. Called by any endpoint that needs
+// theme-aware data (design tokens, theme list, etc.). Extracted to avoid
+// repeating the Config::get + type-check pattern in every handler.
+// ----------------------------------------------------------------------------
+function ensure_active_theme(): void
+{
+    \LiteMD\Theme::setActive(
+        is_string(\LiteMD\Config::get('theme'))
+            ? (string) \LiteMD\Config::get('theme')
+            : null
+    );
+}
+
+// ----------------------------------------------------------------------------
+// Load config.php, apply a callback to modify it, back it up, and write
+// the updated array back. Used by settings-save and theme-activate to
+// avoid duplicating the load-backup-write cycle.
+// ----------------------------------------------------------------------------
+function save_config(string $contentDir, callable $modify, string $logMessage): void
+{
+    $configFile = dirname($contentDir) . '/config.php';
+    $existing = is_file($configFile) ? (array) require $configFile : [];
+    $modify($existing);
+
+    // Backup config.php before overwriting
+    if (is_file($configFile)) {
+        $backupDir = rtrim($contentDir, '/') . '/.backups';
+        if (!is_dir($backupDir)) {
+            mkdir($backupDir, 0775, true);
+        }
+        $timestamp = date('Ymd-His');
+        copy($configFile, $backupDir . '/config--' . $timestamp . '.php.bak');
+    }
+
+    $export = "<?php\n\nreturn " . var_export_short($existing) . ";\n";
+    if (!write_atomic($configFile, $export)) {
+        editor_error_response('Could not write config.php.', 500);
+        return;
+    }
+    editor_log($logMessage);
+    editor_json_response(['ok' => true]);
 }
 
 // ----------------------------------------------------------------------------

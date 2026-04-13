@@ -369,6 +369,52 @@
         initUserMenu();
     }
 
+    // -----------------------------------------------------------------------
+    // Generic tab switcher. Binds click handlers to buttons matching
+    // btnSelector, toggles panels matching panelSelector by id convention,
+    // and persists the active tab to localStorage. Returns a function that
+    // restores the last-active tab (or returns false if none was saved).
+    //
+    // Parameters:
+    //   btnSelector   — CSS selector for tab buttons (e.g. ".advanced-tab")
+    //   panelSelector — CSS selector for panels (e.g. ".advanced-panel")
+    //   tabAttr       — data attribute on buttons (e.g. "data-tab")
+    //   panelPrefix   — id prefix on panels (e.g. "panel-")
+    //   storageKey    — localStorage key for persisting the active tab
+    //   onSwitch      — callback(target) called after each tab switch
+    // -----------------------------------------------------------------------
+    function initTabSwitcher(opts) {
+        var tabButtons = document.querySelectorAll(opts.btnSelector);
+        tabButtons.forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                var target = btn.getAttribute(opts.tabAttr);
+
+                tabButtons.forEach(function (b) { b.classList.remove("is-active"); });
+                btn.classList.add("is-active");
+
+                document.querySelectorAll(opts.panelSelector).forEach(function (panel) {
+                    panel.hidden = panel.id !== opts.panelPrefix + target;
+                });
+
+                try { localStorage.setItem(opts.storageKey, target); } catch (e) {}
+
+                if (opts.onSwitch) opts.onSwitch(target);
+            });
+        });
+
+        // Return a restore function that clicks the last-saved tab
+        return function restore() {
+            try {
+                var saved = localStorage.getItem(opts.storageKey);
+                if (saved) {
+                    var btn = document.querySelector(opts.btnSelector + "[" + opts.tabAttr + '="' + saved + '"]');
+                    if (btn) { btn.click(); return true; }
+                }
+            } catch (e) {}
+            return false;
+        };
+    }
+
     // Expose as globals
     window.EditorUtils = {
         escapeHtml: escapeHtml,
@@ -380,5 +426,6 @@
         deleteMediaWithCheck: deleteMediaWithCheck,
         renameMediaFile: renameMediaFile,
         renderPasswordInput: renderPasswordInput,
+        initTabSwitcher: initTabSwitcher,
     };
 })();

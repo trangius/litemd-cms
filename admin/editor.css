@@ -2430,6 +2430,37 @@ body {
     grid-template-columns: repeat(2, 1fr);
 }
 
+/* Single column for narrow sidebar context */
+.design-grid-1 {
+    grid-template-columns: 1fr;
+}
+
+/* Light / Dark mode section headings inside the color editor */
+.design-mode-heading {
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #526173;
+    padding: 0.5rem 0 0.25rem;
+    margin-top: 0.25rem;
+}
+/* Let the CSS editor textarea fill the sidebar vertically */
+.themes-sidebar--css {
+    display: flex;
+    flex-direction: column;
+}
+.themes-sidebar--css .advanced-code-editor {
+    flex: 1;
+    min-height: 200px;
+}
+
+.design-mode-heading--dark {
+    margin-top: 1rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid #d5d8de;
+}
+
 /* Color field: label, picker row, and hint stacked vertically */
 .design-color-field {
     display: flex;
@@ -2536,11 +2567,11 @@ body {
    Theme browser — sidebar list + preview iframe side by side
    ======================================================================== */
 
-/* Side-by-side layout: theme list on left, preview on right.
+/* Side-by-side layout: controls on left, preview on right.
    Uses calc to fill the viewport minus header/tabs chrome. */
 .themes-layout {
     display: grid;
-    grid-template-columns: 260px minmax(0, 1fr);
+    grid-template-columns: 280px minmax(0, 1fr);
     height: calc(100vh - 200px);
     overflow: hidden;
 }

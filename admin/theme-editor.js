@@ -9,33 +9,23 @@
     var config = window.EDITOR_CONFIG || {};
 
     // -----------------------------------------------------------------------
-    // Nested sub-tab switching within the theme panel. Uses .theme-subtab
-    // buttons and #theme-panel-* containers to avoid conflicts with the
-    // parent advanced-editor tab system.
+    // Nested sub-tab switching using the shared initTabSwitcher helper.
+    // Uses .theme-subtab buttons and #theme-panel-* containers to avoid
+    // conflicts with the parent advanced-editor tab system.
     // -----------------------------------------------------------------------
+    var restoreSubtabs;
     function initSubtabs() {
-        var tabButtons = document.querySelectorAll(".theme-subtab");
-        tabButtons.forEach(function (btn) {
-            btn.addEventListener("click", function () {
-                var target = btn.getAttribute("data-subtab");
-
-                // Update active button
-                tabButtons.forEach(function (b) { b.classList.remove("is-active"); });
-                btn.classList.add("is-active");
-
-                // Show/hide sub-panels
-                document.querySelectorAll(".theme-subpanel").forEach(function (panel) {
-                    panel.hidden = panel.id !== "theme-panel-" + target;
-                });
-
-                // Remember which sub-sub-tab is active across page reloads
-                try { localStorage.setItem(config.storagePrefix + ".theme.activeTab", target); } catch (e) {}
-
-                // Lazy-load data when a sub-tab is first shown
+        restoreSubtabs = Utils.initTabSwitcher({
+            btnSelector: ".theme-subtab",
+            panelSelector: ".theme-subpanel",
+            tabAttr: "data-subtab",
+            panelPrefix: "theme-panel-",
+            storageKey: config.storagePrefix + ".theme.activeTab",
+            onSwitch: function (target) {
                 if (target === "themes" && !state.themesLoaded) loadThemes();
                 if (target === "customize" && !state.designLoaded) loadDesign();
                 if (target === "css" && !state.cssLoaded) loadCSS();
-            });
+            },
         });
     }
 
@@ -66,7 +56,6 @@
                 activeThemeName = data.active || "";
                 renderThemeCards(data.themes || []);
                 state.themesLoaded = true;
-                Utils.setStatus("Themes loaded.", "ok");
 
                 // Auto-preview the active theme so the iframe isn't empty
                 if (activeThemeName) {
@@ -152,31 +141,44 @@
     }
 
     // -----------------------------------------------------------------------
-    // Preview a theme by fetching a short-lived token and loading the public
-    // site in an iframe with that theme applied. Highlights the card being
-    // previewed and shows the Activate button in the preview header.
+    // Load the public site into an iframe with a given theme applied. Fetches
+    // a short-lived preview token, then sets the iframe src. Used by both
+    // the Themes browser and the Customize tab.
     // -----------------------------------------------------------------------
-    function previewTheme(themeName) {
-        Utils.setStatus("Loading preview...", "ok");
+    function loadPreview(iframeId, themeName) {
+        // Skip if no theme name — avoids "Invalid theme name" API error
+        if (!themeName) {
+            var iframe = document.getElementById(iframeId);
+            if (iframe) iframe.src = "../";
+            return;
+        }
         Utils.apiGet({ action: "theme-preview-token", theme: themeName })
             .then(function (data) {
-                var token = data.token;
-                var iframe = document.getElementById("themes-preview-iframe");
-
-                // Build the preview URL (go up from /admin/ to site root)
-                iframe.src = "../?_preview_theme=" + encodeURIComponent(themeName) + "&_pt=" + encodeURIComponent(token);
-                previewThemeName = themeName;
-
-                // Highlight the previewing card
-                document.querySelectorAll(".theme-card").forEach(function (c) {
-                    c.classList.toggle("is-previewing", c.dataset.theme === themeName);
-                });
-
-                Utils.setStatus("Previewing " + themeName + ".", "ok");
+                var iframe = document.getElementById(iframeId);
+                if (iframe) {
+                    iframe.src = "../?_preview_theme=" + encodeURIComponent(themeName) + "&_pt=" + encodeURIComponent(data.token);
+                }
             })
-            .catch(function (err) {
-                Utils.setStatus("Failed to load preview: " + err.message, "error");
+            .catch(function () {
+                var iframe = document.getElementById(iframeId);
+                if (iframe) iframe.src = "../";
             });
+    }
+
+    // -----------------------------------------------------------------------
+    // Preview a theme in the Themes browser. Loads the preview and highlights
+    // the card being previewed.
+    // -----------------------------------------------------------------------
+    function previewTheme(themeName) {
+        previewThemeName = themeName;
+
+        loadPreview("themes-preview-iframe", themeName);
+
+        // Highlight the previewing card
+        document.querySelectorAll(".theme-card").forEach(function (c) {
+            c.classList.toggle("is-previewing", c.dataset.theme === themeName);
+        });
+
     }
 
     // -----------------------------------------------------------------------
@@ -222,7 +224,6 @@
                     loadThemes();
                 }
 
-                Utils.setStatus("Theme '" + themeName + "' activated.", "ok");
             })
             .catch(function (err) {
                 Utils.setStatus("Failed to activate theme: " + err.message, "error");
@@ -233,7 +234,16 @@
     // Customize Theme tab (design tokens)
     // ========================================================================
 
-    // Token definitions: key (matches config/design.json), label for the UI
+    // Maps design token keys to CSS custom property names for live preview
+    var TOKEN_TO_CSS = {
+        primary_base: "--primary-base", primary_dark: "--primary-dark",
+        primary_light: "--primary-light", text: "--text", text_light: "--text-light",
+        background: "--background", background_alt: "--background-alt",
+        border: "--border", font_heading: "--font-heading", font_body: "--font-body",
+        border_radius: "--border-radius",
+    };
+
+    // Token definitions: key (matches design-overrides.css variables), label for the UI
     var DESIGN_COLORS = [
         { key: "primary_base",   label: "Primary" },
         { key: "primary_dark",   label: "Primary Dark" },
@@ -245,11 +255,13 @@
         { key: "border",         label: "Border" },
     ];
 
-    // Design tab state: theme defaults, user overrides, Google Font map,
-    // and font options list (all loaded from the API — PHP is the single
-    // source of truth for the font list, see Theme::$FONT_OPTIONS).
+    // Design tab state: theme defaults (light + dark), user overrides
+    // (light + dark), Google Font map, and font options list (all loaded
+    // from the API — PHP is the single source of truth for the font list).
     var designDefaults = {};
     var designOverrides = {};
+    var darkDefaults = {};
+    var darkOverrides = {};
     var googleFontMap = {};
     var fontOptions = [];
 
@@ -262,8 +274,15 @@
             .then(function (data) {
                 designDefaults = data.defaults || {};
                 designOverrides = data.overrides || {};
+                darkDefaults = data.darkDefaults || {};
+                darkOverrides = data.darkOverrides || {};
                 fontOptions = data.fontOptions || [];
                 googleFontMap = data.googleFonts || {};
+
+                // Set activeThemeName in case we got here before loadThemes ran
+                if (data.theme && !activeThemeName) {
+                    activeThemeName = data.theme;
+                }
 
                 // Show the active theme name
                 var themeLabel = document.getElementById("design-theme-name");
@@ -276,8 +295,8 @@
                 renderDesignColors();
                 renderDesignFonts();
                 renderDesignShape();
+                loadPreview("customize-preview-iframe", activeThemeName);
                 state.designLoaded = true;
-                Utils.setStatus("Design loaded.", "ok");
             })
             .catch(function (err) {
                 Utils.setStatus("Failed to load design: " + err.message, "error");
@@ -285,79 +304,109 @@
     }
 
     // -----------------------------------------------------------------------
-    // Build color picker + hex input for each color token. Shows a "custom"
-    // badge when the value differs from the theme default, and a hint with
-    // the theme's default color.
+    // Build a single color picker + hex input row for a token. Returns the
+    // field element. The onchange callback receives (key, value).
+    // -----------------------------------------------------------------------
+    function buildColorField(token, defaults, overrides, onchange) {
+        var current = overrides[token.key] || defaults[token.key] || "#000000";
+        var isOverridden = token.key in overrides;
+
+        var field = document.createElement("div");
+        field.className = "design-color-field";
+
+        var label = document.createElement("label");
+        label.className = "advanced-label";
+        label.textContent = token.label;
+        field.appendChild(label);
+
+        var row = document.createElement("div");
+        row.className = "design-color-row";
+
+        // Native color picker
+        var picker = document.createElement("input");
+        picker.type = "color";
+        picker.className = "design-color-picker";
+        picker.value = current;
+        row.appendChild(picker);
+
+        // Hex text input for manual entry
+        var hex = document.createElement("input");
+        hex.type = "text";
+        hex.className = "advanced-input design-color-hex";
+        hex.value = current;
+        hex.maxLength = 7;
+        row.appendChild(hex);
+
+        // Override indicator badge
+        var indicator = document.createElement("span");
+        indicator.className = "design-override-indicator";
+        indicator.textContent = isOverridden ? "custom" : "";
+        indicator.dataset.key = token.key;
+        row.appendChild(indicator);
+
+        field.appendChild(row);
+
+        // Hint showing the theme default value
+        if (defaults[token.key]) {
+            var hint = document.createElement("span");
+            hint.className = "advanced-hint";
+            hint.textContent = "Default: " + defaults[token.key];
+            field.appendChild(hint);
+        }
+
+        // Keep the color picker and hex input in sync
+        picker.addEventListener("input", function () {
+            hex.value = picker.value;
+            onchange(token.key, picker.value);
+        });
+        hex.addEventListener("change", function () {
+            var v = hex.value.trim();
+            if (/^#[0-9a-fA-F]{6}$/.test(v)) {
+                picker.value = v;
+                onchange(token.key, v);
+            }
+        });
+
+        return field;
+    }
+
+    // -----------------------------------------------------------------------
+    // Render the color section: light mode on top, dark mode below (only if
+    // the active theme has dark tokens). Each section has a clear heading.
     // -----------------------------------------------------------------------
     function renderDesignColors() {
         var container = document.getElementById("design-colors");
         if (!container) return;
         container.innerHTML = "";
 
+        // Light mode section
+        var lightHeading = document.createElement("div");
+        lightHeading.className = "design-mode-heading";
+        lightHeading.textContent = "Light Mode";
+        container.appendChild(lightHeading);
+
+        var lightGrid = document.createElement("div");
+        lightGrid.className = "design-grid design-grid-1";
         DESIGN_COLORS.forEach(function (token) {
-            var current = designOverrides[token.key] || designDefaults[token.key] || "#000000";
-            var isOverridden = token.key in designOverrides;
-
-            var field = document.createElement("div");
-            field.className = "design-color-field";
-
-            var label = document.createElement("label");
-            label.className = "advanced-label";
-            label.textContent = token.label;
-            field.appendChild(label);
-
-            var row = document.createElement("div");
-            row.className = "design-color-row";
-
-            // Native color picker
-            var picker = document.createElement("input");
-            picker.type = "color";
-            picker.className = "design-color-picker";
-            picker.value = current;
-            picker.dataset.key = token.key;
-            row.appendChild(picker);
-
-            // Hex text input for manual entry
-            var hex = document.createElement("input");
-            hex.type = "text";
-            hex.className = "advanced-input design-color-hex";
-            hex.value = current;
-            hex.dataset.key = token.key;
-            hex.maxLength = 7;
-            row.appendChild(hex);
-
-            // Override indicator badge
-            var indicator = document.createElement("span");
-            indicator.className = "design-override-indicator";
-            indicator.textContent = isOverridden ? "custom" : "";
-            indicator.dataset.key = token.key;
-            row.appendChild(indicator);
-
-            field.appendChild(row);
-
-            // Hint showing the theme default value
-            if (designDefaults[token.key]) {
-                var hint = document.createElement("span");
-                hint.className = "advanced-hint";
-                hint.textContent = "Default: " + designDefaults[token.key];
-                field.appendChild(hint);
-            }
-
-            container.appendChild(field);
-
-            // Keep the color picker and hex input in sync
-            picker.addEventListener("input", function () {
-                hex.value = picker.value;
-                markOverride(token.key, picker.value);
-            });
-            hex.addEventListener("change", function () {
-                var v = hex.value.trim();
-                if (/^#[0-9a-fA-F]{6}$/.test(v)) {
-                    picker.value = v;
-                    markOverride(token.key, v);
-                }
-            });
+            lightGrid.appendChild(buildColorField(token, designDefaults, designOverrides, markOverride));
         });
+        container.appendChild(lightGrid);
+
+        // Dark mode section (only if the theme defines dark tokens)
+        var hasDark = Object.keys(darkDefaults).length > 0;
+        if (hasDark) {
+            var darkHeading = document.createElement("div");
+            darkHeading.className = "design-mode-heading design-mode-heading--dark";
+            darkHeading.textContent = "Dark Mode";
+            container.appendChild(darkHeading);
+
+            var darkGrid = document.createElement("div");
+            darkGrid.className = "design-grid design-grid-1";
+            DESIGN_COLORS.forEach(function (token) {
+                darkGrid.appendChild(buildColorField(token, darkDefaults, darkOverrides, markDarkOverride));
+            });
+            container.appendChild(darkGrid);
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -500,12 +549,66 @@
     }
 
     // -----------------------------------------------------------------------
-    // Mark a token key as overridden in the local state and update its badge.
+    // Mark a light mode token as overridden and push to the preview iframe.
     // -----------------------------------------------------------------------
     function markOverride(key, value) {
         designOverrides[key] = value;
-        var ind = document.querySelector('.design-override-indicator[data-key="' + key + '"]');
-        if (ind) ind.textContent = "custom";
+        var cssVar = TOKEN_TO_CSS[key];
+        if (cssVar) {
+            try {
+                var iframe = document.getElementById("customize-preview-iframe");
+                if (iframe && iframe.contentDocument && iframe.contentDocument.documentElement) {
+                    iframe.contentDocument.documentElement.style.setProperty(cssVar, value);
+                }
+            } catch (e) {}
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Mark a dark mode token as overridden and push to the preview iframe
+    // by injecting/updating a <style> element with body.theme-dark overrides.
+    // -----------------------------------------------------------------------
+    function markDarkOverride(key, value) {
+        darkOverrides[key] = value;
+        pushDarkTokensToPreview();
+    }
+
+    // -----------------------------------------------------------------------
+    // Build a body.theme-dark { ... } style block from all dark overrides
+    // and inject it into the customize preview iframe.
+    // -----------------------------------------------------------------------
+    function pushDarkTokensToPreview() {
+        try {
+            var iframe = document.getElementById("customize-preview-iframe");
+            if (!iframe || !iframe.contentDocument) return;
+            var doc = iframe.contentDocument;
+
+            // Merge dark defaults with dark overrides
+            var merged = {};
+            for (var k in darkDefaults) merged[k] = darkDefaults[k];
+            for (var k2 in darkOverrides) merged[k2] = darkOverrides[k2];
+
+            // Build CSS declarations
+            var decls = [];
+            for (var key in merged) {
+                var cssVar = TOKEN_TO_CSS[key];
+                if (cssVar && merged[key]) {
+                    decls.push(cssVar + ": " + merged[key]);
+                }
+            }
+
+            // Inject or update the style element
+            var styleId = "dark-preview-overrides";
+            var styleEl = doc.getElementById(styleId);
+            if (!styleEl) {
+                styleEl = doc.createElement("style");
+                styleEl.id = styleId;
+                doc.head.appendChild(styleEl);
+            }
+            styleEl.textContent = decls.length
+                ? "body.theme-dark { " + decls.join("; ") + "; }"
+                : "";
+        } catch (e) {}
     }
 
     // -----------------------------------------------------------------------
@@ -528,14 +631,33 @@
     function loadGoogleFontForPreview(fontValue) {
         for (var name in googleFontMap) {
             if (fontValue.indexOf(name) !== -1) {
+                var href = "https://fonts.googleapis.com/css2?" + googleFontMap[name] + "&display=swap";
                 var linkId = "gf-preview-" + name.replace(/\s+/g, "-").toLowerCase();
+
+                // Load in the admin page for the control preview text
                 if (!document.getElementById(linkId)) {
                     var link = document.createElement("link");
                     link.id = linkId;
                     link.rel = "stylesheet";
-                    link.href = "https://fonts.googleapis.com/css2?" + googleFontMap[name] + "&display=swap";
+                    link.href = href;
                     document.head.appendChild(link);
                 }
+
+                // Also load in the customize preview iframe
+                try {
+                    var iframe = document.getElementById("customize-preview-iframe");
+                    if (iframe && iframe.contentDocument) {
+                        var iframeLinkId = "gf-" + name.replace(/\s+/g, "-").toLowerCase();
+                        if (!iframe.contentDocument.getElementById(iframeLinkId)) {
+                            var iframeLink = iframe.contentDocument.createElement("link");
+                            iframeLink.id = iframeLinkId;
+                            iframeLink.rel = "stylesheet";
+                            iframeLink.href = href;
+                            iframe.contentDocument.head.appendChild(iframeLink);
+                        }
+                    }
+                } catch (e) {}
+
                 return;
             }
         }
@@ -547,9 +669,18 @@
     // -----------------------------------------------------------------------
     function saveDesign() {
         var overridesToSave = {};
+
+        // Light mode overrides
         for (var key in designOverrides) {
             if (designOverrides[key] !== designDefaults[key]) {
                 overridesToSave[key] = designOverrides[key];
+            }
+        }
+
+        // Dark mode overrides (stored with dark_ prefix)
+        for (var dk in darkOverrides) {
+            if (darkOverrides[dk] !== darkDefaults[dk]) {
+                overridesToSave["dark_" + dk] = darkOverrides[dk];
             }
         }
 
@@ -558,7 +689,10 @@
             csrf: config.csrfToken || "",
         })
             .then(function () {
-                Utils.setStatus("Design saved.", "ok");
+                // Reload the Select Theme preview so it reflects the saved changes
+                if (activeThemeName) {
+                    loadPreview("themes-preview-iframe", activeThemeName);
+                }
             })
             .catch(function (err) {
                 Utils.setStatus("Failed to save design: " + err.message, "error");
@@ -566,7 +700,7 @@
     }
 
     // -----------------------------------------------------------------------
-    // Reset all design overrides to theme defaults by deleting design.json,
+    // Reset all design overrides to theme defaults by deleting design-overrides.css,
     // then re-render the controls with default values.
     // -----------------------------------------------------------------------
     function resetDesign() {
@@ -579,10 +713,15 @@
         })
             .then(function () {
                 designOverrides = {};
+                darkOverrides = {};
                 renderDesignColors();
                 renderDesignFonts();
                 renderDesignShape();
-                Utils.setStatus("Design reset to theme defaults.", "ok");
+                loadPreview("customize-preview-iframe", activeThemeName);
+                // Reload the Select Theme preview too
+                if (activeThemeName) {
+                    loadPreview("themes-preview-iframe", activeThemeName);
+                }
             })
             .catch(function (err) {
                 Utils.setStatus("Failed to reset design: " + err.message, "error");
@@ -601,7 +740,7 @@
             .then(function (data) {
                 document.getElementById("css-editor").value = data.css || "";
                 state.cssLoaded = true;
-                Utils.setStatus("Custom CSS loaded.", "ok");
+                loadPreview("css-preview-iframe", activeThemeName);
             })
             .catch(function (err) {
                 Utils.setStatus("Failed to load CSS: " + err.message, "error");
@@ -615,7 +754,6 @@
         var css = document.getElementById("css-editor").value;
         Utils.apiPost("advanced-css-save", { css: css, csrf: config.csrfToken || "" })
             .then(function () {
-                Utils.setStatus("Custom CSS saved.", "ok");
             })
             .catch(function (err) {
                 Utils.setStatus("Failed to save CSS: " + err.message, "error");
@@ -632,16 +770,8 @@
     function init() {
         initSubtabs();
 
-        // Restore the last-active sub-sub-tab from localStorage, or default to themes
-        var restored = false;
-        try {
-            var saved = localStorage.getItem(config.storagePrefix + ".theme.activeTab");
-            if (saved) {
-                var btn = document.querySelector('.theme-subtab[data-subtab="' + saved + '"]');
-                if (btn) { btn.click(); restored = true; }
-            }
-        } catch (e) {}
-        if (!restored) loadThemes();
+        // Restore the last-active sub-sub-tab, or default to themes
+        if (!restoreSubtabs()) loadThemes();
 
         // CSS save button
         document.getElementById("css-save").addEventListener("click", saveCSS);

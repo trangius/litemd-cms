@@ -7,34 +7,24 @@
     const config = window.EDITOR_CONFIG || {};
 
     // -----------------------------------------------------------------------
-    // Sub-tab switching: toggle active tab button and show/hide panels.
+    // Sub-tab switching using the shared initTabSwitcher helper.
     // -----------------------------------------------------------------------
+    var restoreTabs;
     function initTabs() {
-        const tabButtons = document.querySelectorAll(".advanced-tab");
-        tabButtons.forEach(function (btn) {
-            btn.addEventListener("click", function () {
-                const target = btn.getAttribute("data-tab");
-
-                // Update active button
-                tabButtons.forEach(function (b) { b.classList.remove("is-active"); });
-                btn.classList.add("is-active");
-
-                // Show/hide panels
-                document.querySelectorAll(".advanced-panel").forEach(function (panel) {
-                    panel.hidden = panel.id !== "panel-" + target;
-                });
-
-                // Remember which sub-tab is active across page reloads
-                try { localStorage.setItem(config.storagePrefix + ".advanced.activeTab", target); } catch (e) {}
-
-                // Lazy-load data when a tab is first shown
+        restoreTabs = Utils.initTabSwitcher({
+            btnSelector: ".advanced-tab",
+            panelSelector: ".advanced-panel",
+            tabAttr: "data-tab",
+            panelPrefix: "panel-",
+            storageKey: config.storagePrefix + ".advanced.activeTab",
+            onSwitch: function (target) {
                 if (target === "settings" && !state.settingsLoaded) loadSettings();
                 if (target === "theme" && !state.themeInitialized && window.ThemeEditor) {
                     window.ThemeEditor.init();
                     state.themeInitialized = true;
                 }
                 if (target === "admins" && !state.adminsLoaded) loadAdmins();
-            });
+            },
         });
     }
 
@@ -65,7 +55,10 @@
                     }
                 });
                 state.settingsLoaded = true;
-                Utils.setStatus("Settings loaded.", "ok");
+
+                // Load the preview iframe for the Settings tab
+                var iframe = document.getElementById("settings-preview-iframe");
+                if (iframe) iframe.src = "../";
             })
             .catch(function (err) {
                 Utils.setStatus("Failed to load settings: " + err.message, "error");
@@ -90,7 +83,6 @@
 
         Utils.apiPost("advanced-settings-save", { settings: settings, csrf: config.csrfToken || "" })
             .then(function () {
-                Utils.setStatus("Settings saved.", "ok");
             })
             .catch(function (err) {
                 Utils.setStatus("Failed to save settings: " + err.message, "error");
@@ -113,7 +105,6 @@
                 var admins = data.admins || [];
                 renderAdminsTable(admins);
                 state.adminsLoaded = true;
-                Utils.setStatus("Admin list loaded.", "ok");
             })
             .catch(function (err) {
                 Utils.setStatus("Failed to load admins: " + err.message, "error");
@@ -256,16 +247,8 @@
     function init() {
         initTabs();
 
-        // Restore the last-active sub-tab from localStorage, or default to settings
-        var restored = false;
-        try {
-            var saved = localStorage.getItem(config.storagePrefix + ".advanced.activeTab");
-            if (saved) {
-                var btn = document.querySelector('.advanced-tab[data-tab="' + saved + '"]');
-                if (btn) { btn.click(); restored = true; }
-            }
-        } catch (e) {}
-        if (!restored) loadSettings();
+        // Restore the last-active sub-tab, or default to settings
+        if (!restoreTabs()) loadSettings();
 
         // Settings save button
         document.getElementById("settings-save").addEventListener("click", saveSettings);

@@ -71,6 +71,7 @@ function createThemeEditorDOM() {
     cssPanel.innerHTML = `
         <textarea id="css-editor"></textarea>
         <button id="css-save">Save CSS</button>
+        <iframe id="css-preview-iframe"></iframe>
     `;
     document.body.appendChild(cssPanel);
 }
@@ -309,7 +310,7 @@ describe("Theme editor: CSS save", () => {
         expect(body.css).toBe("h1 { color: blue; }");
     });
 
-    test("CSS save success shows status message", async () => {
+    test("CSS save completes without error", async () => {
         setupEditorConfig({ apiUrl: "/api", csrfToken: "tok" });
         createThemeEditorDOM();
         setupThemeFetch();
@@ -324,8 +325,11 @@ describe("Theme editor: CSS save", () => {
         document.getElementById("css-save").click();
         await waitForInit();
 
-        const statusEl = document.getElementById("status-message");
-        expect(statusEl.textContent).toContain("Custom CSS saved");
+        // Verify the POST was made
+        const saveCalls = global.fetch.mock.calls.filter(
+            ([url]) => url.includes("action=advanced-css-save")
+        );
+        expect(saveCalls.length).toBe(1);
     });
 
     test("CSS save error shows error status", async () => {

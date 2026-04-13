@@ -20,8 +20,8 @@ custom/themes/*
 !custom/themes/papyrus/**
 !custom/themes/console/
 !custom/themes/console/**
-# design.json is per-site visual customization managed through the admin UI
-custom/themes/*/design.json
+# design-overrides.css is per-site visual customization managed through the admin UI
+custom/themes/*/design-overrides.css
 .claude/
 CLAUDE.md
 REVIEW.md

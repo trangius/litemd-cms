@@ -31,40 +31,46 @@ $pageContent = function () use ($currentUserRole) {
 <?php endif; ?>
         </nav>
 
-        <!-- Settings panel -->
+        <!-- Settings panel: controls on left, preview on right -->
         <section class="advanced-panel" id="panel-settings">
-            <div class="advanced-panel-inner">
-                <h2 class="advanced-section-title">Site Settings</h2>
-                <p class="advanced-section-desc">These settings are stored in <code>config.php</code> and apply site-wide.</p>
+            <div class="themes-layout">
+                <aside class="themes-sidebar">
+                    <h2 class="advanced-section-title" style="margin-top:0">Site Settings</h2>
+                    <p class="advanced-section-desc">Stored in <code>config.php</code>, applies site-wide.</p>
 
-                <div class="advanced-form" id="settings-form">
-                    <label class="advanced-field">
-                        <span class="advanced-label">Site Name</span>
-                        <input type="text" id="setting-site_name" class="advanced-input" data-key="site_name">
-                        <span class="advanced-hint">Shown in the browser title bar and header.</span>
-                    </label>
+                    <div class="advanced-form" id="settings-form">
+                        <label class="advanced-field">
+                            <span class="advanced-label">Site Name</span>
+                            <input type="text" id="setting-site_name" class="advanced-input" data-key="site_name">
+                            <span class="advanced-hint">Shown in the browser title bar and header.</span>
+                        </label>
 
-                    <label class="advanced-field">
-                        <span class="advanced-label">Storage Prefix</span>
-                        <input type="text" id="setting-storage_prefix" class="advanced-input" data-key="storage_prefix">
-                        <span class="advanced-hint">Prefix for localStorage/cookie keys.</span>
-                    </label>
+                        <label class="advanced-field">
+                            <span class="advanced-label">Storage Prefix</span>
+                            <input type="text" id="setting-storage_prefix" class="advanced-input" data-key="storage_prefix">
+                            <span class="advanced-hint">Prefix for localStorage/cookie keys.</span>
+                        </label>
 
-                    <label class="advanced-field">
-                        <span class="advanced-label">Max Backups</span>
-                        <input type="number" id="setting-max_backups" class="advanced-input advanced-input-short" data-key="max_backups">
-                        <span class="advanced-hint">Per-file backup limit. -1 for unlimited.</span>
-                    </label>
+                        <label class="advanced-field">
+                            <span class="advanced-label">Max Backups</span>
+                            <input type="number" id="setting-max_backups" class="advanced-input advanced-input-short" data-key="max_backups">
+                            <span class="advanced-hint">Per-file backup limit. -1 for unlimited.</span>
+                        </label>
 
-                    <label class="advanced-field">
-                        <span class="advanced-label">Max Log Lines</span>
-                        <input type="number" id="setting-max_log_lines" class="advanced-input advanced-input-short" data-key="max_log_lines">
-                        <span class="advanced-hint">Editor log line limit. -1 for unlimited.</span>
-                    </label>
+                        <label class="advanced-field">
+                            <span class="advanced-label">Max Log Lines</span>
+                            <input type="number" id="setting-max_log_lines" class="advanced-input advanced-input-short" data-key="max_log_lines">
+                            <span class="advanced-hint">Editor log line limit. -1 for unlimited.</span>
+                        </label>
 
-                    <div class="advanced-actions">
-                        <button class="advanced-btn advanced-btn-primary" id="settings-save">Save Settings</button>
+                        <div class="advanced-actions">
+                            <button class="advanced-btn advanced-btn-primary" id="settings-save">Save Settings</button>
+                        </div>
                     </div>
+                </aside>
+
+                <div class="themes-preview">
+                    <iframe id="settings-preview-iframe" class="themes-preview-iframe"></iframe>
                 </div>
             </div>
         </section>
@@ -73,8 +79,8 @@ $pageContent = function () use ($currentUserRole) {
         <section class="advanced-panel" id="panel-theme" hidden>
             <!-- Sub-sub-tab navigation for the theme panel -->
             <nav class="theme-subtabs" aria-label="Theme sections">
-                <button class="theme-subtab is-active" data-subtab="themes">Themes</button>
-                <button class="theme-subtab" data-subtab="customize">Customize Theme</button>
+                <button class="theme-subtab is-active" data-subtab="themes">Select Theme</button>
+                <button class="theme-subtab" data-subtab="customize">Customize</button>
                 <button class="theme-subtab" data-subtab="css">CSS</button>
             </nav>
 
@@ -94,46 +100,59 @@ $pageContent = function () use ($currentUserRole) {
                 </div>
             </div>
 
-            <!-- Customize Theme sub-panel -->
+            <!-- Customize Theme sub-panel: controls on left, live preview on right -->
             <div class="theme-subpanel" id="theme-panel-customize" hidden>
-                <div class="advanced-panel-inner advanced-panel-design">
-                    <div class="advanced-panel-header">
-                        <div>
-                            <h2 class="advanced-section-title">Customize Theme</h2>
-                            <p class="advanced-section-desc">
-                                Visual overrides for the active theme. Saved per-theme to <code>design.json</code>.
-                                <span id="design-theme-name"></span>
-                            </p>
+                <div class="themes-layout">
+                    <!-- Left: design controls -->
+                    <aside class="themes-sidebar">
+                        <div class="advanced-panel-header" style="flex-direction:column;align-items:stretch;gap:0.5rem">
+                            <div>
+                                <h2 class="advanced-section-title" style="margin-top:0">Customize</h2>
+                                <p class="advanced-section-desc">
+                                    <span id="design-theme-name"></span>
+                                </p>
+                            </div>
+                            <div class="advanced-actions">
+                                <button class="advanced-btn advanced-btn-danger advanced-btn-small" id="design-reset">Reset</button>
+                                <button class="advanced-btn advanced-btn-primary advanced-btn-small" id="design-save">Save</button>
+                            </div>
                         </div>
-                        <div class="advanced-actions">
-                            <button class="advanced-btn advanced-btn-danger" id="design-reset">Reset to Defaults</button>
-                            <button class="advanced-btn advanced-btn-primary" id="design-save">Save Design</button>
+                        <div class="advanced-form" id="design-form">
+                            <h3 class="advanced-section-subtitle">Colors</h3>
+                            <div class="design-grid design-grid-1" id="design-colors"></div>
+                            <h3 class="advanced-section-subtitle">Typography</h3>
+                            <div class="design-grid design-grid-1" id="design-fonts"></div>
+                            <h3 class="advanced-section-subtitle">Shape</h3>
+                            <div id="design-shape"></div>
                         </div>
-                    </div>
-                    <div class="advanced-form" id="design-form">
-                        <h3 class="advanced-section-subtitle">Colors</h3>
-                        <div class="design-grid" id="design-colors"></div>
-                        <h3 class="advanced-section-subtitle">Typography</h3>
-                        <div class="design-grid design-grid-2" id="design-fonts"></div>
-                        <h3 class="advanced-section-subtitle">Shape</h3>
-                        <div id="design-shape"></div>
+                    </aside>
+
+                    <!-- Right: live preview -->
+                    <div class="themes-preview">
+                        <iframe id="customize-preview-iframe" class="themes-preview-iframe"></iframe>
                     </div>
                 </div>
             </div>
 
-            <!-- CSS sub-panel -->
+            <!-- CSS sub-panel: editor on left, preview on right -->
             <div class="theme-subpanel" id="theme-panel-css" hidden>
-                <div class="advanced-panel-inner advanced-panel-editor">
-                    <div class="advanced-panel-header">
-                        <div>
-                            <h2 class="advanced-section-title">Custom CSS</h2>
-                            <p class="advanced-section-desc">Injected into the public site after the main stylesheet. Saved to <code>content/custom.css</code>.</p>
+                <div class="themes-layout">
+                    <aside class="themes-sidebar themes-sidebar--css">
+                        <div class="advanced-panel-header" style="flex-direction:column;align-items:stretch;gap:0.5rem">
+                            <div>
+                                <h2 class="advanced-section-title" style="margin-top:0">Custom CSS</h2>
+                                <p class="advanced-section-desc">Injected after the main stylesheet. Saved to <code>content/custom.css</code>.</p>
+                            </div>
+                            <div class="advanced-actions">
+                                <button class="advanced-btn advanced-btn-primary advanced-btn-small" id="css-save">Save CSS</button>
+                            </div>
                         </div>
-                        <div class="advanced-actions">
-                            <button class="advanced-btn advanced-btn-primary" id="css-save">Save CSS</button>
-                        </div>
+                        <textarea id="css-editor" class="advanced-code-editor" spellcheck="false" placeholder="/* Add your custom CSS here */"></textarea>
+                    </aside>
+
+                    <div class="themes-preview">
+                        <iframe id="css-preview-iframe" class="themes-preview-iframe"></iframe>
                     </div>
-                    <textarea id="css-editor" class="advanced-code-editor" spellcheck="false" placeholder="/* Add your custom CSS here */"></textarea>
                 </div>
             </div>
         </section>
