@@ -120,15 +120,16 @@ final class MarkdownRendererTest extends TestCase
     // ========================================================================
 
     // ----------------------------------------------------------------------------
-    // When markdown starts with a # heading, it should be wrapped in a
-    // <section class="hero"> block.
+    // A leading # heading renders as a plain <h1> (auto-hero wrapping was removed;
+    // users should use the ::: hero shortcode explicitly).
     // ----------------------------------------------------------------------------
-    public function test_render_wraps_leading_h1_in_hero_section(): void
+    public function test_render_leading_h1_is_plain_heading(): void
     {
         $md = "# Big Title\nSubtitle text";
         $result = $this->renderer->render($md);
 
-        $this->assertStringContainsString('class="hero"', $result['html']);
+        $this->assertStringContainsString('<h1>Big Title</h1>', $result['html']);
+        $this->assertStringNotContainsString('class="hero"', $result['html']);
     }
 
     public function test_render_does_not_wrap_hero_without_leading_h1(): void
@@ -139,14 +140,14 @@ final class MarkdownRendererTest extends TestCase
         $this->assertStringNotContainsString('class="hero"', $result['html']);
     }
 
-    public function test_render_hero_stops_at_blank_line(): void
+    public function test_render_leading_h1_does_not_auto_hero(): void
     {
         $md = "# Title\nSubtitle\n\n## Next Section\nMore content.";
         $result = $this->renderer->render($md);
 
-        // Hero should contain the title and subtitle
-        $this->assertStringContainsString('class="hero"', $result['html']);
-        // The ## heading should not be inside the hero
+        // No auto-hero wrapping — leading h1 is just a plain heading
+        $this->assertStringNotContainsString('class="hero"', $result['html']);
+        // Section wrapping still works for h2
         $this->assertStringContainsString('content-section', $result['html']);
     }
 
@@ -644,8 +645,9 @@ final class MarkdownRendererTest extends TestCase
         $md = "# Hero Only\nJust an intro paragraph with no subheadings.";
         $result = $this->renderer->render($md);
 
-        // The hero wrapping runs, but wrapSectionsAroundHeadings should add nothing
-        $this->assertStringContainsString('class="hero"', $result['html']);
+        // No auto-hero, and no h2 means no content-section wrappers either
+        $this->assertStringNotContainsString('class="hero"', $result['html']);
+        $this->assertStringNotContainsString('content-section', $result['html']);
     }
 
     // ----------------------------------------------------------------------------
