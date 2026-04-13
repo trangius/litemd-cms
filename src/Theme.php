@@ -91,7 +91,11 @@ final class Theme
                 }
             }
 
-            $themes[] = ['name' => $entry, 'tokens' => $tokens];
+            // Parse dark mode tokens from custom.css if it exists
+            $customCss = $path . '/assets/css/custom.css';
+            $darkTokens = self::extractCssVarBlock(self::readFile($customCss), 'body.theme-dark');
+
+            $themes[] = ['name' => $entry, 'tokens' => $tokens, 'dark' => $darkTokens];
         }
 
         // Sort alphabetically by name

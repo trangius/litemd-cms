@@ -101,19 +101,50 @@
             name.textContent = theme.name;
             card.appendChild(name);
 
-            // Color swatches row (show key colors from the theme's tokens)
-            var swatches = document.createElement("div");
-            swatches.className = "theme-card-swatches";
+            // Light mode swatches
             var swatchKeys = ["primary_base", "text", "background", "background_alt", "border"];
+
+            var lightRow = document.createElement("div");
+            lightRow.className = "theme-card-swatches";
+            var lightLabel = document.createElement("span");
+            lightLabel.className = "theme-card-swatch-label";
+            lightLabel.textContent = "Light:";
+            lightRow.appendChild(lightLabel);
             swatchKeys.forEach(function (key) {
                 var color = (theme.tokens && theme.tokens[key]) || "#ccc";
                 var swatch = document.createElement("div");
                 swatch.className = "theme-card-swatch";
                 swatch.style.backgroundColor = color;
                 swatch.title = key.replace(/_/g, " ");
-                swatches.appendChild(swatch);
+                lightRow.appendChild(swatch);
             });
-            card.appendChild(swatches);
+            card.appendChild(lightRow);
+
+            // Dark mode swatches (or "none" if no dark tokens)
+            var darkRow = document.createElement("div");
+            darkRow.className = "theme-card-swatches";
+            var darkLabel = document.createElement("span");
+            darkLabel.className = "theme-card-swatch-label";
+            darkLabel.textContent = "Dark:";
+            darkRow.appendChild(darkLabel);
+
+            var hasDark = theme.dark && Object.keys(theme.dark).length > 0;
+            if (hasDark) {
+                swatchKeys.forEach(function (key) {
+                    var color = theme.dark[key] || "#ccc";
+                    var swatch = document.createElement("div");
+                    swatch.className = "theme-card-swatch";
+                    swatch.style.backgroundColor = color;
+                    swatch.title = key.replace(/_/g, " ") + " (dark)";
+                    darkRow.appendChild(swatch);
+                });
+            } else {
+                var noneLabel = document.createElement("span");
+                noneLabel.className = "theme-card-swatch-none";
+                noneLabel.textContent = "none";
+                darkRow.appendChild(noneLabel);
+            }
+            card.appendChild(darkRow);
 
             // Action row: Active badge or Activate button (same width)
             var actions = document.createElement("div");

@@ -2625,6 +2625,17 @@ body {
     gap: 4px;
     margin-bottom: 0.5rem;
 }
+.theme-card-swatch-label {
+    font-size: 0.65rem;
+    color: #6c7a89;
+    width: 32px;
+    flex-shrink: 0;
+}
+.theme-card-swatch-none {
+    font-size: 0.65rem;
+    color: #aaa;
+    font-style: italic;
+}
 .theme-card-swatch {
     width: 20px;
     height: 20px;
