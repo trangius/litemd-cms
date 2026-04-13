@@ -10,6 +10,9 @@ require_once dirname(__DIR__) . '/src/Http.php';
 require_once dirname(__DIR__) . '/src/Plugin.php';
 require_once dirname(__DIR__) . '/src/PluginLoader.php';
 
+// Load installed plugins so their admin pages, API actions, and assets register
+\LiteMD\PluginLoader::loadInstalled();
+
 // ----------------------------------------------------------------------------
 // Return the absolute path to the project root directory (one level up from admin/).
 // ----------------------------------------------------------------------------

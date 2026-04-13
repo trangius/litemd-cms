@@ -25,6 +25,7 @@
                     window.ThemeEditor.init();
                     state.themeInitialized = true;
                 }
+                if (target === "plugins" && !state.pluginsLoaded) loadPlugins();
                 if (target === "admins" && !state.adminsLoaded) loadAdmins();
             },
         });
@@ -36,6 +37,7 @@
     const state = {
         settingsLoaded: false,
         themeInitialized: false,
+        pluginsLoaded: false,
         adminsLoaded: false,
     };
 
@@ -156,7 +158,7 @@
 
             // Change password button
             var pwBtn = document.createElement("button");
-            pwBtn.className = "advanced-btn advanced-btn-small";
+            pwBtn.className = "advanced-btn advanced-btn-smallall";
             pwBtn.textContent = "Change password";
             pwBtn.addEventListener("click", function () {
                 changeAdminPassword(admin.username, tdActions);
@@ -166,7 +168,7 @@
             // Delete button (only for non-superadmin users)
             if (admin.role !== "superadmin") {
                 var delBtn = document.createElement("button");
-                delBtn.className = "advanced-btn advanced-btn-small advanced-btn-danger";
+                delBtn.className = "advanced-btn advanced-btn-smallall advanced-btn-danger";
                 delBtn.textContent = "Delete";
                 delBtn.addEventListener("click", function () {
                     deleteAdmin(admin.username);
@@ -258,6 +260,176 @@
         });
     }
 
+    // ========================================================================
+    // Plugins tab
+    // ========================================================================
+
+    // -----------------------------------------------------------------------
+    // Fetch the plugin list from the API and render the table rows.
+    // -----------------------------------------------------------------------
+    function loadPlugins() {
+        var tbody = document.getElementById("plugins-tbody");
+        var emptyMsg = document.getElementById("plugins-empty");
+        if (!tbody) return;
+
+        tbody.innerHTML = "<tr><td colspan=\"5\">Loading...</td></tr>";
+
+        Utils.apiGet({ action: "plugin-list" })
+            .then(function (data) {
+                var plugins = data.plugins || {};
+                var slugs = Object.keys(plugins);
+
+                if (slugs.length === 0) {
+                    tbody.innerHTML = "";
+                    if (emptyMsg) emptyMsg.hidden = false;
+                    state.pluginsLoaded = true;
+                    return;
+                }
+
+                if (emptyMsg) emptyMsg.hidden = true;
+                tbody.innerHTML = "";
+
+                slugs.forEach(function (slug) {
+                    var p = plugins[slug];
+                    var tr = document.createElement("tr");
+
+                    // Name
+                    var tdName = document.createElement("td");
+                    tdName.textContent = p.name || slug;
+                    tr.appendChild(tdName);
+
+                    // Version
+                    var tdVer = document.createElement("td");
+                    tdVer.textContent = p.version || "—";
+                    tr.appendChild(tdVer);
+
+                    // Description
+                    var tdDesc = document.createElement("td");
+                    tdDesc.textContent = p.description || "";
+                    tr.appendChild(tdDesc);
+
+                    // Status
+                    var tdStatus = document.createElement("td");
+                    if (p.installed) {
+                        tdStatus.innerHTML = "<span class=\"plugin-badge plugin-badge--installed\">Installed</span>";
+                    } else {
+                        tdStatus.innerHTML = "<span class=\"plugin-badge plugin-badge--available\">Available</span>";
+                    }
+                    tr.appendChild(tdStatus);
+
+                    // Actions
+                    var tdActions = document.createElement("td");
+                    if (p.installed) {
+                        var unBtn = document.createElement("button");
+                        unBtn.className = "advanced-btn advanced-btn-danger advanced-btn-small";
+                        unBtn.textContent = "Uninstall";
+                        unBtn.addEventListener("click", function () { showUninstallModal(slug, p.name || slug); });
+                        tdActions.appendChild(unBtn);
+                    } else {
+                        var depsMet = p.dependencies_met && p.dependencies_met.met;
+                        var inBtn = document.createElement("button");
+                        inBtn.className = "advanced-btn advanced-btn-primary advanced-btn-small";
+                        inBtn.textContent = "Install";
+                        if (!depsMet) {
+                            inBtn.disabled = true;
+                            inBtn.title = "Requires: " + (p.dependencies_met.missing || []).join(", ");
+                            var depNote = document.createElement("span");
+                            depNote.className = "plugin-dep-note";
+                            depNote.textContent = "Requires: " + (p.dependencies_met.missing || []).join(", ");
+                            tdActions.appendChild(depNote);
+                        }
+                        inBtn.addEventListener("click", function () { installPlugin(slug); });
+                        tdActions.appendChild(inBtn);
+                    }
+                    tr.appendChild(tdActions);
+
+                    tbody.appendChild(tr);
+                });
+
+                state.pluginsLoaded = true;
+            })
+            .catch(function (err) {
+                tbody.innerHTML = "<tr><td colspan=\"5\">Error loading plugins: " + err.message + "</td></tr>";
+            });
+    }
+
+    // -----------------------------------------------------------------------
+    // Install a plugin: call the API, reload the list on success.
+    // -----------------------------------------------------------------------
+    function installPlugin(slug) {
+        Utils.setStatus("Installing " + slug + "...", "info");
+        Utils.apiPost({ action: "plugin-install" }, { slug: slug })
+            .then(function () {
+                Utils.setStatus("Installed " + slug + ".", "ok");
+                state.pluginsLoaded = false;
+                loadPlugins();
+            })
+            .catch(function (err) {
+                Utils.setStatus("Install failed: " + err.message, "error");
+            });
+    }
+
+    // -----------------------------------------------------------------------
+    // Show the uninstall confirmation modal with the cleanup action list.
+    // -----------------------------------------------------------------------
+    function showUninstallModal(slug, name) {
+        var overlay = document.getElementById("plugin-modal-overlay");
+        var nameEl = document.getElementById("plugin-modal-name");
+        var actionsList = document.getElementById("plugin-modal-actions");
+        if (!overlay || !actionsList) return;
+
+        nameEl.textContent = name;
+        actionsList.innerHTML = "<li>Loading...</li>";
+        overlay.hidden = false;
+
+        // Fetch the uninstall manifest
+        Utils.apiPost({ action: "plugin-uninstall-manifest" }, { slug: slug })
+            .then(function (data) {
+                var actions = data.actions || [];
+                actionsList.innerHTML = "";
+                if (actions.length === 0) {
+                    actionsList.innerHTML = "<li>No cleanup actions.</li>";
+                } else {
+                    actions.forEach(function (a) {
+                        var li = document.createElement("li");
+                        li.textContent = a.description;
+                        if (a.destructive) {
+                            li.className = "plugin-action-destructive";
+                        }
+                        actionsList.appendChild(li);
+                    });
+                }
+
+                // Wire confirm button for this specific slug
+                var confirmBtn = document.getElementById("plugin-modal-confirm");
+                var handler = function () {
+                    confirmBtn.removeEventListener("click", handler);
+                    overlay.hidden = true;
+                    executeUninstall(slug);
+                };
+                confirmBtn.addEventListener("click", handler);
+            })
+            .catch(function (err) {
+                actionsList.innerHTML = "<li>Error: " + err.message + "</li>";
+            });
+    }
+
+    // -----------------------------------------------------------------------
+    // Run the actual uninstall, then reload the plugin list.
+    // -----------------------------------------------------------------------
+    function executeUninstall(slug) {
+        Utils.setStatus("Uninstalling " + slug + "...", "info");
+        Utils.apiPost({ action: "plugin-uninstall-execute" }, { slug: slug })
+            .then(function () {
+                Utils.setStatus("Uninstalled " + slug + ".", "ok");
+                state.pluginsLoaded = false;
+                loadPlugins();
+            })
+            .catch(function (err) {
+                Utils.setStatus("Uninstall failed: " + err.message, "error");
+            });
+    }
+
     // -----------------------------------------------------------------------
     // Wire up event listeners and load the default tab's data.
     // -----------------------------------------------------------------------
@@ -274,6 +446,20 @@
         var addBtn = document.getElementById("admins-add-btn");
         if (addBtn) {
             addBtn.addEventListener("click", addAdmin);
+        }
+
+        // Plugin uninstall modal: cancel button and overlay click
+        var modalOverlay = document.getElementById("plugin-modal-overlay");
+        var cancelBtn = document.getElementById("plugin-modal-cancel");
+        if (cancelBtn) {
+            cancelBtn.addEventListener("click", function () {
+                modalOverlay.hidden = true;
+            });
+        }
+        if (modalOverlay) {
+            modalOverlay.addEventListener("click", function (e) {
+                if (e.target === modalOverlay) modalOverlay.hidden = true;
+            });
         }
 
     }

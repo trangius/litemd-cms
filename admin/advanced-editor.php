@@ -37,6 +37,7 @@ $pageContent = function () use ($currentUserRole) {
             <div class="scroll-track">
                 <button class="advanced-tab is-active" data-tab="settings">Settings</button>
                 <button class="advanced-tab" data-tab="theme">Theme</button>
+                <button class="advanced-tab" data-tab="plugins">Plugins</button>
 <?php if ($currentUserRole === 'superadmin'): ?>
                 <button class="advanced-tab" data-tab="admins">Admins</button>
 <?php endif; ?>
@@ -188,6 +189,29 @@ $pageContent = function () use ($currentUserRole) {
 
 <?php if ($currentUserRole === 'superadmin'): ?>
         <!-- Admins panel (superadmin only) -->
+        <!-- Plugins panel: list available plugins, install/uninstall -->
+        <section class="advanced-panel" id="panel-plugins" hidden>
+            <div class="advanced-panel-inner">
+                <h2 class="advanced-section-title">Plugins</h2>
+                <p class="advanced-section-desc">Install or remove plugins. Plugins live in the <code>plugins/</code> folder.</p>
+                <table class="plugins-table" id="plugins-table">
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th>Version</th>
+                            <th>Description</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="plugins-tbody">
+                        <!-- Populated by JS -->
+                    </tbody>
+                </table>
+                <p class="plugins-empty" id="plugins-empty" hidden>No plugins found. Clone a plugin repo into <code>plugins/</code> to get started.</p>
+            </div>
+        </section>
+
         <section class="advanced-panel" id="panel-admins" hidden>
             <div class="advanced-panel-inner">
                 <h2 class="advanced-section-title">Admin Users</h2>
@@ -240,6 +264,19 @@ $pageContent = function () use ($currentUserRole) {
             </div>
         </section>
 <?php endif; ?>
+
+        <!-- Uninstall confirmation modal -->
+        <div class="plugin-modal-overlay" id="plugin-modal-overlay" hidden>
+            <div class="plugin-modal">
+                <h3 class="plugin-modal-title">Uninstall <span id="plugin-modal-name"></span></h3>
+                <p>The following actions will be performed:</p>
+                <ul class="plugin-modal-actions" id="plugin-modal-actions"></ul>
+                <div class="plugin-modal-buttons">
+                    <button class="advanced-btn" id="plugin-modal-cancel">Cancel</button>
+                    <button class="advanced-btn advanced-btn-danger" id="plugin-modal-confirm">Uninstall</button>
+                </div>
+            </div>
+        </div>
 
 <?php };
 

@@ -2474,6 +2474,106 @@ body {
     background: #f7f8fa;
 }
 
+/* Plugins table — same structure as admins-table */
+.plugins-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 1rem;
+    font-size: 0.88rem;
+}
+.plugins-table th,
+.plugins-table td {
+    text-align: left;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid #e1e4e8;
+}
+.plugins-table th {
+    font-weight: 600;
+    color: var(--text-faint);
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+.plugins-table tbody tr:hover {
+    background: #f7f8fa;
+}
+
+/* Status badges for installed / available */
+.plugin-badge {
+    display: inline-block;
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+.plugin-badge--installed {
+    background: #e6f4ea;
+    color: #1a7f37;
+}
+.plugin-badge--available {
+    background: #f0f0f0;
+    color: var(--text-muted);
+}
+
+/* Dependency warning shown below disabled install button */
+.plugin-dep-note {
+    display: block;
+    font-size: 0.75rem;
+    color: var(--text-faint);
+    margin-top: 0.2rem;
+}
+
+/* Empty state message */
+.plugins-empty {
+    color: var(--text-muted);
+    font-size: 0.88rem;
+    padding: 1rem 0;
+}
+
+/* Uninstall confirmation modal */
+.plugin-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.4);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+}
+.plugin-modal-overlay[hidden] {
+    display: none;
+}
+.plugin-modal {
+    background: var(--bg-surface);
+    border-radius: 8px;
+    padding: 1.5rem;
+    max-width: 480px;
+    width: 90%;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2);
+}
+.plugin-modal-title {
+    margin: 0 0 0.75rem;
+    font-size: 1.05rem;
+}
+.plugin-modal-actions {
+    margin: 0.75rem 0;
+    padding-left: 1.25rem;
+    font-size: 0.88rem;
+}
+.plugin-modal-actions li {
+    margin-bottom: 0.35rem;
+}
+.plugin-action-destructive {
+    color: var(--danger-accent);
+    font-weight: 600;
+}
+.plugin-modal-buttons {
+    display: flex;
+    gap: 0.5rem;
+    justify-content: flex-end;
+    margin-top: 1rem;
+}
+
 /* Inline input for password change (used in table rows and user menu) */
 .advanced-input-inline {
     width: 140px;
@@ -3024,6 +3124,13 @@ body {
 [data-theme="dark"] .admins-table tbody tr:hover { background: var(--bg-hover); }
 [data-theme="dark"] .admins-table th { color: var(--text-faint); }
 [data-theme="dark"] .admins-table td { border-bottom-color: var(--border); }
+[data-theme="dark"] .plugins-table tbody tr:hover { background: var(--bg-hover); }
+[data-theme="dark"] .plugins-table th { color: var(--text-faint); }
+[data-theme="dark"] .plugins-table td { border-bottom-color: var(--border); }
+[data-theme="dark"] .plugin-badge--installed { background: #1a3a2a; color: #4ade80; }
+[data-theme="dark"] .plugin-badge--available { background: var(--bg-raised); color: var(--text-muted); }
+[data-theme="dark"] .plugin-modal { background: var(--bg-raised); }
+[data-theme="dark"] .advanced-btn-danger:hover { background: #3d1f1f; }
 
 /* -- Badges -- */
 [data-theme="dark"] .badge-yes { background: #1a3328; color: #4ade80; }
