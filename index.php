@@ -330,6 +330,7 @@ if ($pageExists && $activeSlug !== null) {
     // its analytics on the same page. Silent no-op when neither file exists.
     Theme::includeStack('head-extra.php');
 ?>
+<!-- PLUGIN SLOT: head-extras (plugin CSS, meta tags, analytics snippets) -->
 </head>
 <body<?= $bodyClassAttr !== '' ? ' class="' . htmlspecialchars($bodyClassAttr, ENT_QUOTES, 'UTF-8') . '"' : '' ?><?= $activeSidebarKey !== null ? ' data-active-sidebar="' . htmlspecialchars($activeSidebarKey, ENT_QUOTES, 'UTF-8') . '"' : '' ?>>
 <?php
@@ -349,9 +350,11 @@ if ($pageExists && $activeSlug !== null) {
         Theme::include('sidebar.php');
     }
 ?>
+<!-- PLUGIN SLOT: page-before-content (banners, breadcrumbs) -->
     <main class="main-content">
         <?= $contentHtml ?>
     </main>
+<!-- PLUGIN SLOT: page-after-content (comments, related posts) -->
     <script src="<?= htmlspecialchars($assetPrefix . '/assets/js/navigation.js', ENT_QUOTES, 'UTF-8') ?>"></script>
 <?php
     // If an active theme ships its own custom.js, load it before the site-level
@@ -371,5 +374,6 @@ if ($pageExists && $activeSlug !== null) {
     // neither file exists.
     Theme::includeStack('body-end.php');
 ?>
+<!-- PLUGIN SLOT: body-end-extras (plugin JS, chat widgets, trackers) -->
 </body>
 </html>

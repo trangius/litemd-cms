@@ -19,4 +19,5 @@ if (empty($activeSidebarMenu)) {
             'toggleButtonLabel' => 'Toggle submenu',
         ]) ?>
     </nav>
+<!-- PLUGIN SLOT: sidebar-extras (widgets, filters below sidebar nav) -->
 </aside>
