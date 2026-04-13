@@ -374,16 +374,20 @@
     }
 
     // ----------------------------------------------------------------------------
-    // Initialize overflow detection and scroll arrows for the admin top nav bar.
-    // Shows/hides left and right chevron buttons based on the scrollable track's
+    // Initialize overflow detection and scroll arrows for any scrollable nav.
+    // Takes a container element that must contain .scroll-track, .scroll-arrow--left,
+    // and .scroll-arrow--right. Shows/hides arrow buttons based on the track's
     // scroll position. Attaches listeners for scroll, resize, and click events.
+    // Used by the top nav, advanced sub-tabs, and theme sub-sub-tabs.
     // ----------------------------------------------------------------------------
-    function initTopnavOverflow() {
-        var track = document.querySelector(".topnav-track");
+    function initScrollableNav(container) {
+        if (!container) return;
+
+        var track = container.querySelector(".scroll-track");
         if (!track) return;
 
-        var leftBtn = document.querySelector(".topnav-arrow--left");
-        var rightBtn = document.querySelector(".topnav-arrow--right");
+        var leftBtn = container.querySelector(".scroll-arrow--left");
+        var rightBtn = container.querySelector(".scroll-arrow--right");
         if (!leftBtn || !rightBtn) return;
 
         var scrollAmount = 150;
@@ -436,7 +440,7 @@
     // Run auto-init functions when DOM is ready
     function onReady() {
         initUserMenu();
-        initTopnavOverflow();
+        initScrollableNav(document.querySelector(".editor-topnav"));
         initThemeToggle();
     }
     if (document.readyState === "loading") {
@@ -577,6 +581,6 @@
         bindModalClose: bindModalClose,
         renderPasswordInput: renderPasswordInput,
         initTabSwitcher: initTabSwitcher,
-        initTopnavOverflow: initTopnavOverflow,
+        initScrollableNav: initScrollableNav,
     };
 })();

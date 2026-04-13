@@ -19,13 +19,13 @@ $roleLevel = ['editor' => 0, 'admin' => 1, 'superadmin' => 2];
 $userLevel = $roleLevel[$currentUserRole ?? 'editor'] ?? 0;
 ?>
 <nav class="editor-topnav" aria-label="Editor mode">
-    <!-- Left scroll arrow (shown by JS when track is scrolled right) -->
-    <button type="button" class="topnav-arrow topnav-arrow--left" aria-label="Scroll left" hidden>
+    <!-- Left scroll arrow (shown by JS when track overflows) -->
+    <button type="button" class="scroll-arrow scroll-arrow--left" aria-label="Scroll left" hidden>
         <svg width="12" height="12" viewBox="0 0 12 12"><path d="M8 2L4 6l4 4" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>
     </button>
 
     <!-- Scrollable track: core tabs + plugin tabs -->
-    <div class="topnav-track">
+    <div class="topnav-track scroll-track">
 <?php foreach ($coreTabs as $href => $tab):
     // Skip tabs the current user's role is too low for
     $requiredLevel = $roleLevel[$tab['role'] ?? 'editor'] ?? 0;
@@ -44,7 +44,7 @@ $userLevel = $roleLevel[$currentUserRole ?? 'editor'] ?? 0;
     </div>
 
     <!-- Right scroll arrow (shown by JS when more tabs overflow to the right) -->
-    <button type="button" class="topnav-arrow topnav-arrow--right" aria-label="Scroll right" hidden>
+    <button type="button" class="scroll-arrow scroll-arrow--right" aria-label="Scroll right" hidden>
         <svg width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>
     </button>
 
