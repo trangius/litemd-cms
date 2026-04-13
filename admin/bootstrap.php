@@ -402,8 +402,13 @@ function editor_log(string $message): void
     if ($maxLines >= 0) {
         $all = file($logFile, FILE_IGNORE_NEW_LINES);
         if ($all !== false && count($all) > $maxLines) {
+            // Preserve file permissions across the rewrite
+            $perms = fileperms($logFile);
             $trimmed = array_slice($all, -$maxLines);
             @file_put_contents($logFile, implode("\n", $trimmed) . "\n", LOCK_EX);
+            if ($perms !== false) {
+                @chmod($logFile, $perms & 0777);
+            }
         }
     }
 }
