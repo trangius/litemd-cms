@@ -23,6 +23,28 @@ $currentUserRole = $currentUser['role'] ?? 'editor';
 
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 
+// Collect custom tag names from built-in and user-defined tag files so the
+// editor can syntax-highlight them dynamically.
+$customTagNames = [];
+$builtinTagsFile = dirname(__DIR__, 2) . '/src/CustomTags.php';
+if (is_file($builtinTagsFile)) {
+    $builtinTags = require $builtinTagsFile;
+    if (is_array($builtinTags)) {
+        foreach ($builtinTags as $t) {
+            if (is_array($t) && !empty($t['name'])) $customTagNames[] = $t['name'];
+        }
+    }
+}
+$userTagsFile = dirname(__DIR__, 2) . '/custom/tags.php';
+if (is_file($userTagsFile)) {
+    $userTags = require $userTagsFile;
+    if (is_array($userTags)) {
+        foreach ($userTags as $t) {
+            if (is_array($t) && !empty($t['name'])) $customTagNames[] = $t['name'];
+        }
+    }
+}
+
 // Merge base config with page-specific config
 $extraConfig = isset($pageConfigFn) ? $pageConfigFn() : [];
 $editorConfig = array_merge([
@@ -31,6 +53,7 @@ $editorConfig = array_merge([
     'storagePrefix' => \LiteMD\Config::storagePrefix(),
     'userRole' => $currentUserRole,
     'userName' => $currentUser['username'] ?? '',
+    'customTagNames' => array_values(array_unique($customTagNames)),
 ], $extraConfig);
 ?>
 <!DOCTYPE html>

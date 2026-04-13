@@ -51,7 +51,7 @@
                     CM.basicSetup,
                     CM.markdown({ base: { parser: CM.mdParserNoHTML }, completeHTMLTags: false }),
                     CM.syntaxHighlighting(CM.mdHighlight),
-                    CM.customTagPlugin,
+                    CM.createCustomTagPlugin(config.customTagNames || []),
                     CM.frontMatterPlugin,
                     CM.EditorView.lineWrapping,
                     CM.EditorView.updateListener.of(function (update) {
