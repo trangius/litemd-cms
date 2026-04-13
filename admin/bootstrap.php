@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
-// Load polyfills and site config
+// Load polyfills, site config, and shared utilities
 require_once dirname(__DIR__) . '/src/polyfills.php';
 require_once dirname(__DIR__) . '/src/Config.php';
+require_once dirname(__DIR__) . '/src/BasePath.php';
+require_once dirname(__DIR__) . '/src/Http.php';
 
 // ----------------------------------------------------------------------------
 // Return the absolute path to the project root directory (one level up from admin/).
@@ -30,58 +32,22 @@ function editor_content_dir(): string
 
 // ----------------------------------------------------------------------------
 // Auto-detect the URL base path from the current script name so the editor
-// works correctly in subdirectory deployments (e.g. /blog).
+// works correctly in subdirectory deployments (e.g. /blog). Delegates to
+// the shared BasePath utility, stripping the /admin segment.
 // ----------------------------------------------------------------------------
 function editor_detect_base_path(): string
 {
-    // Derive the directory from the current script's path
-    $scriptName = $_SERVER['SCRIPT_NAME'] ?? '';
-    $scriptDir = str_replace('\\', '/', dirname($scriptName));
-
-    if ($scriptDir === '' || $scriptDir === '.' || $scriptDir === '/' || $scriptDir === '\\') {
-        return '';
-    }
-
-    // Strip the trailing /admin segment since we want the project root path
-    if (substr($scriptDir, -strlen('/admin')) === '/admin') {
-        $scriptDir = substr($scriptDir, 0, -strlen('/admin')) ?: '';
-    }
-
-    $trimmed = trim($scriptDir, '/');
-    if ($trimmed === '') {
-        return '';
-    }
-
-    return '/' . $trimmed;
+    return \LiteMD\BasePath::detect('/admin');
 }
 
 // ----------------------------------------------------------------------------
 // Rewrite root-relative href and src attributes in rendered HTML to include
 // the base path prefix, so assets and links resolve correctly in subdirectories.
+// Delegates to the shared BasePath utility.
 // ----------------------------------------------------------------------------
 function editor_apply_base_path_to_html(string $html, string $basePath): string
 {
-    if ($basePath === '') {
-        return $html;
-    }
-
-    // Build regex patterns that match root-relative URLs not already prefixed
-    $prefix = rtrim($basePath, '/') . '/';
-    $escapedPrefix = preg_quote(ltrim($prefix, '/'), '#');
-    $patterns = [
-        '#href="/(?!' . $escapedPrefix . ')#i',
-        '#href=\'/(?!' . $escapedPrefix . ')#i',
-        '#src="/(?!' . $escapedPrefix . ')#i',
-        '#src=\'/(?!' . $escapedPrefix . ')#i',
-    ];
-    $replacements = [
-        'href="' . $prefix,
-        'href=\'' . $prefix,
-        'src="' . $prefix,
-        'src=\'' . $prefix,
-    ];
-
-    return preg_replace($patterns, $replacements, $html) ?? $html;
+    return \LiteMD\BasePath::applyToHtml($html, $basePath);
 }
 
 // ----------------------------------------------------------------------------
@@ -385,18 +351,15 @@ function editor_get_authorization_header(): ?string
 
 // ----------------------------------------------------------------------------
 // Send a JSON response with the given payload and HTTP status code, then exit.
-// Disables caching to ensure the editor always gets fresh data.
+// Disables caching to ensure the editor always gets fresh data. Delegates to
+// the shared Http utility.
 // ----------------------------------------------------------------------------
 /**
  * @param array<string, mixed> $payload
  */
 function editor_json_response(array $payload, int $status = 200): void
 {
-    http_response_code($status);
-    header('Content-Type: application/json; charset=UTF-8');
-    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
-    echo json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-    exit;
+    \LiteMD\Http::jsonResponse($payload, $status);
 }
 
 // ----------------------------------------------------------------------------

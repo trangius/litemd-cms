@@ -1593,16 +1593,12 @@ function write_atomic(string $absolutePath, string $content): bool
 
 // ----------------------------------------------------------------------------
 // Set the active theme from config.php. Called by any endpoint that needs
-// theme-aware data (design tokens, theme list, etc.). Extracted to avoid
-// repeating the Config::get + type-check pattern in every handler.
+// theme-aware data (design tokens, theme list, etc.). Delegates to
+// Theme::initFromConfig() to avoid repeating the Config::get + type-check pattern.
 // ----------------------------------------------------------------------------
 function ensure_active_theme(): void
 {
-    \LiteMD\Theme::setActive(
-        is_string(\LiteMD\Config::get('theme'))
-            ? (string) \LiteMD\Config::get('theme')
-            : 'classic'
-    );
+    \LiteMD\Theme::initFromConfig();
 }
 
 // ----------------------------------------------------------------------------

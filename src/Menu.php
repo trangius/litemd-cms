@@ -22,7 +22,7 @@ final class MenuLoader
      */
     public static function load(string $filePath, string $contentDir, string $basePath = ''): array
     {
-        $basePath = self::normalizeBasePath($basePath);
+        $basePath = BasePath::normalize($basePath);
         $rawItems = self::parseRaw($filePath);
 
         return self::enrichItems($rawItems, $contentDir, $basePath, 0);
@@ -363,25 +363,6 @@ final class MenuLoader
         }
 
         return $slug;
-    }
-
-    // ----------------------------------------------------------------------------
-    // Sanitize the base path: ensure a leading slash, strip trailing slashes,
-    // and return an empty string for root-level deployments.
-    // ----------------------------------------------------------------------------
-    private static function normalizeBasePath(string $basePath): string
-    {
-        $basePath = str_replace('\\', '/', trim($basePath));
-
-        if ($basePath === '' || $basePath === '.' || $basePath === '/') {
-            return '';
-        }
-
-        if ($basePath[0] !== '/') {
-            $basePath = '/' . $basePath;
-        }
-
-        return rtrim($basePath, '/');
     }
 
     // ----------------------------------------------------------------------------

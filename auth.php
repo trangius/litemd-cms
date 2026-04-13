@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/src/Auth.php';
+require_once __DIR__ . '/src/Http.php';
 
 use LiteMD\Auth;
+use LiteMD\Http;
 
 Auth::start();
 
@@ -73,12 +75,10 @@ if ($action === 'status') {
 json_response(['ok' => false, 'error' => 'Unknown action.'], 400);
 
 // ----------------------------------------------------------------------------
-// Send a JSON response with the given HTTP status code and exit.
+// Send a JSON response with the given HTTP status code and exit. Delegates to
+// the shared Http utility.
 // ----------------------------------------------------------------------------
 function json_response(array $data, int $status = 200): void
 {
-    http_response_code($status);
-    header('Content-Type: application/json; charset=UTF-8');
-    echo json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-    exit;
+    Http::jsonResponse($data, $status);
 }

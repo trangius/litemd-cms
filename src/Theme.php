@@ -51,6 +51,17 @@ final class Theme
     }
 
     // ----------------------------------------------------------------------------
+    // Set the active theme from the site config, falling back to 'classic' when
+    // the config value is missing or not a string. Call once at startup instead
+    // of repeating the Config::get + type-check pattern everywhere.
+    // ----------------------------------------------------------------------------
+    public static function initFromConfig(): void
+    {
+        $theme = Config::get('theme');
+        self::setActive(is_string($theme) ? (string) $theme : 'classic');
+    }
+
+    // ----------------------------------------------------------------------------
     // Scan custom/themes/ and return an array of all installed themes. Each
     // entry contains the theme's folder name and its design tokens (from
     // theme.php). Themes whose theme.php is missing or invalid get an empty
