@@ -27,6 +27,10 @@ custom/themes/*
 !custom/themes/inverted/**
 # design-overrides.css is per-site visual customization managed through the admin UI
 custom/themes/*/design-overrides.css
+# Ignore installed plugins (each is its own repo), keep the directory and README
+plugins/*
+!plugins/.gitkeep
+!plugins/README.md
 .claude/
 CLAUDE.md
 REVIEW.md

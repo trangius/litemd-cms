@@ -1,3 +1,139 @@
-# Plugins
+# Creating a Plugin
 
-*Documentation coming soon.*
+## File layout
+
+Create a folder under `plugins/` with a `Plugin.php` file:
+
+```
+plugins/
+  my-plugin/
+    Plugin.php
+    admin/
+      page.php        # optional admin page
+    assets/
+      style.css       # optional public CSS
+      script.js       # optional public JS
+    README.md
+```
+
+## Plugin.php
+
+Your `Plugin.php` must declare a class with four static methods:
+
+```php
+<?php
+namespace LiteMD\Plugins\MyPlugin;
+
+use LiteMD\Plugin;
+
+class Plugin
+{
+    public static function meta(): array
+    {
+        return [
+            'name'        => 'My Plugin',
+            'version'     => '1.0',
+            'description' => 'What it does.',
+            'author'      => 'Your Name',
+            'requires'    => [],  // e.g. [['mysql', '1.0']]
+        ];
+    }
+
+    public static function setup(): void
+    {
+        // Runs once when the user clicks Install.
+        // Create DB tables, write default config, etc.
+    }
+
+    public static function uninstall(): array
+    {
+        // Return a list of cleanup actions. Nothing destructive runs here —
+        // just describe what would happen. The admin shows these to the user
+        // before they confirm.
+        return [
+            [
+                'description' => 'Remove my-plugin config',
+                'destructive' => false,
+                'execute'     => function () { /* do it */ },
+            ],
+        ];
+    }
+
+    public static function register(): void
+    {
+        // Runs on every request when installed. Register slots, routes,
+        // admin pages, assets, and services here.
+    }
+}
+```
+
+## What you can register
+
+In `register()`, call these to hook into the site:
+
+```php
+// Put HTML into a named slot in the page template
+Plugin::addToSlot('header-actions', [self::class, 'renderHeader']);
+
+// Claim a URL — your handler runs instead of the normal markdown page
+Plugin::addRoute('/my-plugin/action', [self::class, 'handleAction']);
+
+// Add a page to the admin nav
+Plugin::addAdminPage([
+    'slug'  => 'my-plugin',
+    'label' => 'My Plugin',
+    'file'  => __DIR__ . '/admin/page.php',
+]);
+
+// Add CSS or JS to every page
+Plugin::addAsset('css', '/plugins/my-plugin/assets/style.css');
+Plugin::addAsset('js', '/plugins/my-plugin/assets/script.js');
+
+// Provide a shared service other plugins can use
+Plugin::addService('database', [self::class, 'connect']);
+```
+
+## Available slots
+
+These are the named spots in the page template where your plugin can inject HTML:
+
+- `header-actions` — top-right of the public site header
+- `auth-dropdown-extras` — inside the user dropdown (provided by the Users plugin)
+- `head-extras` — before `</head>` (CSS, meta tags)
+- `body-end-extras` — before `</body>` (JS, widgets)
+- `sidebar-extras` — bottom of the sidebar
+- `page-before-content` — before the markdown content
+- `page-after-content` — after the markdown content
+
+## Dependencies
+
+If your plugin needs another plugin installed first, list it in `meta()`:
+
+```php
+'requires' => [
+    ['mysql', '1.0'],
+    ['users', '1.0'],
+],
+```
+
+The install button is grayed out until all requirements are met. Version checking uses PHP's `version_compare()`.
+
+## Reading your config
+
+Plugins store settings in `config.php` under `plugins.<slug>`. Read them with:
+
+```php
+$config = \LiteMD\Config::getPluginConfig('my-plugin');
+$apiKey = $config['api_key'] ?? '';
+```
+
+## Publishing
+
+A plugin is just a git repo that gets cloned into `plugins/<slug>/`. Users install with:
+
+```
+cd plugins/
+git clone https://github.com/you/litemd-my-plugin my-plugin
+```
+
+Then click Install in Admin > Advanced > Plugins.
