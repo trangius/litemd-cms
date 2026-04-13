@@ -14,7 +14,7 @@ $pageConfigFn = function () use (&$basePath) {
     // Theme tokens are now in the theme's custom.css — no inline style needed.
     // Just collect the CSS files for the preview iframe.
     \LiteMD\Theme::initFromConfig();
-    $extraCssHrefs = \LiteMD\Theme::collectCssHrefs($prefix);
+    $extraCssHrefs = \LiteMD\Theme::collectCssHrefs($prefix, true);
 
     return [
         'previewCssHref' => $prefix . '/assets/css/styles.css',

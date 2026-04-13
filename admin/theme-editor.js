@@ -22,9 +22,19 @@
             panelPrefix: "theme-panel-",
             storageKey: config.storagePrefix + ".theme.activeTab",
             onSwitch: function (target) {
-                if (target === "themes" && !state.themesLoaded) loadThemes();
+                if (target === "themes") loadThemes();
                 if (target === "customize" && !state.designLoaded) loadDesign();
                 if (target === "css" && !state.cssLoaded) loadCSS();
+
+                // Reload the preview iframe in the newly-visible panel so it
+                // always reflects the latest on-disk theme CSS
+                var panel = document.getElementById("theme-panel-" + target);
+                if (panel) {
+                    var iframe = panel.querySelector(".themes-preview-iframe");
+                    if (iframe && iframe.src && iframe.contentWindow) {
+                        iframe.contentWindow.location.reload();
+                    }
+                }
             },
         });
     }

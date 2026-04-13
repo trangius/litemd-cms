@@ -76,26 +76,26 @@ final class Theme
         $root = dirname(__DIR__);
         $hrefs = [];
         $activeTheme = self::$activeTheme;
+        $suffix = $cacheBust ? '?v=' . time() . mt_rand(100, 999) : '';
 
         // Theme custom.css — loads first so site rules cascade on top
         if ($activeTheme !== null && is_file($root . '/custom/themes/' . $activeTheme . '/assets/css/custom.css')) {
-            $hrefs[] = $urlPrefix . '/custom/themes/' . $activeTheme . '/assets/css/custom.css';
+            $hrefs[] = $urlPrefix . '/custom/themes/' . $activeTheme . '/assets/css/custom.css' . $suffix;
         }
 
         // Site-level custom.css
         if (is_file($root . '/custom/assets/css/custom.css')) {
-            $hrefs[] = $urlPrefix . '/custom/assets/css/custom.css';
+            $hrefs[] = $urlPrefix . '/custom/assets/css/custom.css' . $suffix;
         }
 
         // Content-level custom.css (legacy location)
         if (is_file($root . '/content/custom.css')) {
-            $hrefs[] = $urlPrefix . '/content/custom.css';
+            $hrefs[] = $urlPrefix . '/content/custom.css' . $suffix;
         }
 
         // Design overrides — loads last so it wins over everything
         $designPath = self::designPath();
         if (is_file($designPath)) {
-            $suffix = $cacheBust ? '?v=' . time() . mt_rand(100, 999) : '';
             if ($activeTheme !== null) {
                 $hrefs[] = $urlPrefix . '/custom/themes/' . $activeTheme . '/design-overrides.css' . $suffix;
             } else {
