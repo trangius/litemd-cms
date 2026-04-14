@@ -2375,12 +2375,10 @@ body {
     color: var(--text-muted);
 }
 
-/* Dependency warning shown below disabled install button */
-.plugin-dep-note {
-    display: block;
-    font-size: 0.75rem;
-    color: var(--text-faint);
-    margin-top: 0.2rem;
+/* Equal-width install/uninstall buttons */
+.plugin-action-btn {
+    min-width: 5.5rem;
+    text-align: center;
 }
 
 /* Empty state message */

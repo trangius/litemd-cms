@@ -308,8 +308,11 @@
 
                     // Status
                     var tdStatus = document.createElement("td");
+                    var depsMet = !p.installed && p.dependencies_met && p.dependencies_met.met;
                     if (p.installed) {
                         tdStatus.innerHTML = "<span class=\"plugin-badge plugin-badge--installed\">Installed</span>";
+                    } else if (!p.dependencies_met || !p.dependencies_met.met) {
+                        tdStatus.innerHTML = "<span class=\"plugin-badge plugin-badge--available\">Requires: " + (p.dependencies_met && p.dependencies_met.missing || []).join(", ") + "</span>";
                     } else {
                         tdStatus.innerHTML = "<span class=\"plugin-badge plugin-badge--available\">Available</span>";
                     }
@@ -319,25 +322,21 @@
                     var tdActions = document.createElement("td");
                     if (p.installed) {
                         var unBtn = document.createElement("button");
-                        unBtn.className = "advanced-btn advanced-btn-danger advanced-btn-small";
+                        unBtn.className = "advanced-btn advanced-btn-danger advanced-btn-small plugin-action-btn";
                         unBtn.textContent = "Uninstall";
                         unBtn.addEventListener("click", function () { showUninstallModal(slug, p.name || slug); });
                         tdActions.appendChild(unBtn);
                     } else {
-                        var depsMet = p.dependencies_met && p.dependencies_met.met;
                         var inBtn = document.createElement("button");
-                        inBtn.className = "advanced-btn advanced-btn-primary advanced-btn-small";
+                        inBtn.className = "advanced-btn advanced-btn-small plugin-action-btn";
                         inBtn.textContent = "Install";
-                        if (!depsMet) {
+                        if (depsMet) {
+                            inBtn.classList.add("advanced-btn-primary");
+                            var setupFields = p.setup_fields || [];
+                            inBtn.addEventListener("click", function () { installPlugin(slug, setupFields); });
+                        } else {
                             inBtn.disabled = true;
-                            inBtn.title = "Requires: " + (p.dependencies_met.missing || []).join(", ");
-                            var depNote = document.createElement("span");
-                            depNote.className = "plugin-dep-note";
-                            depNote.textContent = "Requires: " + (p.dependencies_met.missing || []).join(", ");
-                            tdActions.appendChild(depNote);
                         }
-                        var setupFields = p.setup_fields || [];
-                        inBtn.addEventListener("click", function () { installPlugin(slug, setupFields); });
                         tdActions.appendChild(inBtn);
                     }
                     tr.appendChild(tdActions);
