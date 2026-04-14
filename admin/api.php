@@ -1760,8 +1760,15 @@ function ensure_active_theme(): void
 // ----------------------------------------------------------------------------
 function save_config(string $contentDir, callable $modify, string $logMessage): void
 {
+    // Read config fresh from disk (not PHP's require cache) so we don't
+    // overwrite changes made earlier in the same request (e.g. by plugin setup)
     $configFile = dirname($contentDir) . '/config.php';
-    $existing = is_file($configFile) ? (array) require $configFile : [];
+    $existing = [];
+    if (is_file($configFile)) {
+        $contents = file_get_contents($configFile);
+        $contents = preg_replace('/^<\?php\s*/i', '', $contents);
+        $existing = (array) eval($contents);
+    }
     $modify($existing);
 
     // Backup config.php before overwriting

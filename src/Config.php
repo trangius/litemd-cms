@@ -22,7 +22,15 @@ final class Config
     {
         if (self::$config === null) {
             $file = dirname(__DIR__) . '/config.php';
-            self::$config = is_file($file) ? (array) require $file : [];
+            if (is_file($file)) {
+                // Use file_get_contents + eval instead of require to bypass
+                // opcache, which can serve stale config after plugin install
+                $contents = file_get_contents($file);
+                $contents = preg_replace('/^<\?php\s*/i', '', $contents);
+                self::$config = (array) eval($contents);
+            } else {
+                self::$config = [];
+            }
         }
         return self::$config;
     }
