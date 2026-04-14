@@ -253,12 +253,16 @@ function editor_require_auth(): void
                     'username' => $admin['username'],
                     'role'     => $admin['role'],
                 ];
+                editor_log('Login: ' . $admin['username'] . ' (' . $admin['role'] . ')');
                 return;
             }
         }
     }
 
     // Credentials missing or incorrect: challenge the client
+    if (is_string($providedUser)) {
+        editor_log('Failed login attempt for: ' . $providedUser);
+    }
     header('WWW-Authenticate: Basic realm="Content Editor"');
     http_response_code(401);
     header('Content-Type: text/plain; charset=UTF-8');
@@ -369,14 +373,16 @@ function editor_json_response(array $payload, int $status = 200): void
 
 // ----------------------------------------------------------------------------
 // Convenience wrapper to send a JSON error response with ok=false and exit.
+// Optional $context describes what operation was attempted (e.g. "saving index.md").
 // ----------------------------------------------------------------------------
-function editor_error_response(string $message, int $status = 400): void
+function editor_error_response(string $message, int $status = 400, string $context = ''): void
 {
+    $logMsg = ($context !== '' ? $context . ': ' : '') . $message;
     // 500+ = real system error, anything else = user mistake / validation
     if ($status >= 500) {
-        editor_log('ERROR: ' . $message);
+        editor_log('ERROR: ' . $logMsg);
     } else {
-        editor_log('Warning: ' . $message);
+        editor_log('Warning: ' . $logMsg);
     }
     editor_json_response([
         'ok' => false,
@@ -385,57 +391,90 @@ function editor_error_response(string $message, int $status = 400): void
 }
 
 // ----------------------------------------------------------------------------
-// Append a timestamped message to the editor activity log file. Newest
-// entries are at the bottom. When max_log_lines is set, the oldest lines
-// (at the top) are trimmed after writing.
+// Return the path to the logs directory, creating it if needed.
+// ----------------------------------------------------------------------------
+function editor_log_dir(): string
+{
+    $dir = __DIR__ . '/logs';
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0770, true);
+    }
+    return $dir;
+}
+
+// ----------------------------------------------------------------------------
+// Find the current (newest) log file in admin/logs/. Returns null if none exist.
+// Files are named editor-YYYY-MM-DD_HHMMSS.log so alphabetical = chronological.
+// ----------------------------------------------------------------------------
+function editor_log_current(): ?string
+{
+    $files = glob(editor_log_dir() . '/editor-*.log');
+    if ($files === false || $files === []) {
+        return null;
+    }
+    sort($files);
+    return end($files);
+}
+
+// ----------------------------------------------------------------------------
+// Append a timestamped message to the editor activity log. Log files rotate
+// automatically: each file holds up to 10 000 lines, then a new file starts.
+// Files are append-only and never rewritten.
 // ----------------------------------------------------------------------------
 function editor_log(string $message): void
 {
-    $logFile = __DIR__ . '/editor.log';
-    $timestamp = date('Y-m-d H:i:s');
-    $line = '[' . $timestamp . '] ' . $message . "\n";
+    $dir = editor_log_dir();
+    $current = editor_log_current();
 
-    // Append the new entry — avoids rewriting the whole file on every call
-    $result = @file_put_contents($logFile, $line, FILE_APPEND | LOCK_EX);
-    if ($result === false) {
-        error_log('LiteMD: could not write to editor log: ' . $logFile);
-        return;
+    // Rotate when the current file hits 10 000 lines (or no file exists yet)
+    $needsNew = ($current === null);
+    if (!$needsNew) {
+        $lineCount = @count(file($current, FILE_IGNORE_NEW_LINES));
+        $needsNew = ($lineCount >= 10000);
     }
 
-    // Trim oldest lines (at the top) beyond the configured limit (-1 = unlimited)
-    $maxLines = (int) \LiteMD\Config::get('max_log_lines', -1);
-    if ($maxLines >= 0) {
-        $all = file($logFile, FILE_IGNORE_NEW_LINES);
-        if ($all !== false && count($all) > $maxLines) {
-            // Preserve file permissions across the rewrite
-            $perms = fileperms($logFile);
-            $trimmed = array_slice($all, -$maxLines);
-            @file_put_contents($logFile, implode("\n", $trimmed) . "\n", LOCK_EX);
-            if ($perms !== false) {
-                @chmod($logFile, $perms & 0777);
-            }
-        }
+    if ($needsNew) {
+        $current = $dir . '/editor-' . date('Y-m-d_His') . '.log';
+    }
+
+    $timestamp = date('Y-m-d H:i:s');
+    // Auto-include the current admin user if available
+    $user = editor_current_user();
+    $who = $user ? '[' . $user['username'] . ':' . $user['role'] . '] ' : '';
+    $line = '[' . $timestamp . '] ' . $who . $message . "\n";
+
+    $result = @file_put_contents($current, $line, FILE_APPEND | LOCK_EX);
+    if ($result === false) {
+        error_log('LiteMD: could not write to editor log: ' . $current);
     }
 }
 
 // ----------------------------------------------------------------------------
-// Read the last N lines from the editor activity log file, returned in
-// newest-first order so the status bar shows recent entries at the top.
+// Read the last N lines from the editor activity log, returned in newest-first
+// order so the status bar shows recent entries at the top. Reads across
+// multiple rotated files if needed.
 // ----------------------------------------------------------------------------
 function editor_log_tail(int $lines = 20): array
 {
-    $logFile = __DIR__ . '/editor.log';
-    if (!is_file($logFile)) {
+    $files = glob(editor_log_dir() . '/editor-*.log');
+    if ($files === false || $files === []) {
         return [];
     }
+    sort($files);
 
-    $all = file($logFile, FILE_IGNORE_NEW_LINES);
-    if ($all === false) {
-        return [];
+    $result = [];
+    // Walk files newest-first, collecting lines until we have enough
+    for ($i = count($files) - 1; $i >= 0 && count($result) < $lines; $i--) {
+        $all = file($files[$i], FILE_IGNORE_NEW_LINES);
+        if ($all === false) {
+            continue;
+        }
+        $need = $lines - count($result);
+        $chunk = array_slice($all, -$need);
+        $result = array_merge(array_reverse($chunk), $result);
     }
 
-    // Take the last N lines (newest at the bottom) and reverse so newest is first
-    return array_reverse(array_values(array_slice($all, -$lines)));
+    return array_slice($result, 0, $lines);
 }
 
 // ----------------------------------------------------------------------------
@@ -597,16 +636,17 @@ function editor_list_media_dir(string $contentDir, string $subdir, ?array $allow
 // ----------------------------------------------------------------------------
 function editor_delete_media_file(string $contentDir, string $subdir, string $path): void
 {
+    $ctx = 'deleting ' . $subdir . '/' . $path;
     if ($path === '' || strpos($path, '..') !== false) {
-        editor_error_response('Invalid file path.', 400);
+        editor_error_response('Invalid file path.', 400, $ctx);
     }
     $baseDir = $contentDir . '/' . $subdir;
     $fullPath = realpath($baseDir . '/' . ltrim($path, '/'));
     if ($fullPath === false || !is_file($fullPath) || strpos($fullPath, realpath($baseDir)) !== 0) {
-        editor_error_response('File not found.', 404);
+        editor_error_response('File not found.', 404, $ctx);
     }
     if (!unlink($fullPath)) {
-        editor_error_response('Could not delete file.', 500);
+        editor_error_response('Could not delete file.', 500, $ctx);
     }
     editor_log('Deleted ' . $subdir . '/' . $path);
     editor_json_response(['ok' => true, 'path' => $path]);
@@ -617,21 +657,22 @@ function editor_delete_media_file(string $contentDir, string $subdir, string $pa
 // ----------------------------------------------------------------------------
 function editor_move_media_file(string $contentDir, string $subdir, string $from, string $to): void
 {
+    $ctx = 'moving ' . $subdir . '/' . $from;
     if ($from === '' || strpos($from, '..') !== false) {
-        editor_error_response('Invalid source path.', 400);
+        editor_error_response('Invalid source path.', 400, $ctx);
     }
     $to = normalize_slashes(trim($to, '/'));
     if ($to !== '' && (strpos($to, '..') !== false || preg_match('#[^a-zA-Z0-9_/-]#', $to))) {
-        editor_error_response('Invalid destination folder.', 400);
+        editor_error_response('Invalid destination folder.', 400, $ctx);
     }
     $baseDir = $contentDir . '/' . $subdir;
     $srcFull = realpath($baseDir . '/' . ltrim($from, '/'));
     if ($srcFull === false || !is_file($srcFull) || strpos($srcFull, realpath($baseDir)) !== 0) {
-        editor_error_response('File not found.', 404);
+        editor_error_response('File not found.', 404, $ctx);
     }
     $destDir = $to !== '' ? $baseDir . '/' . $to : $baseDir;
     if (!is_dir($destDir)) {
-        editor_error_response('Destination folder not found.', 404);
+        editor_error_response('Destination folder not found.', 404, $ctx);
     }
     $fileName = basename($srcFull);
     $destFull = $destDir . '/' . $fileName;
@@ -643,7 +684,7 @@ function editor_move_media_file(string $contentDir, string $subdir, string $from
         $counter++;
     }
     if (!rename($srcFull, $destFull)) {
-        editor_error_response('Could not move file.', 500);
+        editor_error_response('Could not move file.', 500, $ctx);
     }
     $newRelative = $to !== '' ? $to . '/' . basename($destFull) : basename($destFull);
 
@@ -665,21 +706,22 @@ function editor_move_media_file(string $contentDir, string $subdir, string $from
 // ----------------------------------------------------------------------------
 function editor_rename_media_file(string $contentDir, string $subdir, string $from, string $newName): void
 {
+    $ctx = 'renaming ' . $subdir . '/' . $from;
     if ($from === '' || strpos($from, '..') !== false) {
-        editor_error_response('Invalid source path.', 400);
+        editor_error_response('Invalid source path.', 400, $ctx);
     }
     $newName = trim($newName);
     if ($newName === '' || strpos($newName, '/') !== false || strpos($newName, '..') !== false) {
-        editor_error_response('Invalid file name.', 400);
+        editor_error_response('Invalid file name.', 400, $ctx);
     }
     if (preg_match('#[^a-zA-Z0-9._-]#', $newName)) {
-        editor_error_response('File name contains invalid characters.', 400);
+        editor_error_response('File name contains invalid characters.', 400, $ctx);
     }
 
     $baseDir = $contentDir . '/' . $subdir;
     $srcFull = realpath($baseDir . '/' . ltrim($from, '/'));
     if ($srcFull === false || !is_file($srcFull) || strpos($srcFull, realpath($baseDir)) !== 0) {
-        editor_error_response('File not found.', 404);
+        editor_error_response('File not found.', 404, $ctx);
     }
 
     $dir = dirname($srcFull);
@@ -692,11 +734,11 @@ function editor_rename_media_file(string $contentDir, string $subdir, string $fr
     }
 
     if (is_file($destFull)) {
-        editor_error_response('A file with that name already exists.', 400);
+        editor_error_response('A file with that name already exists.', 400, $ctx);
     }
 
     if (!rename($srcFull, $destFull)) {
-        editor_error_response('Could not rename file.', 500);
+        editor_error_response('Could not rename file.', 500, $ctx);
     }
 
     // Build the new relative path (same folder, new name)
@@ -791,15 +833,16 @@ function editor_check_media_references(string $contentDir, string $subdir, strin
 function editor_create_media_folder(string $contentDir, string $subdir, string $path): void
 {
     $path = normalize_slashes(trim($path, '/'));
+    $ctx = 'creating folder ' . ($subdir !== '' ? $subdir . '/' : '') . $path;
     if ($path === '' || strpos($path, '..') !== false || preg_match('#[^a-zA-Z0-9_/-]#', $path)) {
-        editor_error_response('Invalid folder name.', 400);
+        editor_error_response('Invalid folder name.', 400, $ctx);
     }
     $targetDir = $subdir !== '' ? $contentDir . '/' . $subdir . '/' . $path : $contentDir . '/' . $path;
     if (is_dir($targetDir)) {
-        editor_error_response('Folder already exists.', 400);
+        editor_error_response('Folder already exists.', 400, $ctx);
     }
     if (!mkdir($targetDir, 0775, true)) {
-        editor_error_response('Could not create folder.', 500);
+        editor_error_response('Could not create folder.', 500, $ctx);
     }
     $logLabel = $subdir !== '' ? $subdir . ' folder' : 'page folder';
     editor_log('Created ' . $logLabel . ' ' . $path);
@@ -813,20 +856,21 @@ function editor_create_media_folder(string $contentDir, string $subdir, string $
 function editor_delete_media_folder(string $contentDir, string $subdir, string $path): void
 {
     $path = normalize_slashes(trim($path, '/'));
+    $ctx = 'deleting folder ' . ($subdir !== '' ? $subdir . '/' : '') . $path;
     if ($path === '' || strpos($path, '..') !== false) {
-        editor_error_response('Invalid folder path.', 400);
+        editor_error_response('Invalid folder path.', 400, $ctx);
     }
     $baseDir = $subdir !== '' ? $contentDir . '/' . $subdir : $contentDir;
     $targetDir = realpath($baseDir . '/' . $path);
     if ($targetDir === false || !is_dir($targetDir) || strpos($targetDir, realpath($baseDir)) !== 0 || $targetDir === realpath($baseDir)) {
-        editor_error_response('Folder not found.', 404);
+        editor_error_response('Folder not found.', 404, $ctx);
     }
     $entries = array_diff(scandir($targetDir) ?: [], ['.', '..']);
     if (!empty($entries)) {
-        editor_error_response('Folder is not empty.', 400);
+        editor_error_response('Folder is not empty.', 400, $ctx);
     }
     if (!rmdir($targetDir)) {
-        editor_error_response('Could not delete folder.', 500);
+        editor_error_response('Could not delete folder.', 500, $ctx);
     }
     $logLabel = $subdir !== '' ? $subdir . ' folder' : 'page folder';
     editor_log('Deleted ' . $logLabel . ' ' . $path);

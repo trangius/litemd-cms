@@ -73,12 +73,6 @@ $pageContent = function () use ($currentUserRole) {
                             <span class="advanced-hint">Per-file backup limit. -1 for unlimited.</span>
                         </label>
 
-                        <label class="advanced-field">
-                            <span class="advanced-label">Max Log Lines</span>
-                            <input type="number" id="setting-max_log_lines" class="advanced-input advanced-input-short" data-key="max_log_lines">
-                            <span class="advanced-hint">Editor log line limit. -1 for unlimited.</span>
-                        </label>
-
                         <label class="advanced-field" style="flex-direction:row;align-items:center;gap:0.5rem">
                             <input type="checkbox" id="setting-preview_dark_mode" data-key="preview_dark_mode" style="width:auto">
                             <span class="advanced-label" style="text-transform:none;letter-spacing:0">Prefer dark mode in preview</span>

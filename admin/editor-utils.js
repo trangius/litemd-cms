@@ -24,8 +24,11 @@
     function setStatus(message, type) {
         const el = document.getElementById("status-message");
         if (!el) return;
+        // Remove any previous status lines so only the latest shows
+        el.querySelectorAll("[data-status]").forEach(function (n) { n.remove(); });
         const line = document.createElement("div");
         line.textContent = message;
+        line.setAttribute("data-status", "1");
         if (type === "error") line.className = "status-error";
         else if (type === "ok") line.className = "status-ok";
         el.insertBefore(line, el.firstChild);

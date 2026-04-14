@@ -16,6 +16,7 @@ use LiteMD\Database;
 // to force the browser to clear its cached HTTP Basic auth
 if (($_GET['action'] ?? '') === 'logout') {
     editor_start_session();
+    editor_log('Logout');
     unset($_SESSION['editor_user']);
     header('WWW-Authenticate: Basic realm="Content Editor"');
     http_response_code(401);
@@ -92,17 +93,17 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         $name = (string) ($payload['name'] ?? '');
         $name = preg_replace('/[^a-zA-Z0-9-]/', '', $name);
         if ($name === '' || $name === 'main') {
-            editor_error_response('Invalid menu name.', 400);
+            editor_error_response('Invalid menu name.', 400, 'creating menu');
             return;
         }
         $menuFile = $contentDir . '/_' . $name . '.menu';
         if (is_file($menuFile)) {
-            editor_error_response('Menu already exists.', 400);
+            editor_error_response('Menu already exists.', 400, 'creating menu ' . $name);
             return;
         }
         // Attempt to create the new menu file; report failure if the write fails
         if (file_put_contents($menuFile, '') === false) {
-            editor_error_response('Could not create menu file.', 500);
+            editor_error_response('Could not create menu file.', 500, 'creating menu ' . $name);
             return;
         }
         editor_log('Created menu: ' . $name);
@@ -114,17 +115,17 @@ function handle_post_action(string $action, array $payload, string $contentDir):
     if ($action === 'menu-delete') {
         $key = (string) ($payload['key'] ?? '');
         if ($key === '' || $key === 'main') {
-            editor_error_response('Cannot delete the main menu.', 400);
+            editor_error_response('Cannot delete the main menu.', 400, 'deleting menu');
             return;
         }
         $menuFile = menu_file_path($key);
         if ($menuFile === null || !is_file($menuFile)) {
-            editor_error_response('Menu not found.', 404);
+            editor_error_response('Menu not found.', 404, 'deleting menu ' . $key);
             return;
         }
         // Attempt to delete the menu file; report failure if removal fails
         if (!unlink($menuFile)) {
-            editor_error_response('Could not delete menu file.', 500);
+            editor_error_response('Could not delete menu file.', 500, 'deleting menu ' . $key);
             return;
         }
         editor_log('Deleted menu: ' . $key);
@@ -138,37 +139,37 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         $to = (string) ($payload['to'] ?? '');
         $to = normalize_slashes(trim($to, '/'));
         if ($from === '' || strpos($from, '..') !== false) {
-            editor_error_response('Invalid source path.', 400);
+            editor_error_response('Invalid source path.', 400, 'moving page');
             return;
         }
         if ($to !== '' && (strpos($to, '..') !== false || preg_match('#[^a-zA-Z0-9._/-]#', $to))) {
-            editor_error_response('Invalid destination folder.', 400);
+            editor_error_response('Invalid destination folder.', 400, 'moving page ' . $from);
             return;
         }
         $srcFull = realpath($contentDir . '/' . ltrim($from, '/'));
         if ($srcFull === false || !is_file($srcFull) || strpos($srcFull, realpath($contentDir)) !== 0) {
-            editor_error_response('File not found.', 404);
+            editor_error_response('File not found.', 404, 'moving page ' . $from);
             return;
         }
         // Block moving files that are referenced in a menu
         $menuRef = file_referenced_in_menu($from);
         if ($menuRef !== null) {
-            editor_error_response(basename($from) . ' is in the ' . $menuRef . ' menu, so it cannot be moved. Remove it from the menu first.', 400);
+            editor_error_response(basename($from) . ' is in the ' . $menuRef . ' menu, so it cannot be moved. Remove it from the menu first.', 400, 'moving page ' . $from);
             return;
         }
         $destDir = $to !== '' ? $contentDir . '/' . $to : $contentDir;
         if (!is_dir($destDir) && !mkdir($destDir, 0775, true)) {
-            editor_error_response('Could not create destination folder.', 500);
+            editor_error_response('Could not create destination folder.', 500, 'moving page ' . $from);
             return;
         }
         $fileName = basename($srcFull);
         $destFull = $destDir . '/' . $fileName;
         if (is_file($destFull)) {
-            editor_error_response('A file with that name already exists in the destination.', 400);
+            editor_error_response('A file with that name already exists in the destination.', 400, 'moving page ' . $from);
             return;
         }
         if (!rename($srcFull, $destFull)) {
-            editor_error_response('Could not move file.', 500);
+            editor_error_response('Could not move file.', 500, 'moving page ' . $from);
             return;
         }
         $newRelative = $to !== '' ? $to . '/' . $fileName : $fileName;
@@ -184,14 +185,14 @@ function handle_post_action(string $action, array $payload, string $contentDir):
 
         $resolved = editor_resolve_existing_md_path($path, $contentDir);
         if ($resolved === null) {
-            editor_error_response('File not found.', 404);
+            editor_error_response('File not found.', 404, 'renaming page ' . $path);
             return;
         }
 
         // Validate new filename
         $newName = trim($newName);
         if ($newName === '' || preg_match('#[^a-zA-Z0-9._-]#', $newName)) {
-            editor_error_response('Invalid file name.', 400);
+            editor_error_response('Invalid file name.', 400, 'renaming page ' . $resolved['relative']);
             return;
         }
         if (!str_ends_with(strtolower($newName), '.md')) {
@@ -210,12 +211,12 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         }
 
         if (is_file($newAbsolute)) {
-            editor_error_response('A file with that name already exists.', 400);
+            editor_error_response('A file with that name already exists.', 400, 'renaming page ' . $resolved['relative']);
             return;
         }
 
         if (!rename($resolved['absolute'], $newAbsolute)) {
-            editor_error_response('Could not rename file.', 500);
+            editor_error_response('Could not rename file.', 500, 'renaming page ' . $resolved['relative']);
             return;
         }
 
@@ -258,17 +259,17 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         $path = (string) ($payload['path'] ?? '');
         $resolved = editor_resolve_existing_md_path($path, $contentDir);
         if ($resolved === null) {
-            editor_error_response('Invalid markdown path.', 400);
+            editor_error_response('Invalid markdown path.', 400, 'checking delete for ' . $path);
             return;
         }
         // Underscore-prefixed files are system files and cannot be deleted
         if (strpos(basename($resolved['relative']), '_') === 0) {
-            editor_error_response('System files cannot be deleted.', 400);
+            editor_error_response('System files cannot be deleted.', 400, 'checking delete for ' . $resolved['relative']);
             return;
         }
         $menuRef = file_referenced_in_menu($resolved['relative']);
         if ($menuRef !== null) {
-            editor_error_response(basename($resolved['relative']) . ' is in the ' . $menuRef . ' menu, so it cannot be deleted. If you really want to delete it, remove it from the menu first.', 400);
+            editor_error_response(basename($resolved['relative']) . ' is in the ' . $menuRef . ' menu, so it cannot be deleted. If you really want to delete it, remove it from the menu first.', 400, 'checking delete for ' . $resolved['relative']);
             return;
         }
         if (basename($resolved['relative']) === 'index.md') {
@@ -277,7 +278,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
                 return $f !== '.' && $f !== '..' && $f !== 'index.md';
             });
             if (!empty($siblings)) {
-                editor_error_response('Cannot delete index.md because the folder still contains other files. Delete or move them first.', 400);
+                editor_error_response('Cannot delete index.md because the folder still contains other files. Delete or move them first.', 400, 'checking delete for ' . $resolved['relative']);
                 return;
             }
         }
@@ -296,7 +297,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         $id = (int) ($payload['id'] ?? 0);
         $value = !empty($payload['newsletter']) ? 1 : 0;
         if ($id <= 0) {
-            editor_error_response('Invalid member ID.', 400);
+            editor_error_response('Invalid member ID.', 400, 'toggling newsletter');
             return;
         }
         $pdo = Database::connect();
@@ -311,14 +312,14 @@ function handle_post_action(string $action, array $payload, string $contentDir):
     if ($action === 'member-delete') {
         $id = (int) ($payload['id'] ?? 0);
         if ($id <= 0) {
-            editor_error_response('Invalid member ID.', 400);
+            editor_error_response('Invalid member ID.', 400, 'deleting member');
             return;
         }
         $pdo = Database::connect();
         $stmt = $pdo->prepare('DELETE FROM users WHERE id = ?');
         $stmt->execute([$id]);
         if ($stmt->rowCount() === 0) {
-            editor_error_response('Member not found.', 404);
+            editor_error_response('Member not found.', 404, 'deleting member #' . $id);
             return;
         }
         editor_log('Deleted member #' . $id);
@@ -334,38 +335,38 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         // Validate the current file
         $resolved = editor_resolve_existing_md_path($path, $contentDir);
         if ($resolved === null) {
-            editor_error_response('Invalid markdown path.', 400);
+            editor_error_response('Invalid markdown path.', 400, 'restoring ' . $path);
             return;
         }
 
         // Validate the backup path
         if ($backup === '' || strpos($backup, '..') !== false || strpos($backup, '.backups/') !== 0 || !preg_match('/\.md\.bak$/', $backup)) {
-            editor_error_response('Invalid backup path.', 400);
+            editor_error_response('Invalid backup path.', 400, 'restoring ' . $resolved['relative']);
             return;
         }
         $absoluteBackup = rtrim($contentDir, '/') . '/' . $backup;
         if (!is_file($absoluteBackup)) {
-            editor_error_response('Backup file not found.', 404);
+            editor_error_response('Backup file not found.', 404, 'restoring ' . $resolved['relative']);
             return;
         }
 
         // Read the old version's content
         $backupContent = file_get_contents($absoluteBackup);
         if ($backupContent === false) {
-            editor_error_response('Could not read backup file.', 500);
+            editor_error_response('Could not read backup file.', 500, 'restoring ' . $resolved['relative']);
             return;
         }
 
         // Save current version as a backup before overwriting
         $currentBackup = create_backup($resolved['absolute'], $resolved['relative'], $contentDir);
         if ($currentBackup === null) {
-            editor_error_response('Could not create backup of current version.', 500);
+            editor_error_response('Could not create backup of current version.', 500, 'restoring ' . $resolved['relative']);
             return;
         }
 
         // Overwrite current file with the old version
         if (!write_atomic($resolved['absolute'], $backupContent)) {
-            editor_error_response('Could not restore file.', 500);
+            editor_error_response('Could not restore file.', 500, 'restoring ' . $resolved['relative']);
             return;
         }
 
@@ -394,16 +395,16 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         $path = (string) ($payload['path'] ?? '');
         $subdir = (string) ($payload['subdir'] ?? '');
         if ($subdir !== 'images' && $subdir !== 'files') {
-            editor_error_response('Invalid subdir.', 400);
+            editor_error_response('Invalid subdir.', 400, 'checking media delete');
             return;
         }
         if ($path === '' || strpos($path, '..') !== false) {
-            editor_error_response('Invalid file path.', 400);
+            editor_error_response('Invalid file path.', 400, 'checking media delete');
             return;
         }
         $refs = editor_check_media_references($contentDir, $subdir, $path);
         if (!empty($refs)) {
-            editor_error_response(basename($path) . ' is used in: ' . implode(', ', $refs) . '. Remove references first.', 400);
+            editor_error_response(basename($path) . ' is used in: ' . implode(', ', $refs) . '. Remove references first.', 400, 'checking media delete for ' . $subdir . '/' . $path);
             return;
         }
         editor_json_response(['ok' => true]);
@@ -414,7 +415,19 @@ function handle_post_action(string $action, array $payload, string $contentDir):
     if ($action === 'advanced-settings-save') {
         editor_require_role('admin', 'superadmin');
         $newSettings = (array) ($payload['settings'] ?? []);
-        $allowedKeys = ['site_name', 'storage_prefix', 'max_backups', 'max_log_lines', 'preview_dark_mode'];
+        $allowedKeys = ['site_name', 'storage_prefix', 'max_backups', 'preview_dark_mode'];
+
+        // Determine which keys actually changed so the log message is specific
+        $currentConfig = \LiteMD\Config::load();
+        $changedKeys = [];
+        foreach ($allowedKeys as $key) {
+            if (array_key_exists($key, $newSettings) && ($currentConfig[$key] ?? null) !== $newSettings[$key]) {
+                $changedKeys[] = $key;
+            }
+        }
+        $logMsg = empty($changedKeys)
+            ? 'Updated site settings (no changes)'
+            : 'Updated site settings: ' . implode(', ', $changedKeys);
 
         save_config($contentDir, function (array &$existing) use ($allowedKeys, $newSettings) {
             foreach ($allowedKeys as $key) {
@@ -422,7 +435,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
                     $existing[$key] = $newSettings[$key];
                 }
             }
-        }, 'Updated site settings');
+        }, $logMsg);
         return;
     }
 
@@ -432,7 +445,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         $css = (string) ($payload['css'] ?? '');
         $cssFile = $contentDir . '/custom.css';
         if (!write_atomic($cssFile, $css)) {
-            editor_error_response('Could not write custom.css.', 500);
+            editor_error_response('Could not write custom.css.', 500, 'saving custom CSS');
             return;
         }
         editor_log('Updated custom CSS');
@@ -484,12 +497,12 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         $path = \LiteMD\Theme::designPath();
         $dir  = dirname($path);
         if (!is_dir($dir) && !mkdir($dir, 0775, true)) {
-            editor_error_response('Could not create directory for design-overrides.css.', 500);
+            editor_error_response('Could not create directory for design-overrides.css.', 500, 'saving design tokens');
             return;
         }
         $css = \LiteMD\Theme::buildOverrideCss($light, $dark);
         if (!write_atomic($path, $css)) {
-            editor_error_response('Could not write design-overrides.css.', 500);
+            editor_error_response('Could not write design-overrides.css.', 500, 'saving design tokens');
             return;
         }
         editor_log('Updated design tokens');
@@ -504,7 +517,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         $path = \LiteMD\Theme::designPath();
         if (is_file($path)) {
             if (!unlink($path)) {
-                editor_error_response('Could not delete design-overrides.css.', 500);
+                editor_error_response('Could not delete design-overrides.css.', 500, 'resetting design tokens');
                 return;
             }
         }
@@ -521,14 +534,14 @@ function handle_post_action(string $action, array $payload, string $contentDir):
 
         // Validate name safety (same checks as Theme::setActive)
         if ($themeName === '' || strpos($themeName, '..') !== false || strpos($themeName, '/') !== false || strpos($themeName, '\\') !== false) {
-            editor_error_response('Invalid theme name.', 400);
+            editor_error_response('Invalid theme name.', 400, 'activating theme');
             return;
         }
 
         // Verify theme directory exists
         $themeDir = dirname($contentDir) . '/custom/themes/' . $themeName;
         if (!is_dir($themeDir)) {
-            editor_error_response('Theme not found.', 404);
+            editor_error_response('Theme not found.', 404, 'activating theme ' . $themeName);
             return;
         }
 
@@ -547,19 +560,19 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         $role = (string) ($payload['role'] ?? '');
 
         if ($username === '') {
-            editor_error_response('Username is required.', 400);
+            editor_error_response('Username is required.', 400, 'adding admin');
             return;
         }
         if (preg_match('/[:\n\r]/', $username)) {
-            editor_error_response('Username cannot contain colons or newlines.', 400);
+            editor_error_response('Username cannot contain colons or newlines.', 400, 'adding admin ' . $username);
             return;
         }
         if ($password === '') {
-            editor_error_response('Password is required.', 400);
+            editor_error_response('Password is required.', 400, 'adding admin ' . $username);
             return;
         }
         if (!in_array($role, ['editor', 'admin', 'superadmin'], true)) {
-            editor_error_response('Invalid role. Must be editor, admin, or superadmin.', 400);
+            editor_error_response('Invalid role. Must be editor, admin, or superadmin.', 400, 'adding admin ' . $username);
             return;
         }
 
@@ -568,7 +581,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         // Check for duplicate username
         foreach ($admins as $existing) {
             if (strcasecmp($existing['username'], $username) === 0) {
-                editor_error_response('An admin with that username already exists.', 400);
+                editor_error_response('An admin with that username already exists.', 400, 'adding admin ' . $username);
                 return;
             }
         }
@@ -580,7 +593,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         ];
 
         if (!editor_save_admins($admins)) {
-            editor_error_response('Could not save admins file.', 500);
+            editor_error_response('Could not save admins file.', 500, 'adding admin ' . $username);
             return;
         }
 
@@ -595,7 +608,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
 
         $username = trim((string) ($payload['username'] ?? ''));
         if ($username === '') {
-            editor_error_response('Username is required.', 400);
+            editor_error_response('Username is required.', 400, 'deleting admin');
             return;
         }
 
@@ -607,7 +620,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             if ($admin['username'] === $username) {
                 $found = true;
                 if ($admin['role'] === 'superadmin') {
-                    editor_error_response('Cannot delete a superadmin.', 400);
+                    editor_error_response('Cannot delete a superadmin.', 400, 'deleting admin ' . $username);
                     return;
                 }
                 continue; // skip this admin (delete them)
@@ -616,12 +629,12 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         }
 
         if (!$found) {
-            editor_error_response('Admin not found.', 404);
+            editor_error_response('Admin not found.', 404, 'deleting admin ' . $username);
             return;
         }
 
         if (!editor_save_admins($filtered)) {
-            editor_error_response('Could not save admins file.', 500);
+            editor_error_response('Could not save admins file.', 500, 'deleting admin ' . $username);
             return;
         }
 
@@ -638,11 +651,11 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         $password = (string) ($payload['password'] ?? '');
 
         if ($username === '') {
-            editor_error_response('Username is required.', 400);
+            editor_error_response('Username is required.', 400, 'updating password');
             return;
         }
         if ($password === '') {
-            editor_error_response('Password is required.', 400);
+            editor_error_response('Password is required.', 400, 'updating password for ' . $username);
             return;
         }
 
@@ -659,12 +672,12 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         unset($admin);
 
         if (!$found) {
-            editor_error_response('Admin not found.', 404);
+            editor_error_response('Admin not found.', 404, 'updating password for ' . $username);
             return;
         }
 
         if (!editor_save_admins($admins)) {
-            editor_error_response('Could not save admins file.', 500);
+            editor_error_response('Could not save admins file.', 500, 'updating password for ' . $username);
             return;
         }
 
@@ -677,13 +690,13 @@ function handle_post_action(string $action, array $payload, string $contentDir):
     if ($action === 'change-own-password') {
         $password = (string) ($payload['password'] ?? '');
         if ($password === '') {
-            editor_error_response('Password is required.', 400);
+            editor_error_response('Password is required.', 400, 'changing own password');
             return;
         }
 
         $currentUser = editor_current_user();
         if ($currentUser === null) {
-            editor_error_response('Not authenticated.', 401);
+            editor_error_response('Not authenticated.', 401, 'changing own password');
             return;
         }
 
@@ -699,12 +712,12 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         unset($admin);
 
         if (!$found) {
-            editor_error_response('Your account was not found.', 404);
+            editor_error_response('Your account was not found.', 404, 'changing own password');
             return;
         }
 
         if (!editor_save_admins($admins)) {
-            editor_error_response('Could not save admins file.', 500);
+            editor_error_response('Could not save admins file.', 500, 'changing own password');
             return;
         }
 
@@ -720,14 +733,14 @@ function handle_post_action(string $action, array $payload, string $contentDir):
     if ($action === 'plugin-install') {
         $slug = (string) ($payload['slug'] ?? '');
         if ($slug === '') {
-            editor_error_response('Missing plugin slug.', 400);
+            editor_error_response('Missing plugin slug.', 400, 'installing plugin');
             return;
         }
 
         $pluginsDir = dirname($contentDir) . '/plugins';
         $file = $pluginsDir . '/' . $slug . '/Plugin.php';
         if (!is_file($file)) {
-            editor_error_response('Plugin not found: ' . $slug, 404);
+            editor_error_response('Plugin not found: ' . $slug, 404, 'installing plugin ' . $slug);
             return;
         }
 
@@ -736,7 +749,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         $class = 'LiteMD\\Plugins\\' . $pascal . '\\Plugin';
 
         if (!class_exists($class) || !method_exists($class, 'meta')) {
-            editor_error_response('Invalid plugin: missing meta().', 400);
+            editor_error_response('Invalid plugin: missing meta().', 400, 'installing plugin ' . $slug);
             return;
         }
 
@@ -745,13 +758,13 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         $installed = \LiteMD\Config::get('installed_plugins', []);
         $depCheck = \LiteMD\PluginLoader::checkDependencies($meta['requires'] ?? [], $installed);
         if (!$depCheck['met']) {
-            editor_error_response('Missing dependencies: ' . implode(', ', $depCheck['missing']), 400);
+            editor_error_response('Missing dependencies: ' . implode(', ', $depCheck['missing']), 400, 'installing plugin ' . $slug);
             return;
         }
 
         // Already installed?
         if (in_array($slug, $installed, true)) {
-            editor_error_response('Plugin already installed.', 400);
+            editor_error_response('Plugin already installed.', 400, 'installing plugin ' . $slug);
             return;
         }
 
@@ -760,7 +773,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             try {
                 $class::setup();
             } catch (\Throwable $e) {
-                editor_error_response('Setup failed: ' . $e->getMessage(), 500);
+                editor_error_response('Setup failed: ' . $e->getMessage(), 500, 'installing plugin ' . $slug);
                 return;
             }
         }
@@ -778,14 +791,14 @@ function handle_post_action(string $action, array $payload, string $contentDir):
     if ($action === 'plugin-uninstall-manifest') {
         $slug = (string) ($payload['slug'] ?? '');
         if ($slug === '') {
-            editor_error_response('Missing plugin slug.', 400);
+            editor_error_response('Missing plugin slug.', 400, 'getting uninstall manifest');
             return;
         }
 
         $pluginsDir = dirname($contentDir) . '/plugins';
         $file = $pluginsDir . '/' . $slug . '/Plugin.php';
         if (!is_file($file)) {
-            editor_error_response('Plugin not found: ' . $slug, 404);
+            editor_error_response('Plugin not found: ' . $slug, 404, 'getting uninstall manifest for ' . $slug);
             return;
         }
 
@@ -815,14 +828,14 @@ function handle_post_action(string $action, array $payload, string $contentDir):
     if ($action === 'plugin-uninstall-execute') {
         $slug = (string) ($payload['slug'] ?? '');
         if ($slug === '') {
-            editor_error_response('Missing plugin slug.', 400);
+            editor_error_response('Missing plugin slug.', 400, 'uninstalling plugin');
             return;
         }
 
         $pluginsDir = dirname($contentDir) . '/plugins';
         $file = $pluginsDir . '/' . $slug . '/Plugin.php';
         if (!is_file($file)) {
-            editor_error_response('Plugin not found: ' . $slug, 404);
+            editor_error_response('Plugin not found: ' . $slug, 404, 'uninstalling plugin ' . $slug);
             return;
         }
 
@@ -894,7 +907,7 @@ function handle_media_upload(string $contentDir, string $subdir, ?array $allowed
 {
     $fieldName = $subdir === 'images' ? 'image' : 'file';
     if (!isset($_FILES[$fieldName]) || $_FILES[$fieldName]['error'] !== UPLOAD_ERR_OK) {
-        editor_error_response('No file uploaded or upload error.', 400);
+        editor_error_response('No file uploaded or upload error.', 400, 'uploading to ' . $subdir);
         return;
     }
 
@@ -902,7 +915,7 @@ function handle_media_upload(string $contentDir, string $subdir, ?array $allowed
     $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
 
     if ($allowedExts !== null && !in_array($ext, $allowedExts, true)) {
-        editor_error_response('Invalid file type. Allowed: ' . implode(', ', $allowedExts), 400);
+        editor_error_response('Invalid file type. Allowed: ' . implode(', ', $allowedExts), 400, 'uploading to ' . $subdir);
         return;
     }
 
@@ -919,14 +932,14 @@ function handle_media_upload(string $contentDir, string $subdir, ?array $allowed
     $folder = (string) ($_POST['folder'] ?? '');
     $folder = normalize_slashes(trim($folder, '/'));
     if ($folder !== '' && (strpos($folder, '..') !== false || preg_match('#[^a-zA-Z0-9_/-]#', $folder))) {
-        editor_error_response('Invalid folder name.', 400);
+        editor_error_response('Invalid folder name.', 400, 'uploading to ' . $subdir);
         return;
     }
 
     $baseDir = $contentDir . '/' . $subdir;
     $targetDir = $folder !== '' ? $baseDir . '/' . $folder : $baseDir;
     if (!is_dir($targetDir) && !mkdir($targetDir, 0775, true)) {
-        editor_error_response('Could not create directory.', 500);
+        editor_error_response('Could not create directory.', 500, 'uploading to ' . $subdir);
         return;
     }
 
@@ -943,11 +956,12 @@ function handle_media_upload(string $contentDir, string $subdir, ?array $allowed
     }
 
     if (!move_uploaded_file($file['tmp_name'], $targetPath)) {
-        editor_error_response('Could not save file.', 500);
+        editor_error_response('Could not save file.', 500, 'uploading ' . $subdir . '/' . $relativePath);
         return;
     }
 
-    editor_log('Uploaded ' . $subdir . '/' . $relativePath);
+    $destPath = $targetPath;
+    editor_log('Uploaded ' . $subdir . '/' . $relativePath . ' (' . round(filesize($destPath) / 1024, 1) . ' KB)');
     editor_json_response([
         'ok' => true,
         'path' => $relativePath,
@@ -1004,13 +1018,13 @@ function handle_get_action(string $action, string $contentDir): void
         $resolved = editor_resolve_existing_md_path($requestedPath, $contentDir);
 
         if ($resolved === null) {
-            editor_error_response('Invalid or missing markdown path.', 400);
+            editor_error_response('Invalid or missing markdown path.', 400, 'getting ' . $requestedPath);
             return;
         }
 
         $fileContents = file_get_contents($resolved['absolute']);
         if ($fileContents === false) {
-            editor_error_response('Could not read file.', 500);
+            editor_error_response('Could not read file.', 500, 'getting ' . $resolved['relative']);
             return;
         }
 
@@ -1045,7 +1059,7 @@ function handle_get_action(string $action, string $contentDir): void
         $menuFile = menu_file_path($menuKey);
 
         if ($menuFile === null) {
-            editor_error_response('Unknown menu file.', 400);
+            editor_error_response('Unknown menu file.', 400, 'getting menu ' . $menuKey);
             return;
         }
 
@@ -1117,7 +1131,7 @@ function handle_get_action(string $action, string $contentDir): void
         $requestedPath = (string) ($_GET['path'] ?? '');
         $resolved = editor_resolve_existing_md_path($requestedPath, $contentDir);
         if ($resolved === null) {
-            editor_error_response('Invalid markdown path.', 400);
+            editor_error_response('Invalid markdown path.', 400, 'listing history for ' . $requestedPath);
             return;
         }
 
@@ -1166,17 +1180,17 @@ function handle_get_action(string $action, string $contentDir): void
     if ($action === 'history-get') {
         $backup = (string) ($_GET['backup'] ?? '');
         if ($backup === '' || strpos($backup, '..') !== false || strpos($backup, '.backups/') !== 0 || !preg_match('/\.md\.bak$/', $backup)) {
-            editor_error_response('Invalid backup path.', 400);
+            editor_error_response('Invalid backup path.', 400, 'getting backup');
             return;
         }
         $absoluteBackup = rtrim($contentDir, '/') . '/' . $backup;
         if (!is_file($absoluteBackup)) {
-            editor_error_response('Backup file not found.', 404);
+            editor_error_response('Backup file not found.', 404, 'getting backup ' . $backup);
             return;
         }
         $content = file_get_contents($absoluteBackup);
         if ($content === false) {
-            editor_error_response('Could not read backup file.', 500);
+            editor_error_response('Could not read backup file.', 500, 'getting backup ' . $backup);
             return;
         }
         editor_json_response([
@@ -1210,7 +1224,6 @@ function handle_get_action(string $action, string $contentDir): void
             'site_name'          => $config['site_name'] ?? '',
             'storage_prefix'     => $config['storage_prefix'] ?? 'litemd',
             'max_backups'        => $config['max_backups'] ?? -1,
-            'max_log_lines'      => $config['max_log_lines'] ?? -1,
             'preview_dark_mode'  => $config['preview_dark_mode'] ?? 0,
         ];
         editor_json_response(['ok' => true, 'settings' => $editable]);
@@ -1267,12 +1280,12 @@ function handle_get_action(string $action, string $contentDir): void
         $themeName = trim((string) ($_GET['theme'] ?? ''));
 
         if ($themeName === '' || strpos($themeName, '..') !== false || strpos($themeName, '/') !== false || strpos($themeName, '\\') !== false) {
-            editor_error_response('Invalid theme name.', 400);
+            editor_error_response('Invalid theme name.', 400, 'generating theme preview token');
             return;
         }
         $themeDir = dirname($contentDir) . '/custom/themes/' . $themeName;
         if (!is_dir($themeDir)) {
-            editor_error_response('Theme not found.', 404);
+            editor_error_response('Theme not found.', 404, 'generating theme preview token for ' . $themeName);
             return;
         }
 
@@ -1285,7 +1298,7 @@ function handle_get_action(string $action, string $contentDir): void
         $tokenFile = dirname($contentDir) . '/custom/.theme-preview.json';
         $json = json_encode($data, JSON_UNESCAPED_SLASHES);
         if (!write_atomic($tokenFile, $json)) {
-            editor_error_response('Could not write preview token.', 500);
+            editor_error_response('Could not write preview token.', 500, 'generating theme preview token for ' . $themeName);
             return;
         }
         editor_json_response(['ok' => true, 'token' => $token]);
@@ -1322,7 +1335,7 @@ function save_file(array $payload, string $contentDir): void
 
     $resolved = editor_resolve_existing_md_path($path, $contentDir);
     if ($resolved === null) {
-        editor_error_response('Invalid markdown path.', 400);
+        editor_error_response('Invalid markdown path.', 400, 'saving ' . $path);
     }
 
     $absolutePath = $resolved['absolute'];
@@ -1331,7 +1344,7 @@ function save_file(array $payload, string $contentDir): void
     // Read existing content and skip save if unchanged
     $existing = file_get_contents($absolutePath);
     if ($existing === false) {
-        editor_error_response('Could not read existing file before save.', 500);
+        editor_error_response('Could not read existing file before save.', 500, 'saving ' . $relativePath);
     }
 
     if ($existing === $content) {
@@ -1346,14 +1359,14 @@ function save_file(array $payload, string $contentDir): void
     // Create a backup copy, then atomically write the new content
     $backupRelative = create_backup($absolutePath, $relativePath, $contentDir);
     if ($backupRelative === null) {
-        editor_error_response('Could not create backup before saving.', 500);
+        editor_error_response('Could not create backup before saving.', 500, 'saving ' . $relativePath);
     }
 
     if (!write_atomic($absolutePath, $content)) {
-        editor_error_response('Could not write file.', 500);
+        editor_error_response('Could not write file.', 500, 'saving ' . $relativePath);
     }
 
-    editor_log('Saved ' . $relativePath);
+    editor_log('Saved ' . $relativePath . '. Backup: ' . $backupRelative);
     editor_json_response([
         'ok' => true,
         'path' => $relativePath,
@@ -1374,7 +1387,7 @@ function create_file(array $payload, string $contentDir): void
     $path = (string) ($payload['path'] ?? '');
     $relative = editor_normalize_relative_md_path($path);
     if ($relative === null) {
-        editor_error_response('Invalid file path. Use only letters, numbers, hyphens, and slashes, ending in .md', 400);
+        editor_error_response('Invalid file path. Use only letters, numbers, hyphens, and slashes, ending in .md', 400, 'creating ' . $path);
         return;
     }
 
@@ -1382,14 +1395,14 @@ function create_file(array $payload, string $contentDir): void
 
     // Prevent overwriting an existing file
     if (is_file($absolutePath)) {
-        editor_error_response('A file with that name already exists.', 400);
+        editor_error_response('A file with that name already exists.', 400, 'creating ' . $relative);
         return;
     }
 
     // Create parent directories if needed
     $dir = dirname($absolutePath);
     if (!is_dir($dir) && !mkdir($dir, 0775, true)) {
-        editor_error_response('Could not create directory.', 500);
+        editor_error_response('Could not create directory.', 500, 'creating ' . $relative);
         return;
     }
 
@@ -1406,7 +1419,7 @@ function create_file(array $payload, string $contentDir): void
     }
 
     if (!write_atomic($absolutePath, $content)) {
-        editor_error_response('Could not create file.', 500);
+        editor_error_response('Could not create file.', 500, 'creating ' . $relative);
         return;
     }
 
@@ -1429,20 +1442,20 @@ function delete_file(array $payload, string $contentDir): void
     $path = (string) ($payload['path'] ?? '');
     $resolved = editor_resolve_existing_md_path($path, $contentDir);
     if ($resolved === null) {
-        editor_error_response('Invalid markdown path.', 400);
+        editor_error_response('Invalid markdown path.', 400, 'deleting ' . $path);
         return;
     }
 
     // Underscore-prefixed files are system files and cannot be deleted
     if (strpos(basename($resolved['relative']), '_') === 0) {
-        editor_error_response('System files cannot be deleted.', 400);
+        editor_error_response('System files cannot be deleted.', 400, 'deleting ' . $resolved['relative']);
         return;
     }
 
     // Check if the file is referenced in any menu
     $menuRef = file_referenced_in_menu($resolved['relative']);
     if ($menuRef !== null) {
-        editor_error_response(basename($resolved['relative']) . ' is in the ' . $menuRef . ' menu, so it cannot be deleted. If you really want to delete it, remove it from the menu first.', 400);
+        editor_error_response(basename($resolved['relative']) . ' is in the ' . $menuRef . ' menu, so it cannot be deleted. If you really want to delete it, remove it from the menu first.', 400, 'deleting ' . $resolved['relative']);
         return;
     }
 
@@ -1453,7 +1466,7 @@ function delete_file(array $payload, string $contentDir): void
             return $f !== '.' && $f !== '..' && $f !== 'index.md';
         });
         if (!empty($siblings)) {
-            editor_error_response('Cannot delete index.md because the folder still contains other files. Delete or move them first.', 400);
+            editor_error_response('Cannot delete index.md because the folder still contains other files. Delete or move them first.', 400, 'deleting ' . $resolved['relative']);
             return;
         }
     }
@@ -1461,12 +1474,12 @@ function delete_file(array $payload, string $contentDir): void
     // Create a backup before deleting
     $backupRelative = create_backup($resolved['absolute'], $resolved['relative'], $contentDir);
     if ($backupRelative === null) {
-        editor_error_response('Could not create backup before deleting.', 500);
+        editor_error_response('Could not create backup before deleting.', 500, 'deleting ' . $resolved['relative']);
         return;
     }
 
     if (!unlink($resolved['absolute'])) {
-        editor_error_response('Could not delete file.', 500);
+        editor_error_response('Could not delete file.', 500, 'deleting ' . $resolved['relative']);
         return;
     }
 
@@ -1624,24 +1637,24 @@ function save_menu_file(array $payload, string $contentDir): void
     $menuKey = (string) ($payload['menu'] ?? 'main');
     $menuFile = menu_file_path($menuKey);
     if ($menuFile === null) {
-        editor_error_response('Unknown menu file.', 400);
+        editor_error_response('Unknown menu file.', 400, 'saving menu ' . $menuKey);
     }
 
     // Validate and normalize the incoming menu item tree
     $itemsRaw = $payload['items'] ?? null;
     if (!is_array($itemsRaw)) {
-        editor_error_response('Menu items must be an array.', 400);
+        editor_error_response('Menu items must be an array.', 400, 'saving menu ' . $menuKey);
     }
 
     $normalized = normalize_menu_items($itemsRaw, 0, 6);
     if ($normalized === null) {
-        editor_error_response('Invalid menu structure.', 400);
+        editor_error_response('Invalid menu structure.', 400, 'saving menu ' . $menuKey);
     }
 
     // Serialize the normalized tree back to the text-based menu format
     $menuContent = serialize_menu_items($normalized);
     if (!write_atomic($menuFile, $menuContent)) {
-        editor_error_response('Could not save menu file.', 500);
+        editor_error_response('Could not save menu file.', 500, 'saving menu ' . $menuKey);
     }
 
     editor_log('Saved ' . $menuKey . ' menu');
@@ -1796,7 +1809,7 @@ function save_config(string $contentDir, callable $modify, string $logMessage): 
 
     $export = "<?php\n\nreturn " . var_export_short($existing) . ";\n";
     if (!write_atomic($configFile, $export)) {
-        editor_error_response('Could not write config.php.', 500);
+        editor_error_response('Could not write config.php.', 500, 'saving config');
         return;
     }
     editor_log($logMessage);

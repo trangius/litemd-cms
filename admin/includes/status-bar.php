@@ -18,9 +18,12 @@ function loadLogTail() {
         .then(function (r) { return r.json(); })
         .then(function (data) {
             if (!data.ok) return;
+            // Keep any recent status lines (setStatus adds data-status="1")
+            var keep = el.querySelectorAll("[data-status]");
             el.innerHTML = "";
+            keep.forEach(function (node) { el.appendChild(node); });
             (data.lines || []).forEach(function (text) {
-                const div = document.createElement("div");
+                var div = document.createElement("div");
                 div.textContent = text;
                 if (text.indexOf("ERROR:") !== -1) div.className = "status-error";
                 else if (text.indexOf("Warning:") !== -1) div.className = "status-warning";

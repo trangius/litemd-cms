@@ -1,7 +1,7 @@
 config.php
 admin/config.php
 admin/admins.htpasswd
-admin/editor.log
+admin/logs/
 admin/.sessions/
 content/
 # Ignore contents of custom/, not the directory itself, so git still walks

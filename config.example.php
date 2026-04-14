@@ -10,7 +10,6 @@ return [
 
     // History / backups
     'max_backups'    => 50,                // per-file backup limit; oldest auto-deleted. -1 = unlimited (default)
-    'max_log_lines'  => 10000,             // editor log line limit; oldest trimmed. -1 = unlimited (default)
 
     // Menus are auto-discovered from content/_*.menu files:
     //   _main.menu   → header navigation (always required)
