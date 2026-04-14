@@ -259,6 +259,18 @@ $pageContent = function () use ($currentUserRole) {
         </section>
 <?php endif; ?>
 
+        <!-- Setup form modal (shown when a plugin defines setup_fields) -->
+        <div class="plugin-modal-overlay" id="plugin-setup-overlay" hidden>
+            <div class="plugin-modal">
+                <h3 class="plugin-modal-title">Install <span id="plugin-setup-name"></span></h3>
+                <form id="plugin-setup-form" class="plugin-setup-form"></form>
+                <div class="plugin-modal-buttons">
+                    <button class="advanced-btn" id="plugin-setup-cancel">Cancel</button>
+                    <button class="advanced-btn advanced-btn-primary" id="plugin-setup-confirm">Install</button>
+                </div>
+            </div>
+        </div>
+
         <!-- Uninstall confirmation modal -->
         <div class="plugin-modal-overlay" id="plugin-modal-overlay" hidden>
             <div class="plugin-modal">

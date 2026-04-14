@@ -293,6 +293,7 @@
                     // Name
                     var tdName = document.createElement("td");
                     tdName.textContent = p.name || slug;
+                    tdName.setAttribute("data-plugin-slug", slug);
                     tr.appendChild(tdName);
 
                     // Version
@@ -335,7 +336,8 @@
                             depNote.textContent = "Requires: " + (p.dependencies_met.missing || []).join(", ");
                             tdActions.appendChild(depNote);
                         }
-                        inBtn.addEventListener("click", function () { installPlugin(slug); });
+                        var setupFields = p.setup_fields || [];
+                        inBtn.addEventListener("click", function () { installPlugin(slug, setupFields); });
                         tdActions.appendChild(inBtn);
                     }
                     tr.appendChild(tdActions);
@@ -351,14 +353,119 @@
     }
 
     // -----------------------------------------------------------------------
-    // Install a plugin: call the API, reload the list on success.
+    // Install a plugin. If it defines setup_fields, show a form modal first
+    // to collect user input before running setup().
     // -----------------------------------------------------------------------
-    function installPlugin(slug) {
-        Utils.apiPost("plugin-install", { slug: slug, csrf: config.csrfToken })
-            .then(function () {
-                // Full reload so server-rendered nav picks up any new menu items
+    function installPlugin(slug, setupFields) {
+        if (setupFields && setupFields.length > 0) {
+            showSetupModal(slug, setupFields);
+            return;
+        }
+        doInstall(slug, {});
+    }
+
+    // -----------------------------------------------------------------------
+    // Send the install API call with optional setup data.
+    // -----------------------------------------------------------------------
+    // Used for plugins without setup_fields (e.g. Gallery)
+    function doInstall(slug, setupData) {
+        Utils.apiPost("plugin-install", { slug: slug, setup_data: setupData, csrf: config.csrfToken })
+            .then(function (response) {
+                if (response && response.message) {
+                    alert(response.message);
+                }
                 window.location.reload();
+            })
+            .catch(function (err) {
+                alert(err.message || "Installation failed.");
             });
+    }
+
+    // -----------------------------------------------------------------------
+    // Show a modal form for plugin setup fields, then install on confirm.
+    // -----------------------------------------------------------------------
+    function showSetupModal(slug, fields) {
+        var overlay = document.getElementById("plugin-setup-overlay");
+        var nameEl = document.getElementById("plugin-setup-name");
+        var form = document.getElementById("plugin-setup-form");
+        if (!overlay || !form) return;
+
+        // Find the plugin name from the table
+        var pluginName = slug;
+        var nameCell = document.querySelector("[data-plugin-slug='" + slug + "']");
+        if (nameCell) pluginName = nameCell.textContent;
+        nameEl.textContent = pluginName;
+
+        // Build form fields from the setup_fields definition
+        form.innerHTML = "";
+        fields.forEach(function (field) {
+            var row = document.createElement("div");
+            row.className = "plugin-setup-row";
+
+            var label = document.createElement("label");
+            label.textContent = field.label || field.name;
+            label.setAttribute("for", "setup-" + field.name);
+            row.appendChild(label);
+
+            var input = document.createElement("input");
+            input.type = field.type || "text";
+            input.id = "setup-" + field.name;
+            input.name = field.name;
+            input.value = field.default || "";
+            if (field.required) input.required = true;
+            row.appendChild(input);
+
+            form.appendChild(row);
+        });
+
+        overlay.hidden = false;
+
+        // Wire confirm button — keep modal open on error so user can fix input
+        var confirmBtn = document.getElementById("plugin-setup-confirm");
+        var handler = function () {
+            confirmBtn.removeEventListener("click", handler);
+            confirmBtn.disabled = true;
+            confirmBtn.textContent = "Installing...";
+
+            // Collect form data
+            var setupData = {};
+            fields.forEach(function (field) {
+                var input = document.getElementById("setup-" + field.name);
+                if (input) setupData[field.name] = input.value;
+            });
+
+            // Remove any previous error message
+            var existingError = form.querySelector(".plugin-setup-error");
+            if (existingError) existingError.remove();
+
+            Utils.apiPost("plugin-install", { slug: slug, setup_data: setupData, csrf: config.csrfToken })
+                .then(function (response) {
+                    // Show success message in the modal before reloading
+                    var msg = (response && response.message) || "Plugin installed.";
+                    var successEl = document.createElement("p");
+                    successEl.className = "plugin-setup-success";
+                    successEl.textContent = msg;
+                    form.innerHTML = "";
+                    form.appendChild(successEl);
+                    confirmBtn.hidden = true;
+                    var cancelBtn = document.getElementById("plugin-setup-cancel");
+                    if (cancelBtn) cancelBtn.textContent = "OK";
+                    setTimeout(function () {
+                        window.location.reload();
+                    }, 2000);
+                })
+                .catch(function (err) {
+                    // Show error inside the modal and let user retry
+                    var errorEl = document.createElement("p");
+                    errorEl.className = "plugin-setup-error";
+                    errorEl.textContent = err.message || "Installation failed.";
+                    form.appendChild(errorEl);
+                    confirmBtn.disabled = false;
+                    confirmBtn.textContent = "Install";
+                    confirmBtn.addEventListener("click", handler);
+                });
+        };
+        confirmBtn.addEventListener("click", handler);
     }
 
     // -----------------------------------------------------------------------
@@ -433,6 +540,20 @@
         var addBtn = document.getElementById("admins-add-btn");
         if (addBtn) {
             addBtn.addEventListener("click", addAdmin);
+        }
+
+        // Plugin setup modal: cancel button and overlay click
+        var setupOverlay = document.getElementById("plugin-setup-overlay");
+        var setupCancel = document.getElementById("plugin-setup-cancel");
+        if (setupCancel) {
+            setupCancel.addEventListener("click", function () {
+                setupOverlay.hidden = true;
+            });
+        }
+        if (setupOverlay) {
+            setupOverlay.addEventListener("click", function (e) {
+                if (e.target === setupOverlay) setupOverlay.hidden = true;
+            });
         }
 
         // Plugin uninstall modal: cancel button and overlay click

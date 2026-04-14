@@ -399,6 +399,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
                 }
             }
         }, $logMsg);
+        editor_json_response(['ok' => true]);
         return;
     }
 
@@ -511,6 +512,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         save_config($contentDir, function (array &$existing) use ($themeName) {
             $existing['theme'] = $themeName;
         }, 'Activated theme: ' . $themeName);
+        editor_json_response(['ok' => true]);
         return;
     }
 
@@ -731,10 +733,16 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             return;
         }
 
-        // Run setup()
+        // Run setup(), passing any user-provided setup data (from setup_fields form).
+        // setup() can return a message string to show the user on success.
+        $setupMessage = '';
         if (method_exists($class, 'setup')) {
             try {
-                $class::setup();
+                $setupData = $payload['setup_data'] ?? [];
+                $result = $class::setup(is_array($setupData) ? $setupData : []);
+                if (is_string($result) && $result !== '') {
+                    $setupMessage = $result;
+                }
             } catch (\Throwable $e) {
                 editor_error_response('Setup failed: ' . $e->getMessage(), 500, 'installing plugin ' . $slug);
                 return;
@@ -747,6 +755,13 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             $list[] = $slug;
             $config['installed_plugins'] = array_values(array_unique($list));
         }, 'Installed plugin: ' . $slug);
+
+        // Include setup message in response if the plugin provided one
+        $response = ['ok' => true];
+        if ($setupMessage !== '') {
+            $response['message'] = $setupMessage;
+        }
+        editor_json_response($response);
         return;
     }
 
@@ -831,6 +846,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
                 unset($config['plugins'][$slug]);
             }
         }, 'Uninstalled plugin: ' . $slug);
+        editor_json_response(['ok' => true]);
         return;
     }
 
@@ -1764,7 +1780,6 @@ function save_config(string $contentDir, callable $modify, string $logMessage): 
         return;
     }
     editor_log($logMessage);
-    editor_json_response(['ok' => true]);
 }
 
 // ----------------------------------------------------------------------------

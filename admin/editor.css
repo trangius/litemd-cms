@@ -2434,6 +2434,43 @@ body {
     margin-top: 1rem;
 }
 
+/* Plugin setup form (shown in modal before install) */
+.plugin-setup-row {
+    margin-bottom: 0.75rem;
+}
+.plugin-setup-row label {
+    display: block;
+    font-size: 0.85rem;
+    font-weight: 600;
+    margin-bottom: 0.25rem;
+    color: var(--text-heading);
+}
+.plugin-setup-row input {
+    width: 100%;
+    padding: 0.4rem 0.6rem;
+    font-size: 0.9rem;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--bg-surface);
+    color: var(--text-heading);
+}
+.plugin-setup-row input:focus {
+    outline: none;
+    border-color: var(--primary-focus);
+}
+.plugin-setup-error {
+    color: var(--danger-accent);
+    font-size: 0.85rem;
+    font-weight: 600;
+    margin: 0.5rem 0 0;
+}
+.plugin-setup-success {
+    color: #166534;
+    font-size: 0.9rem;
+    font-weight: 600;
+    margin: 0.5rem 0 0;
+}
+
 /* Inline input for password change (used in table rows and user menu) */
 .advanced-input-inline {
     width: 140px;
