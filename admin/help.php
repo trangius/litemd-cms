@@ -1,6 +1,5 @@
 <?php
 $pageTitle = 'Editor Help';
-$pageHeading = 'Editor Help';
 $pageDesc = 'A quick guide to writing and formatting pages.';
 $activeTab = 'help';
 $pageScripts = [];

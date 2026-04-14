@@ -1,6 +1,5 @@
 <?php
 $pageTitle = 'Files';
-$pageHeading = 'Files';
 $pageDesc = 'Manage files in <code>/content/files</code> (PDFs, documents, etc.).';
 $activeTab = 'files';
 $pageScripts = ['file-browser.js', 'media-editor.js', 'files-editor.js'];

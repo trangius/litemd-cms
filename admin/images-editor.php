@@ -1,6 +1,5 @@
 <?php
 $pageTitle = 'Images';
-$pageHeading = 'Images';
 $pageDesc = 'Manage images in <code>/content/images</code>.';
 $activeTab = 'images';
 $pageScripts = ['file-browser.js', 'media-editor.js', 'images-editor.js'];

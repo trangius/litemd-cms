@@ -15,7 +15,6 @@ if ($currentUserRole === 'editor') {
 }
 
 $pageTitle = 'Advanced';
-$pageHeading = 'Advanced';
 $pageDesc = 'Site settings, theme management, and admin users.';
 $activeTab = 'advanced';
 $pageScripts = ['theme-editor.js', 'advanced-editor.js'];

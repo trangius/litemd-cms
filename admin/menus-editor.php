@@ -1,6 +1,5 @@
 <?php
-$pageTitle = 'Menu Editor';
-$pageHeading = 'Menu Editor';
+$pageTitle = 'Edit Menus';
 $pageDesc = 'Edit site navigation menus visually.';
 $activeTab = 'menus';
 $pageScripts = ['menus-editor.js'];

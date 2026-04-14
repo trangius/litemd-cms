@@ -24,7 +24,6 @@ if (!$pluginPage || empty($pluginPage['file']) || !is_file($pluginPage['file']))
 }
 
 $pageTitle = $pluginPage['label'] ?? $slug;
-$pageHeading = $pluginPage['label'] ?? $slug;
 $pageDesc = $pluginPage['description'] ?? '';
 $activeTab = 'plugin-page?slug=' . urlencode($slug);
 $pageScripts = $pluginPage['scripts'] ?? [];

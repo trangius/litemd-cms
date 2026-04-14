@@ -1,6 +1,5 @@
 <?php
-$pageTitle = 'Pages Editor';
-$pageHeading = 'Content Editor';
+$pageTitle = 'Edit Pages';
 $pageDesc = 'Edit markdown in <code>/content</code> with preview and backups on save.';
 $activeTab = 'editor';
 $pageScripts = ['vendor/codemirror-bundle.js', 'file-browser.js', 'media-picker.js', 'pages-editor.js'];

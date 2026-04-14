@@ -1,7 +1,6 @@
 <?php
 // Shared admin layout. Each page sets these before including:
-//   $pageTitle    — browser tab title (e.g. "Pages Editor")
-//   $pageHeading  — h1 text
+//   $pageTitle    — browser tab title and h1 heading
 //   $pageDesc     — subtitle text (can contain HTML)
 //   $activeTab    — which nav tab is active (editor/menus/images/members/help)
 //   $pageScripts  — array of script src paths to load after editor-utils.js
@@ -74,7 +73,7 @@ $editorConfig = array_merge([
     <div class="editor-shell">
         <header class="editor-header">
             <div>
-                <h1><?= htmlspecialchars($pageHeading ?? \LiteMD\Config::get('admin_title', 'LiteMD') . ' Editor', ENT_QUOTES, 'UTF-8') ?></h1>
+                <h1><?= htmlspecialchars($pageTitle ?? \LiteMD\Config::get('admin_title', 'LiteMD') . ' Editor', ENT_QUOTES, 'UTF-8') ?></h1>
                 <!-- Intentionally unescaped: pages pass trusted HTML (e.g. <code>) -->
                 <p><?= $pageDesc ?? '' ?></p>
             </div>
