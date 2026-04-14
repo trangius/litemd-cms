@@ -74,7 +74,7 @@
                 }
             })
             .catch(function (err) {
-                Utils.setStatus("Failed to load themes: " + err.message, "error");
+                alert("Failed to load themes: " + err.message);
             });
     }
 
@@ -292,7 +292,7 @@
 
             })
             .catch(function (err) {
-                Utils.setStatus("Failed to activate theme: " + err.message, "error");
+                alert("Failed to activate theme: " + err.message);
             });
     }
 
@@ -381,7 +381,7 @@
                 state.designLoaded = true;
             })
             .catch(function (err) {
-                Utils.setStatus("Failed to load design: " + err.message, "error");
+                alert("Failed to load design: " + err.message);
             });
     }
 
@@ -784,7 +784,7 @@
                 reloadAllPreviews();
             })
             .catch(function (err) {
-                Utils.setStatus("Failed to save design: " + err.message, "error");
+                alert("Failed to save design: " + err.message);
             });
     }
 
@@ -810,7 +810,7 @@
                 reloadAllPreviews();
             })
             .catch(function (err) {
-                Utils.setStatus("Failed to reset design: " + err.message, "error");
+                alert("Failed to reset design: " + err.message);
             });
     }
 
@@ -829,7 +829,7 @@
                 loadPreview("css-preview-iframe", activeThemeName);
             })
             .catch(function (err) {
-                Utils.setStatus("Failed to load CSS: " + err.message, "error");
+                alert("Failed to load CSS: " + err.message);
             });
     }
 
@@ -842,7 +842,7 @@
             .then(function () {
             })
             .catch(function (err) {
-                Utils.setStatus("Failed to save CSS: " + err.message, "error");
+                alert("Failed to save CSS: " + err.message);
             });
     }
 

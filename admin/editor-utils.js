@@ -19,23 +19,6 @@
     }
 
     // ----------------------------------------------------------------------------
-    // Display a status message in the status bar, prepending to the top.
-    // ----------------------------------------------------------------------------
-    function setStatus(message, type) {
-        const el = document.getElementById("status-message");
-        if (!el) return;
-        // Remove any previous status lines so only the latest shows
-        el.querySelectorAll("[data-status]").forEach(function (n) { n.remove(); });
-        const line = document.createElement("div");
-        line.textContent = message;
-        line.setAttribute("data-status", "1");
-        if (type === "error") line.className = "status-error";
-        else if (type === "ok") line.className = "status-ok";
-        el.insertBefore(line, el.firstChild);
-        el.scrollTop = 0;
-    }
-
-    // ----------------------------------------------------------------------------
     // Perform a GET request to the editor API. Returns parsed JSON or throws.
     // ----------------------------------------------------------------------------
     async function apiGet(params) {
@@ -126,11 +109,10 @@
     }
 
     // ----------------------------------------------------------------------------
-    // Generic error handler — displays error message in the status bar.
+    // Generic error handler — shows an alert with the error message.
     // ----------------------------------------------------------------------------
     function handleError(error) {
-        const message = error && error.message ? error.message : "Unexpected error.";
-        setStatus(message, "error");
+        alert(error && error.message ? error.message : "Unexpected error.");
     }
 
     // ----------------------------------------------------------------------------
@@ -290,7 +272,7 @@
         saveBtn.addEventListener("click", function () {
             var newPass = input.value;
             if (!newPass) {
-                setStatus("Password cannot be empty.", "error");
+                alert("Password cannot be empty.");
                 return;
             }
             onSave(newPass, function () {
@@ -346,13 +328,13 @@
                         csrf: config.csrfToken || "",
                     })
                         .then(function () {
-                            setStatus("Your password has been updated.", "ok");
+                            // Success logged server-side, log window refreshes via loadLogTail
                             restoreUi();
                             pwBtn.hidden = false;
                             dropdown.classList.remove("is-open");
                         })
                         .catch(function (err) {
-                            setStatus("Failed to change password: " + err.message, "error");
+                            alert("Failed to change password: " + err.message);
                         });
                 }, function () {
                     pwBtn.hidden = false;
@@ -570,7 +552,6 @@
     // Expose as globals
     window.EditorUtils = {
         escapeHtml: escapeHtml,
-        setStatus: setStatus,
         apiGet: apiGet,
         apiPost: apiPost,
         handleError: handleError,

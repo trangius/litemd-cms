@@ -444,9 +444,13 @@ function editor_log(string $message): void
     $who = $user ? '[' . $user['username'] . ':' . $user['role'] . '] ' : '';
     $line = '[' . $timestamp . '] ' . $who . $message . "\n";
 
+    $isNew = !is_file($current);
     $result = @file_put_contents($current, $line, FILE_APPEND | LOCK_EX);
     if ($result === false) {
         error_log('LiteMD: could not write to editor log: ' . $current);
+    } elseif ($isNew) {
+        // Make new log files group-writable so both web server and CLI can write
+        @chmod($current, 0660);
     }
 }
 

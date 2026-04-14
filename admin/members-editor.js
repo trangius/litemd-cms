@@ -21,7 +21,6 @@
     };
 
     // Shared utilities from editor-utils.js
-    const setStatus = EditorUtils.setStatus;
     const escapeHtml = EditorUtils.escapeHtml;
     const apiGet = EditorUtils.apiGet;
     const apiPost = EditorUtils.apiPost;

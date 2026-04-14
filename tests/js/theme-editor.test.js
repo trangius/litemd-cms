@@ -356,10 +356,10 @@ describe("Theme editor: CSS save", () => {
             return originalFetch(url);
         });
 
+        jest.spyOn(window, "alert").mockImplementation(() => {});
         document.getElementById("css-save").click();
         await waitForInit();
 
-        const statusEl = document.getElementById("status-message");
-        expect(statusEl.textContent).toContain("Failed to save CSS");
+        expect(window.alert).toHaveBeenCalledWith(expect.stringContaining("Failed to save CSS"));
     });
 });

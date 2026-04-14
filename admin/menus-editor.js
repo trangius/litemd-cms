@@ -53,7 +53,6 @@
     };
 
     // Shared utilities from editor-utils.js
-    const setStatus = EditorUtils.setStatus;
     const apiGet = EditorUtils.apiGet;
     const apiPost = EditorUtils.apiPost;
     const handleError = EditorUtils.handleError;

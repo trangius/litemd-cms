@@ -73,7 +73,7 @@
                 }
             })
             .catch(function (err) {
-                Utils.setStatus("Failed to load settings: " + err.message, "error");
+                alert("Failed to load settings: " + err.message);
             });
     }
 
@@ -104,7 +104,7 @@
                 window.location.reload();
             })
             .catch(function (err) {
-                Utils.setStatus("Failed to save settings: " + err.message, "error");
+                alert("Failed to save settings: " + err.message);
             });
     }
 
@@ -126,7 +126,7 @@
                 state.adminsLoaded = true;
             })
             .catch(function (err) {
-                Utils.setStatus("Failed to load admins: " + err.message, "error");
+                alert("Failed to load admins: " + err.message);
             });
     }
 
@@ -190,11 +190,11 @@
         var role = document.getElementById("admin-new-role").value;
 
         if (!username) {
-            Utils.setStatus("Username is required.", "error");
+            alert("Username is required.");
             return;
         }
         if (!password) {
-            Utils.setStatus("Password is required.", "error");
+            alert("Password is required.");
             return;
         }
 
@@ -205,7 +205,6 @@
             csrf: config.csrfToken || "",
         })
             .then(function () {
-                Utils.setStatus("Admin '" + username + "' added.", "ok");
                 // Clear the form
                 document.getElementById("admin-new-username").value = "";
                 document.getElementById("admin-new-password").value = "";
@@ -214,7 +213,7 @@
                 loadAdmins();
             })
             .catch(function (err) {
-                Utils.setStatus("Failed to add admin: " + err.message, "error");
+                alert("Failed to add admin: " + err.message);
             });
     }
 
@@ -231,11 +230,10 @@
             csrf: config.csrfToken || "",
         })
             .then(function () {
-                Utils.setStatus("Admin '" + username + "' deleted.", "ok");
                 loadAdmins();
             })
             .catch(function (err) {
-                Utils.setStatus("Failed to delete admin: " + err.message, "error");
+                alert("Failed to delete admin: " + err.message);
             });
     }
 
@@ -251,11 +249,10 @@
                 csrf: config.csrfToken || "",
             })
                 .then(function () {
-                    Utils.setStatus("Password updated for '" + username + "'.", "ok");
                     restoreUi();
                 })
                 .catch(function (err) {
-                    Utils.setStatus("Failed to update password: " + err.message, "error");
+                    alert("Failed to update password: " + err.message);
                 });
         });
     }

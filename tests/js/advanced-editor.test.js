@@ -195,11 +195,11 @@ describe("Advanced editor: settings load", () => {
             });
         });
 
+        jest.spyOn(window, "alert").mockImplementation(() => {});
         loadScripts("editor-utils.js", "advanced-editor.js");
         await waitForInit();
 
-        const statusEl = document.getElementById("status-message");
-        expect(statusEl.textContent).toContain("Failed to load settings");
+        expect(window.alert).toHaveBeenCalledWith(expect.stringContaining("Failed to load settings"));
     });
 });
 

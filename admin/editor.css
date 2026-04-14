@@ -788,9 +788,6 @@ body {
     color: var(--warning-text);
 }
 
-.status-ok {
-    color: var(--success-text);
-}
 
 .editor-format-toolbar {
     display: flex;

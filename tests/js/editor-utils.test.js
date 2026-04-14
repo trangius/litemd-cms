@@ -73,40 +73,27 @@ describe("EditorUtils.formatSize", () => {
 });
 
 // ============================================================================
-// setStatus
+// handleError
 // ============================================================================
-describe("EditorUtils.setStatus", () => {
+describe("EditorUtils.handleError", () => {
     beforeEach(() => {
         setupEditorConfig();
-        createEl("div", "status-message");
         loadScripts("editor-utils.js");
+        jest.spyOn(window, "alert").mockImplementation(() => {});
     });
 
-    test("prepends a message to the status bar", () => {
-        window.EditorUtils.setStatus("Saved.", "ok");
-        const el = document.getElementById("status-message");
-        expect(el.children.length).toBe(1);
-        expect(el.children[0].textContent).toBe("Saved.");
-        expect(el.children[0].className).toBe("status-ok");
+    test("shows alert with error message", () => {
+        window.EditorUtils.handleError(new Error("Something broke."));
+        expect(window.alert).toHaveBeenCalledWith("Something broke.");
     });
 
-    test("prepends error messages with error class", () => {
-        window.EditorUtils.setStatus("Failed.", "error");
-        const el = document.getElementById("status-message");
-        expect(el.children[0].className).toBe("status-error");
+    test("shows fallback message when error has no message", () => {
+        window.EditorUtils.handleError({});
+        expect(window.alert).toHaveBeenCalledWith("Unexpected error.");
     });
 
-    test("newer messages appear before older ones", () => {
-        window.EditorUtils.setStatus("First");
-        window.EditorUtils.setStatus("Second");
-        const el = document.getElementById("status-message");
-        expect(el.children[0].textContent).toBe("Second");
-        expect(el.children[1].textContent).toBe("First");
-    });
-
-    test("does not throw when status element is missing", () => {
-        document.body.innerHTML = "";
-        expect(() => window.EditorUtils.setStatus("test")).not.toThrow();
+    test("does not throw when called with null", () => {
+        expect(() => window.EditorUtils.handleError(null)).not.toThrow();
     });
 });
 
@@ -158,8 +145,7 @@ describe("EditorUtils.apiGet", () => {
 describe("EditorUtils.apiPost", () => {
     beforeEach(() => {
         setupEditorConfig({ apiUrl: "/api" });
-        // setStatus needs this element, and apiPost calls loadLogTail
-        createEl("div", "status-message");
+        // apiPost calls loadLogTail after each request
         loadScripts("editor-utils.js");
     });
 
@@ -183,30 +169,6 @@ describe("EditorUtils.apiPost", () => {
         });
         await expect(window.EditorUtils.apiPost("save", {}))
             .rejects.toThrow("Validation failed");
-    });
-});
-
-// ============================================================================
-// handleError
-// ============================================================================
-describe("EditorUtils.handleError", () => {
-    beforeEach(() => {
-        setupEditorConfig();
-        createEl("div", "status-message");
-        loadScripts("editor-utils.js");
-    });
-
-    test("displays error message in status bar", () => {
-        window.EditorUtils.handleError(new Error("Something broke"));
-        const el = document.getElementById("status-message");
-        expect(el.children[0].textContent).toBe("Something broke");
-        expect(el.children[0].className).toBe("status-error");
-    });
-
-    test("handles null/undefined errors gracefully", () => {
-        window.EditorUtils.handleError(null);
-        const el = document.getElementById("status-message");
-        expect(el.children[0].textContent).toBe("Unexpected error.");
     });
 });
 

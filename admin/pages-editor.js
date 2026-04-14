@@ -114,7 +114,6 @@
     })();
 
     // Shared utilities from editor-utils.js
-    const setStatus = EditorUtils.setStatus;
     const escapeHtml = EditorUtils.escapeHtml;
     const handleError = EditorUtils.handleError;
 
@@ -527,7 +526,7 @@
             return;
         }
         elements.currentFile.textContent = "No markdown files found";
-        setStatus("No markdown files in /content.", "error");
+        alert("No markdown files in /content.");
     }
 
     // ----------------------------------------------------------------------------
@@ -577,11 +576,8 @@
         setDirty(false);
         updateEditorButtons();
         if (response.unchanged) {
-            setStatus("No changes to save.", "ok");
             return;
         }
-        const backupText = response.backupPath ? " Backup: " + response.backupPath : "";
-        setStatus("Saved " + state.currentPath + "." + backupText, "ok");
         loadLogTail();
     }
 
@@ -707,11 +703,8 @@
             });
         } catch (error) {
             window.alert(error.message || "Could not delete file.");
-            setStatus("Delete cancelled.", "error");
             return;
         }
-        const backupText = response.backupPath ? " Backup: " + response.backupPath : "";
-        setStatus("Deleted " + response.path + "." + backupText, "ok");
         loadLogTail();
 
         state.currentPath = null;
@@ -744,7 +737,6 @@
             elements.previewFrame.srcdoc = "";
         }
 
-        setStatus("Deleted " + deleted.length + " page(s).", "ok");
         fileBrowser.clearSelection();
         await loadFiles();
         if (typeof loadLogTail === "function") loadLogTail();
@@ -790,7 +782,6 @@
         if (result.updatedMenus && result.updatedMenus.length > 0) {
             msg += " (updated " + result.updatedMenus.length + " menu" + (result.updatedMenus.length > 1 ? "s" : "") + ")";
         }
-        setStatus(msg, "ok");
         fileBrowser.clearSelection();
         await loadFiles();
         if (typeof loadLogTail === "function") loadLogTail();
@@ -1221,7 +1212,7 @@
             setDirty(false);
             updateEditorButtons();
             await previewCurrent();
-            setStatus("Restored " + state.currentPath + ". Previous version backed up.", "ok");
+            loadLogTail();
             closeHistory();
         } catch (err) {
             handleError(err);
