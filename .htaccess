@@ -15,6 +15,7 @@
     RewriteRule ^admin/files/?$ admin/files-editor.php [L,QSA]
     RewriteRule ^admin/advanced/?$ admin/advanced-editor.php [L,QSA]
     RewriteRule ^admin/api/?$ admin/api.php [L,QSA]
+    RewriteRule ^admin/plugin-page/?$ admin/plugin-page.php [L,QSA]
 
     # Redirect legacy PHP endpoints to clean URLs
     RewriteCond %{REQUEST_URI} !/admin/(editor|menus-editor|api)\.php$ [NC]
