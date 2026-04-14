@@ -418,7 +418,7 @@ function editor_log_current(): ?string
 
 // ----------------------------------------------------------------------------
 // Append a timestamped message to the editor activity log. Log files rotate
-// automatically: each file holds up to 10 000 lines, then a new file starts.
+// automatically: each file holds up to 1000 lines, then a new file starts.
 // Files are append-only and never rewritten.
 // ----------------------------------------------------------------------------
 function editor_log(string $message): void
@@ -426,11 +426,12 @@ function editor_log(string $message): void
     $dir = editor_log_dir();
     $current = editor_log_current();
 
-    // Rotate when the current file hits 10 000 lines (or no file exists yet)
+    // Rotate when the current file hits 1000 lines (or no file exists yet)
     $needsNew = ($current === null);
     if (!$needsNew) {
         $lineCount = @count(file($current, FILE_IGNORE_NEW_LINES));
-        $needsNew = ($lineCount >= 10000);
+        $maxLines = (int) \LiteMD\Config::get('log_lines_per_file', 1000);
+        $needsNew = ($lineCount >= $maxLines);
     }
 
     if ($needsNew) {

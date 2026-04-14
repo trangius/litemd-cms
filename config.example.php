@@ -11,6 +11,9 @@ return [
     // History / backups
     'max_backups'    => 50,                // per-file backup limit; oldest auto-deleted. -1 = unlimited (default)
 
+    // Logging — rotating log files in admin/logs/
+    'log_lines_per_file' => 1000,          // lines per log file before rotating to a new one
+
     // Menus are auto-discovered from content/_*.menu files:
     //   _main.menu   → header navigation (always required)
     //   _*.menu      → sidebar menus (e.g. _course.menu → key "course")
