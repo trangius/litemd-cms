@@ -31,8 +31,8 @@ require dirname(__DIR__, 4) . '/includes/header.php';
              JS in assets/js/navigation.js attaches handlers correctly. -->
         <div class="console-sidebar-controls">
 
-            <!-- User account button with auth dropdown -->
-<?php include dirname(__DIR__, 4) . '/includes/user-menu.php'; ?>
+            <!-- User account button (rendered by the Users plugin via slot) -->
+<?php \LiteMD\Plugin::renderSlot('user-menu', ['isLoggedIn' => $isLoggedIn ?? false, 'currentUser' => $currentUser ?? null]); ?>
 
             <!-- Light/dark mode toggle -->
 <?php include dirname(__DIR__, 4) . '/includes/theme-toggle.php'; ?>

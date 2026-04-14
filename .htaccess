@@ -3,13 +3,9 @@
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 
-    # Auth API endpoint
-    RewriteRule ^auth/?$ auth.php [L,QSA]
-
     # Editor endpoints
     RewriteRule ^admin/editor/?$ admin/editor.php [L,QSA]
     RewriteRule ^admin/menus/?$ admin/menus-editor.php [L,QSA]
-    RewriteRule ^admin/members/?$ admin/members-editor.php [L,QSA]
     RewriteRule ^admin/help/?$ admin/help.php [L,QSA]
     RewriteRule ^admin/images/?$ admin/images-editor.php [L,QSA]
     RewriteRule ^admin/files/?$ admin/files-editor.php [L,QSA]

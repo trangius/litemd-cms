@@ -5,12 +5,10 @@ declare(strict_types=1);
 require_once __DIR__ . '/bootstrap.php';
 require_once dirname(__DIR__) . '/src/MarkdownRenderer.php';
 require_once dirname(__DIR__) . '/src/Menu.php';
-require_once dirname(__DIR__) . '/src/Database.php';
 require_once dirname(__DIR__) . '/src/Theme.php';
 
 use LiteMD\MarkdownRenderer;
 use LiteMD\MenuLoader;
-use LiteMD\Database;
 
 // Logout must be handled before auth — it deliberately sends bad credentials
 // to force the browser to clear its cached HTTP Basic auth
@@ -289,41 +287,6 @@ function handle_post_action(string $action, array $payload, string $contentDir):
     // Delete a .md file after checking it is not referenced in any menu
     if ($action === 'delete') {
         delete_file($payload, $contentDir);
-        return;
-    }
-
-    // Toggle a member's newsletter subscription by user ID
-    if ($action === 'member-newsletter') {
-        $id = (int) ($payload['id'] ?? 0);
-        $value = !empty($payload['newsletter']) ? 1 : 0;
-        if ($id <= 0) {
-            editor_error_response('Invalid member ID.', 400, 'toggling newsletter');
-            return;
-        }
-        $pdo = Database::connect();
-        $stmt = $pdo->prepare('UPDATE users SET newsletter = ? WHERE id = ?');
-        $stmt->execute([$value, $id]);
-        editor_log('Toggled newsletter for member #' . $id . ' to ' . ($value ? 'on' : 'off'));
-        editor_json_response(['ok' => true, 'id' => $id, 'newsletter' => $value]);
-        return;
-    }
-
-    // Delete a member by ID (admin only)
-    if ($action === 'member-delete') {
-        $id = (int) ($payload['id'] ?? 0);
-        if ($id <= 0) {
-            editor_error_response('Invalid member ID.', 400, 'deleting member');
-            return;
-        }
-        $pdo = Database::connect();
-        $stmt = $pdo->prepare('DELETE FROM users WHERE id = ?');
-        $stmt->execute([$id]);
-        if ($stmt->rowCount() === 0) {
-            editor_error_response('Member not found.', 404, 'deleting member #' . $id);
-            return;
-        }
-        editor_log('Deleted member #' . $id);
-        editor_json_response(['ok' => true, 'id' => $id]);
         return;
     }
 
@@ -1096,18 +1059,6 @@ function handle_get_action(string $action, string $contentDir): void
         editor_json_response([
             'ok' => true,
             'lines' => editor_log_tail(20),
-        ]);
-        return;
-    }
-
-    // Return all members with sortable fields for the members admin panel
-    if ($action === 'members-list') {
-        $pdo = Database::connect();
-        $stmt = $pdo->query('SELECT id, email, newsletter, created_at FROM users ORDER BY email ASC');
-        $members = $stmt->fetchAll();
-        editor_json_response([
-            'ok' => true,
-            'members' => $members,
         ]);
         return;
     }

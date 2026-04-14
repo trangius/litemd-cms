@@ -27,8 +27,8 @@ $siteName = $siteName ?? Config::get('site_name', 'LiteMD');
 
 <?php \LiteMD\Plugin::renderSlot('header-actions', ['isLoggedIn' => $isLoggedIn ?? false, 'currentUser' => $currentUser ?? null]); ?>
 
-            <!-- User account button: shows login/register form or logged-in status -->
-<?php include __DIR__ . '/user-menu.php'; ?>
+            <!-- User account button (rendered by the Users plugin via slot) -->
+<?php \LiteMD\Plugin::renderSlot('user-menu', ['isLoggedIn' => $isLoggedIn ?? false, 'currentUser' => $currentUser ?? null]); ?>
 
             <!-- Theme toggle button: switches between light (sun) and dark (moon) mode -->
 <?php include __DIR__ . '/theme-toggle.php'; ?>

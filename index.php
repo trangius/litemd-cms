@@ -5,14 +5,13 @@ declare(strict_types=1);
 // Load polyfills first so all PHP compat functions are available everywhere
 require_once __DIR__ . '/src/polyfills.php';
 
-// Load core dependencies: config, utilities, menu system, markdown parser, menu HTML renderer, auth, theme overlay resolver
+// Load core dependencies: config, utilities, menu system, markdown parser, menu HTML renderer, theme overlay resolver
 require_once __DIR__ . '/src/Config.php';
 require_once __DIR__ . '/src/BasePath.php';
 require_once __DIR__ . '/src/Http.php';
 require_once __DIR__ . '/src/Menu.php';
 require_once __DIR__ . '/src/MarkdownRenderer.php';
 require_once __DIR__ . '/src/MenuRenderer.php';
-require_once __DIR__ . '/src/Auth.php';
 require_once __DIR__ . '/src/Theme.php';
 require_once __DIR__ . '/src/Plugin.php';
 require_once __DIR__ . '/src/PluginLoader.php';
@@ -21,7 +20,6 @@ use LiteMD\Config;
 use LiteMD\MarkdownRenderer;
 use LiteMD\MenuLoader;
 use LiteMD\MenuRenderer;
-use LiteMD\Auth;
 use LiteMD\Theme;
 use LiteMD\BasePath;
 use LiteMD\Plugin;
@@ -31,10 +29,10 @@ use LiteMD\PluginLoader;
 // the slot, route, asset, admin page, and service registries
 PluginLoader::loadInstalled();
 
-// Start session and check authentication status
-Auth::start();
-$isLoggedIn = Auth::isLoggedIn();
-$currentUser = $isLoggedIn ? Auth::currentUser() : null;
+// Check authentication status via the auth plugin service (if installed)
+$auth = Plugin::getService('auth');
+$isLoggedIn = $auth ? $auth->isLoggedIn() : false;
+$currentUser = ($auth && $isLoggedIn) ? $auth->currentUser() : null;
 
 // Configure filesystem path for the content directory
 $contentDir = __DIR__ . '/content';
@@ -57,7 +55,7 @@ foreach ($menuDefs as $key => $def) {
         continue;
     }
     $items = MenuLoader::load($menuFile, $contentDir, $basePath);
-    if (!$isLoggedIn) {
+    if ($auth && !$isLoggedIn) {
         MenuLoader::markMemberOnly($items, $contentDir);
     }
     $loadedMenus[$key] = $items;
@@ -152,7 +150,7 @@ $pageTitle = $rendered['title'] ?? null;
 
 // If the page requires membership and the user is not logged in, replace the
 // content with a members-only message instead of showing the actual page
-if (strtolower($meta['member'] ?? '') === 'yes' && !$isLoggedIn) {
+if ($auth && strtolower($meta['member'] ?? '') === 'yes' && !$isLoggedIn) {
     $membersPage = $contentDir . '/_membersonly.md';
     if (is_file($membersPage)) {
         $rendered = $renderer->render((string) file_get_contents($membersPage));
