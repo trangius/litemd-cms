@@ -18,7 +18,7 @@ member: yes
 ---</pre>
             <table class="help-table">
                 <tr><td><strong>title</strong></td><td>The name shown in the browser tab</td></tr>
-                <tr><td><strong>sidebar</strong></td><td>Which sidebar menu to show. Use a menu key (e.g. <code>course</code>), <code>auto</code> to detect automatically, or <code>none</code> to hide</td></tr>
+                <tr><td><strong>submenu</strong></td><td>Which sidebar menu to show. Use a menu key (e.g. <code>course</code>). Default is no sidebar</td></tr>
                 <tr><td><strong>member</strong></td><td>Set to <code>yes</code> to make the page visible only to logged-in members</td></tr>
             </table>
 

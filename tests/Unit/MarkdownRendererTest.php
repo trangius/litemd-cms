@@ -37,11 +37,11 @@ final class MarkdownRendererTest extends TestCase
 
     public function test_render_extracts_multiple_meta_keys(): void
     {
-        $md = "---\ntitle: Page\nsidebar: course\ndescription: A page\n---\nBody";
+        $md = "---\ntitle: Page\nsubmenu: course\ndescription: A page\n---\nBody";
         $result = $this->renderer->render($md);
 
         $this->assertSame('Page', $result['meta']['title']);
-        $this->assertSame('course', $result['meta']['sidebar']);
+        $this->assertSame('course', $result['meta']['submenu']);
         $this->assertSame('A page', $result['meta']['description']);
     }
 
@@ -64,11 +64,11 @@ final class MarkdownRendererTest extends TestCase
 
     public function test_render_lowercases_meta_keys(): void
     {
-        $md = "---\nTitle: Foo\nSIDEBAR: bar\n---\nBody";
+        $md = "---\nTitle: Foo\nSUBMENU: bar\n---\nBody";
         $result = $this->renderer->render($md);
 
         $this->assertArrayHasKey('title', $result['meta']);
-        $this->assertArrayHasKey('sidebar', $result['meta']);
+        $this->assertArrayHasKey('submenu', $result['meta']);
         $this->assertSame('Foo', $result['meta']['title']);
     }
 
@@ -81,7 +81,7 @@ final class MarkdownRendererTest extends TestCase
         $result = $this->renderer->render($md);
 
         $this->assertSame('Test Page', $result['meta']['title']);
-        $this->assertSame('course', $result['meta']['sidebar']);
+        $this->assertSame('course', $result['meta']['submenu']);
         $this->assertSame('A test page', $result['meta']['description']);
         $this->assertSame('yes', $result['meta']['member']);
         $this->assertSame('custom-class', $result['meta']['body_class']);

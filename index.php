@@ -215,28 +215,16 @@ $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' :
 $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
 $baseHref = rtrim($scheme . '://' . $host . ($basePath === '' ? '' : $basePath), '/') . '/';
 
-// Determine whether to show a sidebar menu. The page's front-matter "sidebar"
-// meta can name a specific menu key, force off ("none"), or auto-detect ("auto")
-// by checking if the current page appears in any sidebar menu.
-$sidebarPreference = strtolower($meta['sidebar'] ?? 'auto');
+// Determine whether to show a sidebar menu. The page's front-matter "submenu"
+// meta can name a specific menu key (e.g. submenu: course). Default is no sidebar.
+$sidebarPreference = strtolower($meta['submenu'] ?? 'none');
 $activeSidebarKey = null;
 $activeSidebarMenu = [];
 
-if ($sidebarPreference === 'none') {
-    // Sidebar explicitly disabled
-} elseif (isset($sidebarMenus[$sidebarPreference])) {
-    // Explicit sidebar key from front matter (e.g. sidebar: course)
+if ($sidebarPreference !== 'none' && isset($sidebarMenus[$sidebarPreference])) {
+    // Explicit sidebar key from front matter (e.g. submenu: course)
     $activeSidebarKey = $sidebarPreference;
     $activeSidebarMenu = $sidebarMenus[$sidebarPreference]['items'];
-} elseif ($sidebarPreference === 'auto') {
-    // Auto-detect: use the first sidebar menu that contains the current page
-    foreach ($sidebarMenus as $key => $sidebar) {
-        if (MenuLoader::findBySlug($sidebar['items'], $activeSlug) !== null) {
-            $activeSidebarKey = $key;
-            $activeSidebarMenu = $sidebar['items'];
-            break;
-        }
-    }
 }
 
 $showSidebar = !empty($activeSidebarMenu);

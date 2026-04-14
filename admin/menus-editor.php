@@ -10,7 +10,7 @@ $pageContent = function () {
         <section class="menu-editor">
             <div class="menu-editor-toolbar">
                 <div class="menu-toolbar-left">
-                    <label for="menu-file-select">Menu file:</label>
+                    <label for="menu-file-select">Menu:</label>
                     <select id="menu-file-select">
                         <!-- Populated dynamically from discovered menu files -->
                     </select>

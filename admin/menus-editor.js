@@ -716,7 +716,7 @@
         menus.forEach(function (menu) {
             const option = document.createElement("option");
             option.value = menu.key;
-            option.textContent = menu.label + " (" + menu.file + ")";
+            option.textContent = menu.key;
             elements.menuFileSelect.appendChild(option);
         });
         // Restore last-used menu from cookie, or default to first available

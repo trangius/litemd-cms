@@ -28,7 +28,7 @@ So I built one.
   back up besides a folder
 - **Dual hierarchical menus** — a top nav and a contextual sidebar, each
   with unlimited nesting depth, defined in plain text files
-- **Markdown pages** with front matter (title, description, sidebar
+- **Markdown pages** with front matter (title, description, submenu
   selection, body class)
 - **Admin panel** — page editor with live preview, visual menu editor,
   media manager, file browser, backup history
@@ -102,9 +102,8 @@ format — leading hyphens set the depth:
 -About:about.md
 ```
 
-If a page appears in a sidebar menu, the sidebar shows up automatically.
-No configuration needed. Override with `sidebar: none` or
-`sidebar: specific-menu` in front matter.
+Pages have no sidebar by default. Add `submenu: course` (or another menu key)
+in front matter to show a sidebar menu on that page.
 
 See [docs/menus.md](docs/menus.md) for the full menu reference.
 
