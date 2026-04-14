@@ -356,8 +356,8 @@
     function installPlugin(slug) {
         Utils.apiPost("plugin-install", { slug: slug, csrf: config.csrfToken })
             .then(function () {
-                state.pluginsLoaded = false;
-                loadPlugins();
+                // Full reload so server-rendered nav picks up any new menu items
+                window.location.reload();
             });
     }
 
@@ -412,8 +412,8 @@
     function executeUninstall(slug) {
         Utils.apiPost("plugin-uninstall-execute", { slug: slug, csrf: config.csrfToken })
             .then(function () {
-                state.pluginsLoaded = false;
-                loadPlugins();
+                // Full reload so server-rendered nav drops any removed menu items
+                window.location.reload();
             });
     }
 
