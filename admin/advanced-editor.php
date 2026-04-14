@@ -41,6 +41,9 @@ $pageContent = function () use ($currentUserRole) {
 <?php if ($currentUserRole === 'superadmin'): ?>
                 <button class="advanced-tab" data-tab="admins">Admins</button>
 <?php endif; ?>
+<?php foreach (\LiteMD\Plugin::advancedTabs() as $pluginTab): ?>
+                <button class="advanced-tab" data-tab="<?= htmlspecialchars($pluginTab['slug'], ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($pluginTab['label'], ENT_QUOTES, 'UTF-8') ?></button>
+<?php endforeach; ?>
             </div>
             <button type="button" class="scroll-arrow scroll-arrow--right" aria-label="Scroll right" hidden>
                 <svg width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>
@@ -258,6 +261,17 @@ $pageContent = function () use ($currentUserRole) {
             </div>
         </section>
 <?php endif; ?>
+
+<?php foreach (\LiteMD\Plugin::advancedTabs() as $pluginTab): ?>
+        <!-- Plugin settings panel: <?= htmlspecialchars($pluginTab['label'], ENT_QUOTES, 'UTF-8') ?> -->
+        <section class="advanced-panel" id="panel-<?= htmlspecialchars($pluginTab['slug'], ENT_QUOTES, 'UTF-8') ?>" hidden>
+<?php if (!empty($pluginTab['file']) && is_file($pluginTab['file'])): ?>
+<?php include $pluginTab['file']; ?>
+<?php else: ?>
+            <p>Settings file not found.</p>
+<?php endif; ?>
+        </section>
+<?php endforeach; ?>
 
         <!-- Setup form modal (shown when a plugin defines setup_fields) -->
         <div class="plugin-modal-overlay" id="plugin-setup-overlay" hidden>

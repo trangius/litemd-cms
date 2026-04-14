@@ -31,6 +31,9 @@ final class Plugin
     /** @var array<string, array{handler: callable, method: string}> Plugin API actions */
     private static array $apiActions = [];
 
+    /** @var array<int, array{slug: string, label: string, file: string}> Plugin sub-tabs for the Advanced page */
+    private static array $advancedTabs = [];
+
     // === Plugins call these to register themselves ===
 
     // ----------------------------------------------------------------------------
@@ -97,6 +100,15 @@ final class Plugin
         self::$apiActions[$action] = ['handler' => $handler, 'method' => $method];
     }
 
+    // ----------------------------------------------------------------------------
+    // Add a sub-tab to the Advanced admin page. Shows up alongside Settings,
+    // Theme, Plugins, and Admins. Used for plugin settings panels.
+    // ----------------------------------------------------------------------------
+    public static function addAdvancedTab(array $tab): void
+    {
+        self::$advancedTabs[] = $tab;
+    }
+
     // === Core calls these to use what plugins registered ===
 
     // ----------------------------------------------------------------------------
@@ -136,6 +148,14 @@ final class Plugin
     public static function adminPages(): array
     {
         return self::$adminPages;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Get all plugin sub-tabs for the Advanced admin page.
+    // ----------------------------------------------------------------------------
+    public static function advancedTabs(): array
+    {
+        return self::$advancedTabs;
     }
 
     // ----------------------------------------------------------------------------
