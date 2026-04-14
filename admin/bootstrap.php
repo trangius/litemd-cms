@@ -429,7 +429,8 @@ function editor_log(string $message): void
     // Rotate when the current file hits 1000 lines (or no file exists yet)
     $needsNew = ($current === null);
     if (!$needsNew) {
-        $lineCount = @count(file($current, FILE_IGNORE_NEW_LINES));
+        $lines = @file($current, FILE_IGNORE_NEW_LINES);
+        $lineCount = is_array($lines) ? count($lines) : 0;
         $maxLines = (int) \LiteMD\Config::get('log_lines_per_file', 1000);
         $needsNew = ($lineCount >= $maxLines);
     }
