@@ -938,9 +938,6 @@
                 case "btn":
                     insertAtCursor('<btn href="/">', "</btn>", "Button Text");
                     break;
-                case "leftimage":
-                    insertBlock('\n<leftimage src="images/" width="250px">\nYour text here.\n</leftimage>\n');
-                    break;
             }
         });
     }
