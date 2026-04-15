@@ -426,6 +426,7 @@
         info.siblings[targetIndex] = temp;
         triggerAutosave();
         renderMenuTree();
+        updateMenuButtons();
     }
 
     // ----------------------------------------------------------------------------
