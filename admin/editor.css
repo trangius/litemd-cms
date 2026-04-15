@@ -2407,6 +2407,8 @@ body {
     padding: 1.5rem;
     max-width: 480px;
     width: 90%;
+    max-height: 85vh;
+    overflow-y: auto;
     box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2);
 }
 .plugin-modal-title {

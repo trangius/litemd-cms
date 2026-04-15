@@ -264,11 +264,13 @@ $pageContent = function () use ($currentUserRole) {
 <?php foreach (\LiteMD\Plugin::advancedTabs() as $pluginTab): ?>
         <!-- Plugin settings panel: <?= htmlspecialchars($pluginTab['label'], ENT_QUOTES, 'UTF-8') ?> -->
         <section class="advanced-panel" id="panel-<?= htmlspecialchars($pluginTab['slug'], ENT_QUOTES, 'UTF-8') ?>" hidden>
+            <div class="advanced-panel-inner">
 <?php if (!empty($pluginTab['file']) && is_file($pluginTab['file'])): ?>
 <?php include $pluginTab['file']; ?>
 <?php else: ?>
             <p>Settings file not found.</p>
 <?php endif; ?>
+            </div>
         </section>
 <?php endforeach; ?>
 
