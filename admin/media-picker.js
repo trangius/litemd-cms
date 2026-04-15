@@ -142,9 +142,8 @@
             onUpload: function (fileObj, folder) {
                 var fieldName = showThumbnails ? "image" : "file";
                 var uploadAction = showThumbnails ? "image-upload" : "file-upload";
-                EditorUtils.uploadMedia(uploadAction, fieldName, fileObj, folder)
-                    .then(function (data) { loadPickerData(data.path); })
-                    .catch(function (err) { window.alert(err.message || "Upload failed."); });
+                return EditorUtils.uploadMedia(uploadAction, fieldName, fileObj, folder)
+                    .then(function (data) { loadPickerData(data.path); });
             },
             onSelectionChange: function () {},
             onRefresh: function () { loadPickerData(); },

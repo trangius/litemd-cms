@@ -17,7 +17,7 @@
 //       renderFileItem:   function(file, isSelected, viewMode) { return "<html>"; },
 //       onFileClick:      function(file) { ... },
 //       onPrimaryAction:  function(name, folder) { ... }, // "new" mode: called with entered name
-//       onUpload:         function(fileObj, folder) { ... }, // "upload" mode: called with File object
+//       onUpload:         function(fileObj, folder) { return Promise; }, // "upload" mode: must return a Promise
 //       onSelectionChange: function(selectedPaths) { ... },
 //       onFolderChange:   function(folder, contents) { ... }, // called after navigating to a folder
 //       onFileMoved:      function(fromPath, toPath) { ... }, // called after each successful move
@@ -40,6 +40,7 @@ function FileBrowser(config) {
     let lastClickedPath = null;
     let activePath = null;
     let viewMode = "list";
+    let uploading = false;
 
     // Config
     const containerEl = config.containerEl;
@@ -91,7 +92,7 @@ function FileBrowser(config) {
         if (primaryAction === "upload") {
             html += '<label class="sidebar-action-btn fb-primary-btn" data-hint="Upload">';
             html += '<svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M10 14V4M6 8l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 14v2a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
-            html += '<input type="file" class="fb-upload-input" accept="' + escapeHtml(fileAccept) + '" hidden>';
+            html += '<input type="file" class="fb-upload-input" accept="' + escapeHtml(fileAccept) + '" multiple hidden>';
             html += '</label>';
         } else {
             html += '<button type="button" class="sidebar-action-btn fb-new-btn" data-hint="New ' + escapeHtml(primaryLabel).toLowerCase() + '">'
@@ -151,12 +152,14 @@ function FileBrowser(config) {
         uploadInput = containerEl.querySelector('.fb-upload-input');
         hintEl = containerEl.querySelector('.fb-toolbar-hint');
 
-        // Show data-hint text on hover for toolbar buttons
+        // Show data-hint text on hover for toolbar buttons (suppressed during uploads)
         containerEl.querySelector('.fb-toolbar').addEventListener('mouseover', function (e) {
+            if (uploading) return;
             var btn = e.target.closest('[data-hint]');
             hintEl.textContent = btn ? btn.getAttribute('data-hint') : '';
         });
         containerEl.querySelector('.fb-toolbar').addEventListener('mouseleave', function () {
+            if (uploading) return;
             hintEl.textContent = '';
         });
 
@@ -166,11 +169,42 @@ function FileBrowser(config) {
             newBtn.addEventListener('click', function () { onPrimaryAction(currentFolder); });
         }
 
+        // Handle file selection — supports multiple files, uploads sequentially
+        // and shows progress in the hint bar ("Uploading 2 of 5...")
         if (uploadInput) {
-            uploadInput.addEventListener('change', function () {
-                if (uploadInput.files && uploadInput.files[0]) {
-                    onUpload(uploadInput.files[0], currentFolder);
-                    uploadInput.value = "";
+            uploadInput.addEventListener('change', async function () {
+                if (uploading) return;
+                var fileList = uploadInput.files;
+                if (!fileList || fileList.length === 0) return;
+
+                // Snapshot selected files before clearing the input
+                var filesToUpload = Array.prototype.slice.call(fileList);
+                uploadInput.value = "";
+
+                uploading = true;
+                var total = filesToUpload.length;
+                var folder = currentFolder;
+                var failed = [];
+
+                for (var i = 0; i < total; i++) {
+                    // Show progress in the hint bar
+                    hintEl.textContent = total > 1
+                        ? "Uploading " + (i + 1) + " of " + total + "..."
+                        : "Uploading...";
+
+                    try {
+                        await onUpload(filesToUpload[i], folder);
+                    } catch (err) {
+                        failed.push(filesToUpload[i].name + ": " + (err.message || "Upload failed."));
+                    }
+                }
+
+                uploading = false;
+                hintEl.textContent = "";
+
+                // Report any failures after the batch completes
+                if (failed.length > 0) {
+                    window.alert("Some uploads failed:\n" + failed.join("\n"));
                 }
             });
         }

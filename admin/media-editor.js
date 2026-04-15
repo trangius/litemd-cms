@@ -53,9 +53,8 @@ window.initMediaEditor = function (opts) {
             selectItem(file);
         },
         onUpload: function (fileObj, folder) {
-            EditorUtils.uploadMedia(singular + "-upload", singular, fileObj, folder)
-                .then(function () { loadItems(); })
-                .catch(function (err) { window.alert(err.message || "Upload failed."); });
+            return EditorUtils.uploadMedia(singular + "-upload", singular, fileObj, folder)
+                .then(function () { loadItems(); });
         },
         onSelectionChange: function (paths) {
             if (paths.length === 0) {
