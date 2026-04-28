@@ -283,7 +283,7 @@ if ($pageExists && $activeSlug !== null) {
             ) {
                 $pt = (string) $_GET['_preview_theme'];
                 if (strpos($pt, '..') === false && strpos($pt, '/') === false && strpos($pt, '\\') === false) {
-                    if (is_dir(__DIR__ . '/custom/themes/' . $pt)) {
+                    if (is_dir(__DIR__ . '/themes/' . $pt)) {
                         Theme::setActive($pt);
                     }
                 }
@@ -364,9 +364,9 @@ if ($pageExists && $activeSlug !== null) {
 <?php
     // If an active theme ships its own custom.js, load it before the site-level
     // custom.js so the site script runs after and can override theme behavior
-    if ($activeTheme !== null && is_file(__DIR__ . '/custom/themes/' . $activeTheme . '/assets/js/custom.js')):
+    if ($activeTheme !== null && is_file(__DIR__ . '/themes/' . $activeTheme . '/assets/js/custom.js')):
 ?>
-    <script src="<?= htmlspecialchars($assetPrefix . '/custom/themes/' . $activeTheme . '/assets/js/custom.js', ENT_QUOTES, 'UTF-8') ?>"></script>
+    <script src="<?= htmlspecialchars($assetPrefix . '/themes/' . $activeTheme . '/assets/js/custom.js', ENT_QUOTES, 'UTF-8') ?>"></script>
 <?php endif; ?>
 <?php if (is_file(__DIR__ . '/custom/assets/js/custom.js')): ?>
     <script src="<?= htmlspecialchars($assetPrefix . '/custom/assets/js/custom.js', ENT_QUOTES, 'UTF-8') ?>"></script>

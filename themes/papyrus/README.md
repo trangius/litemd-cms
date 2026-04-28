@@ -12,7 +12,7 @@ how to add a dark mode without any new machinery.
 ## Files
 
 ```
-custom/themes/papyrus/
+themes/papyrus/
 ├── README.md                       ← this file
 ├── theme.php                       ← day-mode colors/fonts as PHP array
 └── assets/css/custom.css           ← decorative polish + night-mode override
@@ -49,7 +49,7 @@ night modes — the choice persists across page loads.
 Copy the whole folder:
 
 ```
-cp -r custom/themes/papyrus custom/themes/myname
+cp -r themes/papyrus themes/myname
 ```
 
 - For different colors, edit `theme.php` (day mode) and the

@@ -19,7 +19,7 @@ return [
     //   _*.menu      → sidebar menus (e.g. _course.menu → key "course")
     // Create and manage menus through the admin menu editor.
 
-    // Active theme. Names a folder under custom/themes/<name>/. The theme can
+    // Active theme. Names a folder under themes/<name>/. The theme can
     // ship its own colors/fonts (theme.php), CSS (assets/css/custom.css), JS,
     // and even layout overrides (includes/header.php, etc.). Defaults to
     // 'classic' if not set. Bundled themes: classic, ocean, papyrus, console.

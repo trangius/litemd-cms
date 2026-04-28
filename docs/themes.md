@@ -1,6 +1,6 @@
 # Themes
 
-A theme is a folder under `custom/themes/` that bundles a complete look.
+A theme is a folder under `themes/` that bundles a complete look.
 Switch themes by changing one line in `config.php`:
 
 ```php
@@ -16,7 +16,7 @@ Everything below is optional except `custom.css` — that's where the theme's
 colors, fonts, and border radius live.
 
 ```
-custom/themes/yourname/
+themes/yourname/
 ├── theme.php                          ← metadata (description) — not visual tokens
 ├── assets/
 │   ├── css/custom.css                 ← colors, fonts, border radius, dark mode, extra CSS
@@ -91,7 +91,7 @@ To replace any of them, drop a same-named PHP file into your theme's
 wins:
 
 1. `custom/includes/header.php` — site-level override
-2. `custom/themes/<active>/includes/header.php` — theme override
+2. `themes/<active>/includes/header.php` — theme override
 3. `includes/header.php` — core fallback
 
 Site-level beats theme-level so you can patch a single partial on top of
@@ -116,7 +116,7 @@ Load order in the `<head>`:
 
 When a site admin customizes colors or fonts through the admin's
 **Advanced > Theme > Customize** panel, the changes are saved as a
-generated CSS file at `custom/themes/<active>/design-overrides.css`. This
+generated CSS file at `themes/<active>/design-overrides.css`. This
 file loads last in the cascade, so it overrides everything — the theme's
 `custom.css` tokens and any site-level CSS.
 
@@ -201,9 +201,9 @@ In increasing complexity:
 ## Switching and sharing
 
 - **Try a different theme:** change `'theme' => 'ocean'` in `config.php` to
-  any folder name under `custom/themes/`.
+  any folder name under `themes/`.
 - **Create a new theme:** copy an existing folder
-  (`cp -r custom/themes/ocean custom/themes/myname`), edit the files, then
+  (`cp -r themes/ocean themes/myname`), edit the files, then
   set `'theme' => 'myname'` in `config.php`.
 - **Share a theme:** zip the folder and send it.
 

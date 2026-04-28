@@ -503,7 +503,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         }
 
         // Verify theme directory exists
-        $themeDir = dirname($contentDir) . '/custom/themes/' . $themeName;
+        $themeDir = dirname($contentDir) . '/themes/' . $themeName;
         if (!is_dir($themeDir)) {
             editor_error_response('Theme not found.', 404, 'activating theme ' . $themeName);
             return;
@@ -1250,7 +1250,7 @@ function handle_get_action(string $action, string $contentDir): void
             editor_error_response('Invalid theme name.', 400, 'generating theme preview token');
             return;
         }
-        $themeDir = dirname($contentDir) . '/custom/themes/' . $themeName;
+        $themeDir = dirname($contentDir) . '/themes/' . $themeName;
         if (!is_dir($themeDir)) {
             editor_error_response('Theme not found.', 404, 'generating theme preview token for ' . $themeName);
             return;

@@ -8,24 +8,23 @@ content/
 # Using custom/ (with trailing slash) would make git skip the whole dir.
 custom/*
 !custom/tags.example.php
-# Ship three example themes as starter bundles — everything else under
-# custom/ stays ignored so downstream sites keep full control of their own
-# overrides. To re-include files under a negated dir we need explicit
-# entries for each intermediate directory plus a glob for the contents.
-!custom/themes/
-custom/themes/*
-!custom/themes/ocean/
-!custom/themes/ocean/**
-!custom/themes/papyrus/
-!custom/themes/papyrus/**
-!custom/themes/classic/
-!custom/themes/classic/**
-!custom/themes/console/
-!custom/themes/console/**
-!custom/themes/inverted/
-!custom/themes/inverted/**
+# Ship five themes as starter bundles — anything else a downstream site
+# drops under themes/ stays ignored so they keep full control of their
+# own theme overrides. To re-include files under a negated dir we need
+# explicit entries for each intermediate directory plus a glob for the contents.
+themes/*
+!themes/ocean/
+!themes/ocean/**
+!themes/papyrus/
+!themes/papyrus/**
+!themes/classic/
+!themes/classic/**
+!themes/console/
+!themes/console/**
+!themes/inverted/
+!themes/inverted/**
 # design-overrides.css is per-site visual customization managed through the admin UI
-custom/themes/*/design-overrides.css
+themes/*/design-overrides.css
 # Ignore installed plugins (each is its own repo), keep the directory and README
 plugins/*
 !plugins/.gitkeep

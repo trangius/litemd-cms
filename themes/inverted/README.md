@@ -14,7 +14,7 @@ the core layout on mobile.
 ## Files
 
 ```
-custom/themes/inverted/
+themes/inverted/
 ├── README.md                       ← this file
 ├── theme.php                       ← day-mode colors/fonts as PHP array
 ├── assets/css/custom.css           ← desktop layout + night-mode override
@@ -74,7 +74,7 @@ fonts carry over.
 Copy the whole folder:
 
 ```
-cp -r custom/themes/inverted custom/themes/myname
+cp -r themes/inverted themes/myname
 ```
 
 - **Just different colors?** Edit `theme.php` (day mode) and the

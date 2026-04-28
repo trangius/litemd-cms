@@ -10,7 +10,7 @@ namespace LiteMD;
 // The resolver checks the overlay first and falls back to core, so the core
 // repo never has to be edited and `git pull` upgrades stay painless.
 //
-// Also tracks the active named theme (a folder under custom/themes/<name>/).
+// Also tracks the active named theme (a folder under themes/<name>/).
 // When a theme is active, its custom.css provides all color/font tokens as
 // CSS variables. The admin can override them via design-overrides.css.
 //
@@ -19,13 +19,13 @@ namespace LiteMD;
 // ----------------------------------------------------------------------------
 final class Theme
 {
-    // The name of the currently active theme folder under custom/themes/, or
+    // The name of the currently active theme folder under themes/, or
     // null when no theme is selected. Set once at front controller startup.
     private static ?string $activeTheme = null;
 
     // ----------------------------------------------------------------------------
     // Set the active theme name from config. Validates the name to make sure
-    // it cannot escape custom/themes/ via traversal characters. Passing null,
+    // it cannot escape themes/ via traversal characters. Passing null,
     // an empty string, or an unsafe name silently clears the active theme so
     // the page still renders with no theme rather than crashing.
     // ----------------------------------------------------------------------------
@@ -79,8 +79,8 @@ final class Theme
         $suffix = $cacheBust ? '?v=' . time() . mt_rand(100, 999) : '';
 
         // Theme custom.css — loads first so site rules cascade on top
-        if ($activeTheme !== null && is_file($root . '/custom/themes/' . $activeTheme . '/assets/css/custom.css')) {
-            $hrefs[] = $urlPrefix . '/custom/themes/' . $activeTheme . '/assets/css/custom.css' . $suffix;
+        if ($activeTheme !== null && is_file($root . '/themes/' . $activeTheme . '/assets/css/custom.css')) {
+            $hrefs[] = $urlPrefix . '/themes/' . $activeTheme . '/assets/css/custom.css' . $suffix;
         }
 
         // Site-level custom.css
@@ -97,7 +97,7 @@ final class Theme
         $designPath = self::designPath();
         if (is_file($designPath)) {
             if ($activeTheme !== null) {
-                $hrefs[] = $urlPrefix . '/custom/themes/' . $activeTheme . '/design-overrides.css' . $suffix;
+                $hrefs[] = $urlPrefix . '/themes/' . $activeTheme . '/design-overrides.css' . $suffix;
             } else {
                 $hrefs[] = $urlPrefix . '/custom/design-overrides.css' . $suffix;
             }
@@ -107,14 +107,14 @@ final class Theme
     }
 
     // ----------------------------------------------------------------------------
-    // Scan custom/themes/ and return an array of all installed themes. Each
+    // Scan themes/ and return an array of all installed themes. Each
     // entry contains the theme's folder name and its design tokens (from
     // theme.php). Themes whose theme.php is missing or invalid get an empty
     // tokens array — they are still listed as installed.
     // ----------------------------------------------------------------------------
     public static function listAll(): array
     {
-        $dir = dirname(__DIR__) . '/custom/themes';
+        $dir = dirname(__DIR__) . '/themes';
         if (!is_dir($dir)) {
             return [];
         }
@@ -174,7 +174,7 @@ final class Theme
         if (self::$activeTheme === null) {
             return [];
         }
-        $file = dirname(__DIR__) . '/custom/themes/' . self::$activeTheme . '/assets/css/custom.css';
+        $file = dirname(__DIR__) . '/themes/' . self::$activeTheme . '/assets/css/custom.css';
         return self::extractCssVarBlock(self::readFile($file), ':root');
     }
 
@@ -264,11 +264,11 @@ final class Theme
     // ----------------------------------------------------------------------------
     public static function designPath(): string
     {
-        $base = dirname(__DIR__) . '/custom';
+        $root = dirname(__DIR__);
         if (self::$activeTheme !== null) {
-            return $base . '/themes/' . self::$activeTheme . '/design-overrides.css';
+            return $root . '/themes/' . self::$activeTheme . '/design-overrides.css';
         }
-        return $base . '/design-overrides.css';
+        return $root . '/custom/design-overrides.css';
     }
 
     // ----------------------------------------------------------------------------
@@ -299,7 +299,7 @@ final class Theme
         if (self::$activeTheme === null) {
             return [];
         }
-        $file = dirname(__DIR__) . '/custom/themes/' . self::$activeTheme . '/assets/css/custom.css';
+        $file = dirname(__DIR__) . '/themes/' . self::$activeTheme . '/assets/css/custom.css';
         return self::extractCssVarBlock(self::readFile($file), 'body.theme-dark');
     }
 
@@ -512,7 +512,7 @@ final class Theme
     // Resolve a partial name to an absolute path. Checks three locations in
     // order, returning the first one that exists:
     //   1. custom/includes/<name>                       — site override (wins)
-    //   2. custom/themes/<active>/includes/<name>       — active theme override
+    //   2. themes/<active>/includes/<name>              — active theme override
     //   3. includes/<name>                              — core fallback
     // Site overrides win over theme overrides so a downstream site can patch
     // a single partial without forking the whole theme it has selected.
@@ -556,7 +556,7 @@ final class Theme
         if (self::$activeTheme === null) {
             return null;
         }
-        $path = dirname(__DIR__) . '/custom/themes/' . self::$activeTheme . '/includes/' . $name;
+        $path = dirname(__DIR__) . '/themes/' . self::$activeTheme . '/includes/' . $name;
         return is_file($path) ? $path : null;
     }
 

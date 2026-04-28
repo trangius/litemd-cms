@@ -18,9 +18,9 @@ $mainMenu = $mainMenu ?? [];
 $siteName = $siteName ?? Config::get('site_name', 'LiteMD');
 
 // Emit the core .site-header markup first so the mobile layout has
-// something to render (hamburger, core main-nav, etc.). dirname(__DIR__, 4)
-// walks up from this file: includes -> console -> themes -> custom -> root.
-require dirname(__DIR__, 4) . '/core/includes/header.php';
+// something to render (hamburger, core main-nav, etc.). dirname(__DIR__, 3)
+// walks up from this file: includes -> inverted -> themes -> root.
+require dirname(__DIR__, 3) . '/core/includes/header.php';
 ?>
 <!-- Console theme: vertical left sidebar with top controls + logo + main menu -->
 <aside class="console-sidebar" aria-label="Main navigation">
@@ -35,7 +35,7 @@ require dirname(__DIR__, 4) . '/core/includes/header.php';
 <?php \LiteMD\Plugin::renderSlot('user-menu', ['isLoggedIn' => $isLoggedIn ?? false, 'currentUser' => $currentUser ?? null]); ?>
 
             <!-- Light/dark mode toggle -->
-<?php include dirname(__DIR__, 4) . '/core/includes/theme-toggle.php'; ?>
+<?php include dirname(__DIR__, 3) . '/core/includes/theme-toggle.php'; ?>
 
         </div>
 

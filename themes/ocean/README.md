@@ -10,7 +10,7 @@ mode — just tokens.
 ## Files
 
 ```
-custom/themes/ocean/
+themes/ocean/
 ├── README.md      ← this file
 └── theme.php      ← returns 11 colors/fonts/radius as a PHP array
 ```
@@ -48,8 +48,8 @@ on top of whatever the active theme provides:
 Copy the whole folder:
 
 ```
-cp -r custom/themes/ocean custom/themes/myname
+cp -r themes/ocean themes/myname
 ```
 
-Edit `custom/themes/myname/theme.php`, change the 11 token values, then
+Edit `themes/myname/theme.php`, change the 11 token values, then
 set `'theme' => 'myname'` in `config.php`.
