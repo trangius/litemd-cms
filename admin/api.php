@@ -53,7 +53,11 @@ if ($method === 'POST') {
     }
     if ($action === 'file-upload') {
         editor_require_csrf((string) ($_POST['csrf'] ?? ''));
-        handle_media_upload($contentDir, 'files', null);
+        // Whitelist comes from ConfigLoader so only a server-level admin (SFTP
+        // / shell access to config.php) can broaden it. The web admin has no
+        // path to change it. Default list and override docs live in
+        // core/ConfigLoader.php and config.example.php.
+        handle_media_upload($contentDir, 'files', \LiteMD\ConfigLoader::allowedFileExtensions());
     }
 
     $payload = read_json_payload();

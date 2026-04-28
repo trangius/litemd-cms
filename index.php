@@ -110,15 +110,38 @@ $pageExists = false;
 $mdRelative = null;
 $mdFile = null;
 
+// Resolve the content directory once for use as the containment prefix.
+// Any candidate whose realpath does not live inside this prefix is rejected.
+$contentReal = realpath($contentDir);
+$contentPrefix = $contentReal !== false ? rtrim($contentReal, '/') . '/' : '';
+
 foreach ($candidatePaths as $candidate) {
     $candidate = ltrim($candidate, '/');
-    $candidateFile = $contentDir . '/' . $candidate;
-    if (is_file($candidateFile)) {
-        $mdRelative = $candidate;
-        $mdFile = $candidateFile;
-        $pageExists = true;
-        break;
+
+    // Skip underscore-prefixed system templates (_404.md, _newpage.md,
+    // _membersonly.md, etc.) at any depth — these are admin-only templates
+    // and must not be reachable through the public router.
+    if ($candidate === '' || $candidate[0] === '_' || strpos($candidate, '/_') !== false) {
+        continue;
     }
+
+    $candidateFile = $contentDir . '/' . $candidate;
+    $realCandidate = realpath($candidateFile);
+
+    // Reject anything that doesn't resolve to a real file inside contentDir.
+    // realpath() collapses ".." and symlinks, so any traversal payload
+    // (e.g. encoded ../) ends up either outside the prefix or non-existent.
+    if ($realCandidate === false || !is_file($realCandidate)) {
+        continue;
+    }
+    if ($contentPrefix === '' || strncmp($realCandidate, $contentPrefix, strlen($contentPrefix)) !== 0) {
+        continue;
+    }
+
+    $mdRelative = $candidate;
+    $mdFile = $realCandidate;
+    $pageExists = true;
+    break;
 }
 
 // Render the markdown file into HTML. If the page was not found, return a 404

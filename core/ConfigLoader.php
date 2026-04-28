@@ -14,6 +14,22 @@ final class ConfigLoader
 {
     private static ?array $config = null;
 
+    // Default whitelist for generic file uploads (admin/api.php file-upload).
+    // Intentionally excludes anything executable on the server (php, phtml,
+    // phar, cgi, pl, py, sh, html, etc.). Override via the
+    // 'allowed_file_extensions' key in config.php — only a user with SFTP /
+    // shell access to the project root can change this. The web admin cannot.
+    private const DEFAULT_ALLOWED_FILE_EXTENSIONS = [
+        'pdf', 'doc', 'docx', 'odt', 'rtf', 'txt',
+        'xls', 'xlsx', 'ods', 'csv',
+        'ppt', 'pptx', 'odp',
+        'zip', 'tar', 'gz', '7z', 'rar',
+        'mp3', 'wav', 'ogg', 'm4a', 'flac',
+        'mp4', 'mov', 'webm', 'm4v',
+        'epub', 'mobi',
+        'json', 'xml',
+    ];
+
     // ----------------------------------------------------------------------------
     // Load and cache the config array from the project root config.php.
     // Returns an empty array (triggering defaults) if the file is missing.
@@ -59,5 +75,28 @@ final class ConfigLoader
     public static function storagePrefix(): string
     {
         return (string) self::get('storage_prefix', 'litemd');
+    }
+
+    // ----------------------------------------------------------------------------
+    // Whitelist of allowed extensions for generic file uploads. Reads
+    // 'allowed_file_extensions' from config.php if set (must be an array of
+    // strings); otherwise returns the secure built-in default. Returned values
+    // are lowercased so callers can match against pathinfo() output directly.
+    // ----------------------------------------------------------------------------
+    public static function allowedFileExtensions(): array
+    {
+        $configured = self::get('allowed_file_extensions');
+        if (is_array($configured) && $configured !== []) {
+            $out = [];
+            foreach ($configured as $ext) {
+                if (is_string($ext) && $ext !== '') {
+                    $out[] = strtolower(ltrim($ext, '.'));
+                }
+            }
+            if ($out !== []) {
+                return $out;
+            }
+        }
+        return self::DEFAULT_ALLOWED_FILE_EXTENSIONS;
     }
 }

@@ -24,4 +24,24 @@ return [
     // and even layout overrides (includes/header.php, etc.). Defaults to
     // 'classic' if not set. Bundled themes: classic, ocean, papyrus, console.
     'theme' => 'classic',
+
+    // Whitelist of extensions accepted by the generic file uploader in the
+    // admin. Leave this key absent to use the built-in default, which is:
+    //
+    //   pdf, doc, docx, odt, rtf, txt,
+    //   xls, xlsx, ods, csv,
+    //   ppt, pptx, odp,
+    //   zip, tar, gz, 7z, rar,
+    //   mp3, wav, ogg, m4a, flac,
+    //   mp4, mov, webm, m4v,
+    //   epub, mobi,
+    //   json, xml
+    //
+    // Uncomment and edit only if you want to narrow or extend it. Never add
+    // executable extensions (php, phtml, phar, cgi, pl, py, sh, html, etc.) —
+    // uploaded files are served from /files/<name> and any executable type
+    // would be runnable on the server. This setting is intentionally not
+    // exposed in the web admin so only a user with SFTP/shell access to this
+    // file can change it.
+    // 'allowed_file_extensions' => ['pdf', 'zip', 'txt', 'csv', 'mp3', 'mp4'],
 ];

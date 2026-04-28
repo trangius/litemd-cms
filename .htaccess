@@ -22,6 +22,13 @@
     RewriteCond %{THE_REQUEST} \s/+([^\s]+)\.html[?\s] [NC]
     RewriteRule ^ /%1 [R=301,L]
 
+    # Block executable extensions in upload directories — defence in depth.
+    # Uploads are validated by extension whitelist in admin/api.php, but this
+    # ensures that even a misvalidated upload cannot run on the server.
+    # Matches both the public /files/ /images/ aliases and the underlying
+    # content/files/ content/images/ paths.
+    RewriteRule ^(content/)?(files|images)/.*\.(php|phtml|phar|pht|php[3-8]|cgi|pl|py|sh|exe|html?)$ - [F,NC]
+
     # Map images/ and files/ to content/images/ and content/files/
     RewriteRule ^images/(.*)$ content/images/$1 [L]
     RewriteRule ^files/(.*)$ content/files/$1 [L]
