@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace LiteMD;
 
-require_once __DIR__ . '/../vendor/Parsedown.php';
-if (file_exists(__DIR__ . '/../vendor/ParsedownExtra.php')) {
-    require_once __DIR__ . '/../vendor/ParsedownExtra.php';
+require_once __DIR__ . '/vendor/Parsedown.php';
+if (file_exists(__DIR__ . '/vendor/ParsedownExtra.php')) {
+    require_once __DIR__ . '/vendor/ParsedownExtra.php';
 }
 
 final class MarkdownRenderer

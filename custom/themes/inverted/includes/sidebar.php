@@ -10,7 +10,7 @@ declare(strict_types=1);
 // the mobile-menu-panel slide-in. On desktop, console CSS hides both the
 // core .course-sidebar and the mobile panel, and shows the .console-topbar
 // rendered below.
-require dirname(__DIR__, 4) . '/includes/sidebar.php';
+require dirname(__DIR__, 4) . '/core/includes/sidebar.php';
 
 // Only render the horizontal topbar when there actually is a submenu for
 // this page — otherwise there's nothing to show.

@@ -3,9 +3,9 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/bootstrap.php';
-require_once dirname(__DIR__) . '/src/MarkdownRenderer.php';
-require_once dirname(__DIR__) . '/src/Menu.php';
-require_once dirname(__DIR__) . '/src/Theme.php';
+require_once dirname(__DIR__) . '/core/MarkdownRenderer.php';
+require_once dirname(__DIR__) . '/core/Menu.php';
+require_once dirname(__DIR__) . '/core/Theme.php';
 
 use LiteMD\MarkdownRenderer;
 use LiteMD\MenuLoader;

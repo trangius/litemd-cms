@@ -3,12 +3,12 @@
 declare(strict_types=1);
 
 // Load polyfills, site config, plugin system, and shared utilities
-require_once dirname(__DIR__) . '/src/polyfills.php';
-require_once dirname(__DIR__) . '/src/Config.php';
-require_once dirname(__DIR__) . '/src/BasePath.php';
-require_once dirname(__DIR__) . '/src/Http.php';
-require_once dirname(__DIR__) . '/src/Plugin.php';
-require_once dirname(__DIR__) . '/src/PluginLoader.php';
+require_once dirname(__DIR__) . '/core/polyfills.php';
+require_once dirname(__DIR__) . '/core/Config.php';
+require_once dirname(__DIR__) . '/core/BasePath.php';
+require_once dirname(__DIR__) . '/core/Http.php';
+require_once dirname(__DIR__) . '/core/Plugin.php';
+require_once dirname(__DIR__) . '/core/PluginLoader.php';
 
 // Load installed plugins so their admin pages, API actions, and assets register
 \LiteMD\PluginLoader::loadInstalled();

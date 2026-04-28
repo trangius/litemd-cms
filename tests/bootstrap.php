@@ -10,18 +10,18 @@ declare(strict_types=1);
 define('PROJECT_ROOT', dirname(__DIR__));
 
 // Load polyfills first (str_starts_with, str_ends_with, etc.)
-require_once PROJECT_ROOT . '/src/polyfills.php';
+require_once PROJECT_ROOT . '/core/polyfills.php';
 
 // Pre-load Parsedown (MarkdownRenderer does this too, but belt-and-suspenders)
-require_once PROJECT_ROOT . '/vendor/Parsedown.php';
-if (file_exists(PROJECT_ROOT . '/vendor/ParsedownExtra.php')) {
-    require_once PROJECT_ROOT . '/vendor/ParsedownExtra.php';
+require_once PROJECT_ROOT . '/core/vendor/Parsedown.php';
+if (file_exists(PROJECT_ROOT . '/core/vendor/ParsedownExtra.php')) {
+    require_once PROJECT_ROOT . '/core/vendor/ParsedownExtra.php';
 }
 
 // Class map for LiteMD namespace — MenuLoader lives in Menu.php,
 // everything else matches its class name
 $classMap = [
-    'LiteMD\\MenuLoader' => PROJECT_ROOT . '/src/Menu.php',
+    'LiteMD\\MenuLoader' => PROJECT_ROOT . '/core/Menu.php',
 ];
 
 spl_autoload_register(function (string $class) use ($classMap): void {
@@ -38,7 +38,7 @@ spl_autoload_register(function (string $class) use ($classMap): void {
     }
 
     $relative = substr($class, strlen($prefix));
-    $file = PROJECT_ROOT . '/src/' . str_replace('\\', '/', $relative) . '.php';
+    $file = PROJECT_ROOT . '/core/' . str_replace('\\', '/', $relative) . '.php';
 
     if (is_file($file)) {
         require_once $file;

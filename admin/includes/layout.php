@@ -25,7 +25,7 @@ header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 // Collect custom tag names from built-in and user-defined tag files so the
 // editor can syntax-highlight them dynamically.
 $customTagNames = [];
-$builtinTagsFile = dirname(__DIR__, 2) . '/src/CustomTags.php';
+$builtinTagsFile = dirname(__DIR__, 2) . '/core/CustomTags.php';
 if (is_file($builtinTagsFile)) {
     $builtinTags = require $builtinTagsFile;
     if (is_array($builtinTags)) {

@@ -3,18 +3,18 @@
 declare(strict_types=1);
 
 // Load polyfills first so all PHP compat functions are available everywhere
-require_once __DIR__ . '/src/polyfills.php';
+require_once __DIR__ . '/core/polyfills.php';
 
 // Load core dependencies: config, utilities, menu system, markdown parser, menu HTML renderer, theme overlay resolver
-require_once __DIR__ . '/src/Config.php';
-require_once __DIR__ . '/src/BasePath.php';
-require_once __DIR__ . '/src/Http.php';
-require_once __DIR__ . '/src/Menu.php';
-require_once __DIR__ . '/src/MarkdownRenderer.php';
-require_once __DIR__ . '/src/MenuRenderer.php';
-require_once __DIR__ . '/src/Theme.php';
-require_once __DIR__ . '/src/Plugin.php';
-require_once __DIR__ . '/src/PluginLoader.php';
+require_once __DIR__ . '/core/Config.php';
+require_once __DIR__ . '/core/BasePath.php';
+require_once __DIR__ . '/core/Http.php';
+require_once __DIR__ . '/core/Menu.php';
+require_once __DIR__ . '/core/MarkdownRenderer.php';
+require_once __DIR__ . '/core/MenuRenderer.php';
+require_once __DIR__ . '/core/Theme.php';
+require_once __DIR__ . '/core/Plugin.php';
+require_once __DIR__ . '/core/PluginLoader.php';
 
 use LiteMD\Config;
 use LiteMD\MarkdownRenderer;

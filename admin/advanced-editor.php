@@ -21,7 +21,7 @@ $pageScripts = ['theme-editor.js', 'advanced-editor.js'];
 
 // Pass preview dark mode flag so preview iframes can be forced light/dark
 $pageConfigFn = function () {
-    require_once dirname(__DIR__) . '/src/Theme.php';
+    require_once dirname(__DIR__) . '/core/Theme.php';
     \LiteMD\Theme::initFromConfig();
     return ['previewDarkMode' => \LiteMD\Theme::isPreviewDarkMode()];
 };

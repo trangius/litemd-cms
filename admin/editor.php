@@ -6,7 +6,7 @@ $pageScripts = ['vendor/codemirror-bundle.js', 'file-browser.js', 'media-picker.
 
 // Called by layout after $basePath is set — returns extra config keys
 $pageConfigFn = function () use (&$basePath) {
-    require_once dirname(__DIR__) . '/src/Theme.php';
+    require_once dirname(__DIR__) . '/core/Theme.php';
 
     $prefix = $basePath === '' ? '' : $basePath;
 

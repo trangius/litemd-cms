@@ -7,7 +7,7 @@ namespace LiteMD\Tests\Unit;
 use PHPUnit\Framework\TestCase;
 
 // ----------------------------------------------------------------------------
-// Tests for the polyfill functions in src/polyfills.php: str_starts_with,
+// Tests for the polyfill functions in core/polyfills.php: str_starts_with,
 // str_ends_with, str_contains, and array_key_last. These polyfills provide
 // PHP 8.0+ compatibility on older PHP versions. On PHP 8+, the native
 // implementations are used instead, but these tests verify correct behavior

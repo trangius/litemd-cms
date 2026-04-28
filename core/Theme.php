@@ -566,7 +566,7 @@ final class Theme
     // ----------------------------------------------------------------------------
     private static function corePath(string $name): ?string
     {
-        $path = dirname(__DIR__) . '/includes/' . $name;
+        $path = __DIR__ . '/includes/' . $name;
         return is_file($path) ? $path : null;
     }
 }
