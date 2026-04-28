@@ -7,7 +7,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const ADMIN_DIR = path.resolve(__dirname, "../../admin");
+const ADMIN_DIR = path.resolve(__dirname, "../../../admin");
 
 /**
  * Load one or more JS files into the current jsdom global scope.

@@ -6,7 +6,7 @@ namespace LiteMD\Tests\Unit\Admin;
 
 use PHPUnit\Framework\TestCase;
 
-require_once dirname(__DIR__, 3) . '/admin/bootstrap.php';
+require_once dirname(__DIR__, 4) . '/admin/bootstrap.php';
 
 // ----------------------------------------------------------------------------
 // Tests for editor_check_media_references() in admin/bootstrap.php.

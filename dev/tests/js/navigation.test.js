@@ -6,7 +6,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const ASSETS_DIR = path.resolve(__dirname, "../../core/assets/js");
+const ASSETS_DIR = path.resolve(__dirname, "../../../core/assets/js");
 
 /**
  * Load navigation.js into the current jsdom context. Unlike admin scripts

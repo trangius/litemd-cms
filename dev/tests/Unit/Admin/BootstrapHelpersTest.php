@@ -7,7 +7,7 @@ namespace LiteMD\Tests\Unit\Admin;
 use PHPUnit\Framework\TestCase;
 
 // Load the admin bootstrap to make its functions available
-require_once dirname(__DIR__, 3) . '/admin/bootstrap.php';
+require_once dirname(__DIR__, 4) . '/admin/bootstrap.php';
 
 // ----------------------------------------------------------------------------
 // Tests for the standalone helper functions in admin/bootstrap.php:
@@ -214,7 +214,7 @@ final class BootstrapHelpersTest extends TestCase
         $marker = 'TEST_' . uniqid();
         editor_log($marker);
 
-        $logDir = dirname(__DIR__, 3) . '/admin/logs';
+        $logDir = dirname(__DIR__, 4) . '/admin/logs';
         $files = glob($logDir . '/editor-*.log');
         $this->assertNotEmpty($files, 'A log file should be created in admin/logs/');
 
@@ -237,7 +237,7 @@ final class BootstrapHelpersTest extends TestCase
         editor_log($marker1);
         editor_log($marker2);
 
-        $logDir = dirname(__DIR__, 3) . '/admin/logs';
+        $logDir = dirname(__DIR__, 4) . '/admin/logs';
         $files = glob($logDir . '/editor-*.log');
         sort($files);
         $content = file_get_contents(end($files));

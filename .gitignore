@@ -34,5 +34,5 @@ CLAUDE.md
 REVIEW.md
 todo/
 node_modules/
-tests/.phpunit.result.cache
+dev/tests/.phpunit.result.cache
 *.swp

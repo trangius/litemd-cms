@@ -7,7 +7,7 @@ declare(strict_types=1);
 // No Composer — just a simple class map for the LiteMD namespace.
 // ----------------------------------------------------------------------------
 
-define('PROJECT_ROOT', dirname(__DIR__));
+define('PROJECT_ROOT', dirname(__DIR__, 2));
 
 // Load polyfills first (str_starts_with, str_ends_with, etc.)
 require_once PROJECT_ROOT . '/core/polyfills.php';
