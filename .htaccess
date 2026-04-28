@@ -26,6 +26,18 @@
     RewriteRule ^images/(.*)$ content/images/$1 [L]
     RewriteRule ^files/(.*)$ content/files/$1 [L]
 
+    # Block hidden files and directories — covers .htaccess, .backups/, .sessions/, .DS_Store, .git/, etc.
+    RewriteRule (^|/)\. - [F]
+
+    # Block source files — markdown and menus must go through the front controller, never served raw
+    RewriteRule \.(md|menu)$ - [F]
+
+    # Block admin internals — bcrypt password hashes, log files
+    RewriteRule ^admin/(admins\.htpasswd|logs/) - [F]
+
+    # Block gallery config JSON — read by PHP only, never fetched directly
+    RewriteRule ^content/galleries/ - [F]
+
     # Serve existing files and directories directly
     RewriteCond %{REQUEST_FILENAME} -f [OR]
     RewriteCond %{REQUEST_FILENAME} -d
