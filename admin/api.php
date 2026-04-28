@@ -1262,7 +1262,7 @@ function handle_get_action(string $action, string $contentDir): void
             'theme'   => $themeName,
             'expires' => time() + 300,
         ];
-        $tokenFile = dirname($contentDir) . '/custom/.theme-preview.json';
+        $tokenFile = __DIR__ . '/.sessions/.theme-preview.json';
         $json = json_encode($data, JSON_UNESCAPED_SLASHES);
         if (!write_atomic($tokenFile, $json)) {
             editor_error_response('Could not write preview token.', 500, 'generating theme preview token for ' . $themeName);

@@ -1,11 +1,11 @@
 {
-  "name": "midl-new",
+  "name": "litemd",
   "version": "1.0.0",
   "private": true,
   "scripts": {
     "test": "jest",
     "test:js": "jest",
-    "test:php": "php /tmp/phpunit.phar --configuration tests/phpunit.xml"
+    "test:php": "php tools/phpunit.phar --configuration tests/phpunit.xml"
   },
   "jest": {
     "testEnvironment": "jsdom",
