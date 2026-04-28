@@ -6,7 +6,7 @@ converts them to HTML before Parsedown runs.
 
 ## Built-in tags
 
-These ship with LiteMD and are defined in `src/CustomTags.php`:
+These ship with LiteMD and are defined in `core/custom-tags.php`:
 
 | Tag                            | What it does                                      |
 | ------------------------------ | ------------------------------------------------- |

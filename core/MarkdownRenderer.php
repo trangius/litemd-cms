@@ -152,13 +152,13 @@ final class MarkdownRenderer
     }
 
     // ----------------------------------------------------------------------------
-    // Apply custom tag definitions from src/CustomTags.php. Supports two types:
+    // Apply custom tag definitions from core/custom-tags.php. Supports two types:
     // wrapper tags (simple open/close HTML) and handler tags (regex + callback).
-    // See CustomTags.php for how to add new tags.
+    // See custom-tags.php for how to add new tags.
     // ----------------------------------------------------------------------------
     private function convertCustomTags(string $markdown): string
     {
-        $tagsFile = __DIR__ . '/CustomTags.php';
+        $tagsFile = __DIR__ . '/custom-tags.php';
         if (!is_file($tagsFile)) {
             return $markdown;
         }

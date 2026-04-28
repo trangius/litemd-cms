@@ -82,7 +82,7 @@ final class Plugin
     }
 
     // ----------------------------------------------------------------------------
-    // Add a custom markdown tag. Same format as src/CustomTags.php — either a
+    // Add a custom markdown tag. Same format as core/custom-tags.php — either a
     // wrapper tag (name/open/close) or a handler tag (name/pattern/handler).
     // ----------------------------------------------------------------------------
     public static function addCustomTag(array $tag): void

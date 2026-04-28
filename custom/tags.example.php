@@ -6,7 +6,7 @@
 // uncomment or add tag definitions below.
 //
 // This file is gitignored, so your tags survive project updates via git pull.
-// The built-in tags (hero, cards, btn, etc.) live in src/CustomTags.php —
+// The built-in tags (hero, cards, btn, etc.) live in core/custom-tags.php —
 // you do not need to edit that file.
 //
 // There are two tag types:
