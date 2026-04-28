@@ -32,7 +32,7 @@ plugins/*
 .claude/
 CLAUDE.md
 REVIEW.md
-TODO.*.md
+todo/
 node_modules/
 tests/.phpunit.result.cache
 *.swp
