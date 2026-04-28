@@ -262,7 +262,7 @@ if ($pageExists && $activeSlug !== null) {
     <meta name="storage-prefix" content="<?= htmlspecialchars(ConfigLoader::storagePrefix(), ENT_QUOTES, 'UTF-8') ?>">
     <title><?= htmlspecialchars($documentTitle, ENT_QUOTES, 'UTF-8') ?></title>
     <base href="<?= htmlspecialchars($baseHref, ENT_QUOTES, 'UTF-8') ?>">
-    <link rel="stylesheet" href="<?= htmlspecialchars($assetPrefix . '/assets/css/styles.css', ENT_QUOTES, 'UTF-8') ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars($assetPrefix . '/core/assets/css/styles.css', ENT_QUOTES, 'UTF-8') ?>">
 <?php
     // Set the active theme. All visual tokens (colors, fonts, border radius)
     // are defined in the theme's custom.css — no inline <style> emission needed.
@@ -360,7 +360,7 @@ if ($pageExists && $activeSlug !== null) {
         <?= $contentHtml ?>
     </main>
 <?php Plugin::renderSlot('page-after-content'); ?>
-    <script src="<?= htmlspecialchars($assetPrefix . '/assets/js/navigation.js', ENT_QUOTES, 'UTF-8') ?>"></script>
+    <script src="<?= htmlspecialchars($assetPrefix . '/core/assets/js/navigation.js', ENT_QUOTES, 'UTF-8') ?>"></script>
 <?php
     // If an active theme ships its own custom.js, load it before the site-level
     // custom.js so the site script runs after and can override theme behavior

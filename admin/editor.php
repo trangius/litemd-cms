@@ -16,7 +16,7 @@ $pageConfigFn = function () use (&$basePath) {
     $extraCssHrefs = \LiteMD\Theme::collectCssHrefs($prefix, true);
 
     return [
-        'previewCssHref' => $prefix . '/assets/css/styles.css',
+        'previewCssHref' => $prefix . '/core/assets/css/styles.css',
         'previewBaseHref' => $basePath === '' ? '/' : $basePath . '/',
         'previewExtraCssHrefs' => $extraCssHrefs,
         'previewDarkMode' => \LiteMD\Theme::isPreviewDarkMode(),

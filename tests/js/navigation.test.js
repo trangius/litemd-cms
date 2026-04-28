@@ -1,16 +1,16 @@
 // ----------------------------------------------------------------------------
-// Unit tests for assets/js/navigation.js — the frontend IIFE handling mobile
+// Unit tests for core/assets/js/navigation.js — the frontend IIFE handling mobile
 // menu toggle, theme persistence, tree navigation, and focus trapping.
 // ----------------------------------------------------------------------------
 
 const fs = require("fs");
 const path = require("path");
 
-const ASSETS_DIR = path.resolve(__dirname, "../../assets/js");
+const ASSETS_DIR = path.resolve(__dirname, "../../core/assets/js");
 
 /**
  * Load navigation.js into the current jsdom context. Unlike admin scripts
- * loaded via loadScripts(), this lives in assets/js/ so we read it directly.
+ * loaded via loadScripts(), this lives in core/assets/js/ so we read it directly.
  */
 function loadNavigation() {
     const code = fs.readFileSync(path.join(ASSETS_DIR, "navigation.js"), "utf-8");

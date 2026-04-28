@@ -106,7 +106,7 @@ specificity ties.
 
 Load order in the `<head>`:
 
-1. Core stylesheet (`assets/css/styles.css`) — layout only, no colors
+1. Core stylesheet (`core/assets/css/styles.css`) — layout only, no colors
 2. Active theme's `custom.css` — all theme tokens (light + dark) and extra CSS
 3. Site-level `custom/assets/css/custom.css` (if present)
 4. Site-level `content/custom.css` (if present — editable via the admin CSS editor)
