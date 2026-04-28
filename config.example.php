@@ -22,8 +22,8 @@ return [
     // Active theme. Names a folder under themes/<name>/. The theme can
     // ship its own colors/fonts (theme.php), CSS (assets/css/custom.css), JS,
     // and even layout overrides (includes/header.php, etc.). Defaults to
-    // 'classic' if not set. Bundled themes: classic, ocean, papyrus, console.
-    'theme' => 'classic',
+    // 'papyrus' if not set. Bundled themes: papyrus, ocean, console, inverted.
+    'theme' => 'papyrus',
 
     // Whitelist of extensions accepted by the generic file uploader in the
     // admin. Leave this key absent to use the built-in default, which is:

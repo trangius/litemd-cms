@@ -8,7 +8,7 @@ content/
 # Using custom/ (with trailing slash) would make git skip the whole dir.
 custom/*
 !custom/tags.example.php
-# Ship five themes as starter bundles — anything else a downstream site
+# Ship four themes as starter bundles — anything else a downstream site
 # drops under themes/ stays ignored so they keep full control of their
 # own theme overrides. To re-include files under a negated dir we need
 # explicit entries for each intermediate directory plus a glob for the contents.
@@ -17,8 +17,6 @@ themes/*
 !themes/ocean/**
 !themes/papyrus/
 !themes/papyrus/**
-!themes/classic/
-!themes/classic/**
 !themes/console/
 !themes/console/**
 !themes/inverted/

@@ -12,9 +12,9 @@
 
 /* Light mode tokens */
 :root {
-    --primary-base:   #5a7a5a;   /* muted sage green accent */
-    --primary-dark:   #4a6b4a;   /* hover variant */
-    --primary-light:  #7a9a7a;   /* softer variant */
+    --primary-base:   #9a1c1c;   /* deep editorial red accent */
+    --primary-dark:   #7a1414;   /* hover variant */
+    --primary-light:  #c83838;   /* softer variant */
     --text:           #3d3530;   /* warm dark brown body text */
     --text-light:     #7a6e63;   /* muted warm brown for hints */
     --background:     #f5f0e8;   /* warm linen page background */
@@ -25,11 +25,11 @@
     --border-radius:  6px;       /* soft rounded corners */
 }
 
-/* Dark mode palette — warm sage on deep walnut */
+/* Dark mode palette — lifted red on deep walnut */
 body.theme-dark {
-    --primary-base:   #9ab89a;   /* lighter sage — readable on dark bg */
-    --primary-dark:   #7a9a7a;   /* hover variant */
-    --primary-light:  #b5d0b5;   /* softer variant */
+    --primary-base:   #d44a4a;   /* lifted red — readable on dark bg */
+    --primary-dark:   #b83838;   /* hover variant */
+    --primary-light:  #e87070;   /* softer variant */
     --text:           #ebe0c8;   /* warm golden cream body text */
     --text-light:     #a89a8a;   /* muted tan hints */
     --background:     #1e1a16;   /* deep walnut background */
@@ -39,6 +39,29 @@ body.theme-dark {
 
 /* Hide the terminal prompt character — layout stays, console feel goes */
 .console-prompt { display: none; }
+
+/* Soften the active menu item. Core CSS paints active tree-links with a
+   solid --primary-base background and white text; on this theme the deep
+   editorial red turns the menu item into a giant red bar with thin serif
+   text on top, which reads as harsh and hard to scan. Replace it with the
+   same soft-tinted-background + accent-colored-text idiom the desktop
+   layout uses, applied at all viewport sizes. */
+.tree-link.active,
+.tree-link.active:hover {
+    background-color: var(--background-alt);
+    color: var(--primary-base);
+    border-left: 3px solid var(--primary-base);
+}
+
+/* Active parent items also colorize the toggle arrow button to match,
+   instead of inheriting the core's solid-red background. */
+.tree-link-wrapper .tree-link.active ~ .tree-toggle-btn,
+.tree-link-wrapper .tree-link.active ~ .tree-toggle-btn:hover {
+    background-color: var(--background-alt);
+}
+.tree-link-wrapper .tree-link.active ~ .tree-toggle-btn .tree-arrow {
+    color: var(--primary-base);
+}
 
 /* ---------------------------------------------------------------------------
    Mobile default: hide the console-specific markup entirely. On mobile the
@@ -119,7 +142,7 @@ body.theme-dark {
     .console-sidebar-controls .theme-toggle:hover {
         color: var(--primary-base);
         border-color: var(--primary-base);
-        background: rgba(90, 122, 90, 0.06);
+        background: rgba(154, 28, 28, 0.06);
     }
 
     .console-sidebar-controls .user-btn .user-icon,
@@ -288,14 +311,14 @@ body.theme-dark {
     }
 
     .console-main-nav .tree-link:hover {
-        background: rgba(90, 122, 90, 0.06);
+        background: rgba(154, 28, 28, 0.06);
         border-left-color: var(--primary-light);
         color: var(--primary-light);
     }
 
     .console-main-nav .tree-link.is-active,
     .console-main-nav .tree-item.is-active > .tree-link {
-        background: rgba(90, 122, 90, 0.12);
+        background: rgba(154, 28, 28, 0.12);
         border-left-color: var(--primary-base);
         color: var(--primary-base);
     }
@@ -365,7 +388,7 @@ body.theme-dark {
 
     .console-topbar-list > .console-topbar-item > a:hover {
         color: var(--text);
-        background: rgba(90, 122, 90, 0.04);
+        background: rgba(154, 28, 28, 0.04);
     }
 
     .console-topbar-list > .console-topbar-item.is-active > a,
@@ -430,13 +453,13 @@ body.theme-dark {
     }
 
     .console-topbar-sub .console-topbar-item > a:hover {
-        background: rgba(90, 122, 90, 0.1);
+        background: rgba(154, 28, 28, 0.1);
         color: var(--primary-light);
     }
 
     .console-topbar-sub .console-topbar-item.is-active > a {
         color: var(--primary-base);
-        background: rgba(90, 122, 90, 0.14);
+        background: rgba(154, 28, 28, 0.14);
     }
 
     /* Parents inside dropdowns get a rightward-pointing arrow that hints at

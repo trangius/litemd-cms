@@ -51,14 +51,14 @@ final class Theme
     }
 
     // ----------------------------------------------------------------------------
-    // Set the active theme from the site config, falling back to 'classic' when
+    // Set the active theme from the site config, falling back to 'papyrus' when
     // the config value is missing or not a string. Call once at startup instead
     // of repeating the ConfigLoader::get + type-check pattern everywhere.
     // ----------------------------------------------------------------------------
     public static function initFromConfig(): void
     {
         $theme = ConfigLoader::get('theme');
-        self::setActive(is_string($theme) ? (string) $theme : 'classic');
+        self::setActive(is_string($theme) ? (string) $theme : 'papyrus');
     }
 
     // ----------------------------------------------------------------------------
