@@ -53,11 +53,11 @@ final class Theme
     // ----------------------------------------------------------------------------
     // Set the active theme from the site config, falling back to 'classic' when
     // the config value is missing or not a string. Call once at startup instead
-    // of repeating the Config::get + type-check pattern everywhere.
+    // of repeating the ConfigLoader::get + type-check pattern everywhere.
     // ----------------------------------------------------------------------------
     public static function initFromConfig(): void
     {
-        $theme = Config::get('theme');
+        $theme = ConfigLoader::get('theme');
         self::setActive(is_string($theme) ? (string) $theme : 'classic');
     }
 
@@ -309,7 +309,7 @@ final class Theme
     // ----------------------------------------------------------------------------
     public static function isPreviewDarkMode(): bool
     {
-        $siteConfig = \LiteMD\Config::load();
+        $siteConfig = \LiteMD\ConfigLoader::load();
         $wantsDark = !empty($siteConfig['preview_dark_mode']);
         $themeHasDark = !empty(self::darkDefaults()) || !empty(self::darkDesignOverrides());
         return $wantsDark && $themeHasDark;

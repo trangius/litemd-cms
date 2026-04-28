@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-use LiteMD\Config;
+use LiteMD\ConfigLoader;
 use LiteMD\MenuRenderer;
 
 // Console theme header override. Renders BOTH the core header AND the
@@ -15,7 +15,7 @@ use LiteMD\MenuRenderer;
 // exactly from the core header so the existing public-site JS
 // (navigation.js) still wires up the dropdown, login form, and toggle.
 $mainMenu = $mainMenu ?? [];
-$siteName = $siteName ?? Config::get('site_name', 'LiteMD');
+$siteName = $siteName ?? ConfigLoader::get('site_name', 'LiteMD');
 
 // Emit the core .site-header markup first so the mobile layout has
 // something to render (hamburger, core main-nav, etc.). dirname(__DIR__, 3)

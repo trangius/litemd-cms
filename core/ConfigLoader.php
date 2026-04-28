@@ -10,7 +10,7 @@ namespace LiteMD;
 // for common settings with sensible defaults so the CMS works out of the box
 // even without a config file.
 // ----------------------------------------------------------------------------
-final class Config
+final class ConfigLoader
 {
     private static ?array $config = null;
 

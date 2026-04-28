@@ -6,7 +6,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/core/polyfills.php';
 
 // Load core dependencies: config, utilities, menu system, markdown parser, menu HTML renderer, theme overlay resolver
-require_once __DIR__ . '/core/Config.php';
+require_once __DIR__ . '/core/ConfigLoader.php';
 require_once __DIR__ . '/core/BasePath.php';
 require_once __DIR__ . '/core/Http.php';
 require_once __DIR__ . '/core/Menu.php';
@@ -16,7 +16,7 @@ require_once __DIR__ . '/core/Theme.php';
 require_once __DIR__ . '/core/Plugin.php';
 require_once __DIR__ . '/core/PluginLoader.php';
 
-use LiteMD\Config;
+use LiteMD\ConfigLoader;
 use LiteMD\MarkdownRenderer;
 use LiteMD\MenuLoader;
 use LiteMD\MenuRenderer;
@@ -208,7 +208,7 @@ if ($pageTitle === null && $matchedMenuItem !== null) {
 
 // Build template variables: document title, asset URL prefix, and the fully
 // qualified base href for the HTML <base> tag
-$siteName = Config::get('site_name', 'LiteMD');
+$siteName = ConfigLoader::get('site_name', 'LiteMD');
 $documentTitle = $pageTitle ? $pageTitle . ' - ' . $siteName : $siteName;
 $assetPrefix = $basePath;
 $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
@@ -259,7 +259,7 @@ if ($pageExists && $activeSlug !== null) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="storage-prefix" content="<?= htmlspecialchars(Config::storagePrefix(), ENT_QUOTES, 'UTF-8') ?>">
+    <meta name="storage-prefix" content="<?= htmlspecialchars(ConfigLoader::storagePrefix(), ENT_QUOTES, 'UTF-8') ?>">
     <title><?= htmlspecialchars($documentTitle, ENT_QUOTES, 'UTF-8') ?></title>
     <base href="<?= htmlspecialchars($baseHref, ENT_QUOTES, 'UTF-8') ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars($assetPrefix . '/assets/css/styles.css', ENT_QUOTES, 'UTF-8') ?>">

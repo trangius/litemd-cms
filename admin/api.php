@@ -381,7 +381,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         $allowedKeys = ['site_name', 'storage_prefix', 'max_backups', 'preview_dark_mode'];
 
         // Determine which keys actually changed so the log message is specific
-        $currentConfig = \LiteMD\Config::load();
+        $currentConfig = \LiteMD\ConfigLoader::load();
         $changedKeys = [];
         foreach ($allowedKeys as $key) {
             if (array_key_exists($key, $newSettings) && ($currentConfig[$key] ?? null) !== $newSettings[$key]) {
@@ -720,7 +720,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
 
         // Check dependencies
         $meta = $class::meta();
-        $installed = \LiteMD\Config::get('installed_plugins', []);
+        $installed = \LiteMD\ConfigLoader::get('installed_plugins', []);
         $depCheck = \LiteMD\PluginLoader::checkDependencies($meta['requires'] ?? [], $installed);
         if (!$depCheck['met']) {
             editor_error_response('Missing dependencies: ' . implode(', ', $depCheck['missing']), 400, 'installing plugin ' . $slug);
@@ -1186,7 +1186,7 @@ function handle_get_action(string $action, string $contentDir): void
     // Return current config.php settings (only editable keys). Admin/superadmin only.
     if ($action === 'advanced-settings-get') {
         editor_require_role('admin', 'superadmin');
-        $config = \LiteMD\Config::load();
+        $config = \LiteMD\ConfigLoader::load();
         $editable = [
             'site_name'          => $config['site_name'] ?? '',
             'storage_prefix'     => $config['storage_prefix'] ?? 'litemd',
@@ -1684,7 +1684,7 @@ function create_backup(string $absolutePath, string $relativePath, string $conte
     }
 
     // Delete oldest backups beyond the per-file limit (-1 = unlimited)
-    $maxBackups = (int) \LiteMD\Config::get('max_backups', -1);
+    $maxBackups = (int) \LiteMD\ConfigLoader::get('max_backups', -1);
     if ($maxBackups >= 0) {
         $pattern = $backupDirectory . '/' . $baseName . '--*.md.bak';
         $existing = glob($pattern);
@@ -1746,7 +1746,7 @@ function write_atomic(string $absolutePath, string $content): bool
 // ----------------------------------------------------------------------------
 // Set the active theme from config.php. Called by any endpoint that needs
 // theme-aware data (design tokens, theme list, etc.). Delegates to
-// Theme::initFromConfig() to avoid repeating the Config::get + type-check pattern.
+// Theme::initFromConfig() to avoid repeating the ConfigLoader::get + type-check pattern.
 // ----------------------------------------------------------------------------
 function ensure_active_theme(): void
 {

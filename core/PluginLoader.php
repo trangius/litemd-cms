@@ -19,7 +19,7 @@ final class PluginLoader
     public static function loadInstalled(): void
     {
         self::$pluginsDir = dirname(__DIR__) . '/plugins';
-        $installed = Config::get('installed_plugins', []);
+        $installed = ConfigLoader::get('installed_plugins', []);
 
         foreach ($installed as $slug) {
             $file = self::$pluginsDir . '/' . $slug . '/Plugin.php';
@@ -49,7 +49,7 @@ final class PluginLoader
             return [];
         }
 
-        $installed = Config::get('installed_plugins', []);
+        $installed = ConfigLoader::get('installed_plugins', []);
         $plugins = [];
 
         // Scan each subdirectory for a Plugin.php with a meta() method

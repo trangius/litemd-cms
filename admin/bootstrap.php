@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 // Load polyfills, site config, plugin system, and shared utilities
 require_once dirname(__DIR__) . '/core/polyfills.php';
-require_once dirname(__DIR__) . '/core/Config.php';
+require_once dirname(__DIR__) . '/core/ConfigLoader.php';
 require_once dirname(__DIR__) . '/core/BasePath.php';
 require_once dirname(__DIR__) . '/core/Http.php';
 require_once dirname(__DIR__) . '/core/Plugin.php';
@@ -431,7 +431,7 @@ function editor_log(string $message): void
     if (!$needsNew) {
         $lines = @file($current, FILE_IGNORE_NEW_LINES);
         $lineCount = is_array($lines) ? count($lines) : 0;
-        $maxLines = (int) \LiteMD\Config::get('log_lines_per_file', 1000);
+        $maxLines = (int) \LiteMD\ConfigLoader::get('log_lines_per_file', 1000);
         $needsNew = ($lineCount >= $maxLines);
     }
 

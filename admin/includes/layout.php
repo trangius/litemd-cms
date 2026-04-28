@@ -53,7 +53,7 @@ $extraConfig = isset($pageConfigFn) ? $pageConfigFn() : [];
 $editorConfig = array_merge([
     'apiUrl' => 'api',
     'csrfToken' => $csrfToken,
-    'storagePrefix' => \LiteMD\Config::storagePrefix(),
+    'storagePrefix' => \LiteMD\ConfigLoader::storagePrefix(),
     'userRole' => $currentUserRole,
     'userName' => $currentUser['username'] ?? '',
     'customTagNames' => array_values(array_unique($customTagNames)),
@@ -64,7 +64,7 @@ $editorConfig = array_merge([
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= htmlspecialchars($pageTitle ?? \LiteMD\Config::get('admin_title', 'LiteMD') . ' Editor', ENT_QUOTES, 'UTF-8') ?></title>
+    <title><?= htmlspecialchars($pageTitle ?? \LiteMD\ConfigLoader::get('admin_title', 'LiteMD') . ' Editor', ENT_QUOTES, 'UTF-8') ?></title>
     <link rel="stylesheet" href="editor.css">
     <!-- Apply saved theme immediately to prevent flash of wrong theme -->
     <script>try{var t=localStorage.getItem('admin-theme');if(t==='dark')document.documentElement.setAttribute('data-theme','dark')}catch(e){}</script>
@@ -73,7 +73,7 @@ $editorConfig = array_merge([
     <div class="editor-shell">
         <header class="editor-header">
             <div>
-                <h1><?= htmlspecialchars($pageTitle ?? \LiteMD\Config::get('admin_title', 'LiteMD') . ' Editor', ENT_QUOTES, 'UTF-8') ?></h1>
+                <h1><?= htmlspecialchars($pageTitle ?? \LiteMD\ConfigLoader::get('admin_title', 'LiteMD') . ' Editor', ENT_QUOTES, 'UTF-8') ?></h1>
                 <!-- Intentionally unescaped: pages pass trusted HTML (e.g. <code>) -->
                 <p><?= $pageDesc ?? '' ?></p>
             </div>
