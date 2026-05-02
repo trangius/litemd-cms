@@ -117,9 +117,14 @@
         // Set title
         overlay.querySelector(".media-picker-title").textContent = title;
 
-        // Reset preview
+        // Reset preview — hide the row and clear stale image/name from last session
         const previewRow = overlay.querySelector(".media-picker-preview-row");
-        previewRow.hidden = true;
+        const previewThumb = previewRow.querySelector(".media-picker-thumb");
+        const previewName  = previewRow.querySelector(".media-picker-selected-name");
+        previewRow.hidden   = true;
+        previewThumb.src    = "";
+        previewThumb.hidden = true;
+        previewName.textContent = "";
 
         // Reset description
         const descInput = overlay.querySelector(".media-picker-desc");
