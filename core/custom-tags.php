@@ -1,45 +1,4 @@
 <?php
-// ============================================================================
-// CUSTOM TAGS
-// ============================================================================
-// This file defines how custom <tags> in your markdown pages get converted
-// to HTML. The MarkdownRenderer loads this file and applies every tag below
-// before Parsedown processes the markdown.
-//
-// HOW TO ADD A NEW TAG
-// --------------------
-//   1. Copy an existing tag block below (pick whichever type matches yours)
-//   2. Change the 'name' to your new tag name
-//   3. For simple wrappers: edit 'open' and 'close'
-//      For complex logic: edit the 'handler' function
-//   4. Done — no other files need changing
-//
-// TAG TYPES
-// ---------
-//
-// WRAPPER — wraps content in opening/closing HTML. Three keys:
-//   'name'  => the tag name used in markdown (<name>...</name>)
-//   'open'  => opening HTML inserted before the content
-//   'close' => closing HTML inserted after the content
-//
-//   Tip: add  markdown="1"  to a wrapper div if the content inside
-//   contains markdown that should be parsed (e.g. headings, links, bold).
-//
-// HANDLER — full control via a PHP callback. Three keys:
-//   'name'    => the tag name (used only for documentation; matching is
-//                done by the pattern)
-//   'pattern' => a full regex that matches the tag in markdown
-//   'handler' => function(array $matches): string — receives the regex
-//                matches and returns the replacement HTML
-//
-// NOTES
-// -----
-// - Tags are case-insensitive: <Hero> and <hero> both work
-// - Order does not matter — nested tags are resolved automatically
-//   via multiple passes (e.g. <btn> inside <leftimage> works fine)
-// - Tags are processed before Parsedown runs, so generated HTML will be
-//   parsed normally
-// ============================================================================
 
 return [
 
