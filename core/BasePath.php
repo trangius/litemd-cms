@@ -7,7 +7,7 @@ namespace LiteMD;
 // ----------------------------------------------------------------------------
 // Shared base-path utilities. Detects the subdirectory where the site is
 // installed and rewrites root-relative URLs so links work correctly whether
-// the site lives at the web root or under a subdirectory like /blog.
+// the site lives at the web root or under a subdirectory like /cms.
 // ----------------------------------------------------------------------------
 final class BasePath
 {

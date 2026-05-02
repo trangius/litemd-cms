@@ -246,11 +246,11 @@ final class MenuLoaderTest extends TestCase
 
     public function test_load_with_base_path(): void
     {
-        $items = MenuLoader::load($this->fixturesDir . '/simple.menu', $this->tmpDir, '/blog');
+        $items = MenuLoader::load($this->fixturesDir . '/simple.menu', $this->tmpDir, '/cms');
 
-        $this->assertSame('/blog/', $items[0]['url']); // index.md -> /blog/
-        $this->assertSame('/blog/about', $items[1]['url']);
-        $this->assertSame('/blog/contact', $items[2]['url']);
+        $this->assertSame('/cms/', $items[0]['url']); // index.md -> /cms/
+        $this->assertSame('/cms/about', $items[1]['url']);
+        $this->assertSame('/cms/contact', $items[2]['url']);
     }
 
     public function test_load_index_slug_maps_to_root(): void

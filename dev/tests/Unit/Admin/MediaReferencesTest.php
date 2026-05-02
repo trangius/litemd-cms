@@ -110,12 +110,12 @@ final class MediaReferencesTest extends TestCase
     {
         $this->createPage('index.md', '![](images/banner.webp)');
         $this->createPage('about.md', 'No images here.');
-        $this->createPage('blog/post.md', '![banner](/content/images/banner.webp)');
+        $this->createPage('section/post.md', '![banner](/content/images/banner.webp)');
 
         $refs = editor_check_media_references($this->fixtureDir, 'images', 'banner.webp');
         $this->assertCount(2, $refs);
         $this->assertContains('index.md', $refs);
-        $this->assertContains('blog/post.md', $refs);
+        $this->assertContains('section/post.md', $refs);
     }
 
     public function test_handles_subfolder_media_paths(): void

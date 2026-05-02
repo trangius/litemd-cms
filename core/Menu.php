@@ -16,7 +16,7 @@ final class MenuLoader
      *
      * @param string $filePath     Absolute path to the menu text file.
      * @param string $contentDir   Absolute path to the markdown content directory.
-     * @param string $basePath     URL prefix when the site runs in a subdirectory (e.g. "/blog").
+     * @param string $basePath     URL prefix when the site runs in a subdirectory (e.g. "/cms").
      *
      * @return array<int, array<string, mixed>>
      */

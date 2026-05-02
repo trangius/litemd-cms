@@ -109,8 +109,8 @@ final class BootstrapHelpersTest extends TestCase
 
     public function test_detect_base_path_from_subdirectory(): void
     {
-        $_SERVER['SCRIPT_NAME'] = '/blog/admin/api.php';
-        $this->assertSame('/blog', editor_detect_base_path());
+        $_SERVER['SCRIPT_NAME'] = '/cms/admin/api.php';
+        $this->assertSame('/cms', editor_detect_base_path());
     }
 
     public function test_detect_base_path_at_root(): void
@@ -132,12 +132,12 @@ final class BootstrapHelpersTest extends TestCase
     }
 
     // ----------------------------------------------------------------------------
-    // Nested subdirectories (e.g. /sites/blog/admin/) should work.
+    // Nested subdirectories (e.g. /sites/cms/admin/) should work.
     // ----------------------------------------------------------------------------
     public function test_detect_base_path_nested_subdirectory(): void
     {
-        $_SERVER['SCRIPT_NAME'] = '/sites/blog/admin/api.php';
-        $this->assertSame('/sites/blog', editor_detect_base_path());
+        $_SERVER['SCRIPT_NAME'] = '/sites/cms/admin/api.php';
+        $this->assertSame('/sites/cms', editor_detect_base_path());
     }
 
     // ========================================================================
@@ -147,17 +147,17 @@ final class BootstrapHelpersTest extends TestCase
     public function test_apply_base_path_rewrites_href(): void
     {
         $html = '<a href="/about">About</a>';
-        $result = editor_apply_base_path_to_html($html, '/blog');
+        $result = editor_apply_base_path_to_html($html, '/cms');
 
-        $this->assertStringContainsString('href="/blog/about"', $result);
+        $this->assertStringContainsString('href="/cms/about"', $result);
     }
 
     public function test_apply_base_path_rewrites_src(): void
     {
         $html = '<img src="/images/photo.jpg">';
-        $result = editor_apply_base_path_to_html($html, '/blog');
+        $result = editor_apply_base_path_to_html($html, '/cms');
 
-        $this->assertStringContainsString('src="/blog/images/photo.jpg"', $result);
+        $this->assertStringContainsString('src="/cms/images/photo.jpg"', $result);
     }
 
     // ----------------------------------------------------------------------------
@@ -165,11 +165,11 @@ final class BootstrapHelpersTest extends TestCase
     // ----------------------------------------------------------------------------
     public function test_apply_base_path_skips_already_prefixed(): void
     {
-        $html = '<a href="/blog/about">About</a>';
-        $result = editor_apply_base_path_to_html($html, '/blog');
+        $html = '<a href="/cms/about">About</a>';
+        $result = editor_apply_base_path_to_html($html, '/cms');
 
-        $this->assertStringNotContainsString('/blog/blog/', $result);
-        $this->assertStringContainsString('href="/blog/about"', $result);
+        $this->assertStringNotContainsString('/cms/cms/', $result);
+        $this->assertStringContainsString('href="/cms/about"', $result);
     }
 
     public function test_apply_base_path_noop_for_empty_basepath(): void
@@ -183,9 +183,9 @@ final class BootstrapHelpersTest extends TestCase
     public function test_apply_base_path_handles_single_quotes(): void
     {
         $html = "<a href='/about'>About</a>";
-        $result = editor_apply_base_path_to_html($html, '/blog');
+        $result = editor_apply_base_path_to_html($html, '/cms');
 
-        $this->assertStringContainsString("href='/blog/about'", $result);
+        $this->assertStringContainsString("href='/cms/about'", $result);
     }
 
     // ----------------------------------------------------------------------------

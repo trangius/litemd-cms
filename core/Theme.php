@@ -67,7 +67,7 @@ final class Theme
     // editor preview iframe. Both index.php and admin/editor.php call this
     // instead of duplicating the same file-existence checks.
     //
-    //   $urlPrefix: URL prefix (typically the base path, e.g. "/blog")
+    //   $urlPrefix: URL prefix (typically the base path, e.g. "/cms")
     //   $cacheBust: append a cache-busting query string to design-overrides.css
     //               (needed for end-user pages, not for admin preview iframes)
     // ----------------------------------------------------------------------------

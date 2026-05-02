@@ -37,7 +37,7 @@ function editor_content_dir(): string
 
 // ----------------------------------------------------------------------------
 // Auto-detect the URL base path from the current script name so the editor
-// works correctly in subdirectory deployments (e.g. /blog). Delegates to
+// works correctly in subdirectory deployments (e.g. /cms). Delegates to
 // the shared BasePath utility, stripping the /admin segment.
 // ----------------------------------------------------------------------------
 function editor_detect_base_path(): string
