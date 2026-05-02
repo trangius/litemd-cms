@@ -573,6 +573,67 @@ final class BootstrapHelpersTest extends TestCase
         }
     }
 
+    // ========================================================================
+    // editor_folder_has_hidden_contents() tests — used by the page browser
+    // to flag folders that hold non-md or hidden files (typically plugin
+    // data) so the "Delete this folder" button stays hidden.
+    // ========================================================================
+
+    public function test_folder_with_only_md_and_subdirs_is_not_hidden(): void
+    {
+        $tmp = sys_get_temp_dir() . '/litemd_folder_' . uniqid();
+        try {
+            mkdir($tmp);
+            file_put_contents($tmp . '/page.md', '# hi');
+            mkdir($tmp . '/sub');
+            $this->assertFalse(editor_folder_has_hidden_contents($tmp));
+        } finally {
+            $this->recursiveRemoveDir($tmp);
+        }
+    }
+
+    public function test_folder_with_json_file_is_flagged_hidden(): void
+    {
+        // Reproduces the case where a folder holds plugin-managed JSON data
+        $tmp = sys_get_temp_dir() . '/litemd_folder_' . uniqid();
+        try {
+            mkdir($tmp);
+            file_put_contents($tmp . '/post.json', '{}');
+            $this->assertTrue(editor_folder_has_hidden_contents($tmp));
+        } finally {
+            $this->recursiveRemoveDir($tmp);
+        }
+    }
+
+    public function test_folder_with_dotfile_is_flagged_hidden(): void
+    {
+        // .DS_Store and similar block rmdir even though they're invisible
+        $tmp = sys_get_temp_dir() . '/litemd_folder_' . uniqid();
+        try {
+            mkdir($tmp);
+            file_put_contents($tmp . '/.DS_Store', '');
+            $this->assertTrue(editor_folder_has_hidden_contents($tmp));
+        } finally {
+            $this->recursiveRemoveDir($tmp);
+        }
+    }
+
+    public function test_truly_empty_folder_is_not_hidden(): void
+    {
+        $tmp = sys_get_temp_dir() . '/litemd_folder_' . uniqid();
+        try {
+            mkdir($tmp);
+            $this->assertFalse(editor_folder_has_hidden_contents($tmp));
+        } finally {
+            $this->recursiveRemoveDir($tmp);
+        }
+    }
+
+    public function test_unreadable_folder_returns_false(): void
+    {
+        $this->assertFalse(editor_folder_has_hidden_contents('/nonexistent/path/here'));
+    }
+
     // ----------------------------------------------------------------------------
     // Helper to recursively remove a temporary directory.
     // ----------------------------------------------------------------------------

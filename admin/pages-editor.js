@@ -508,9 +508,11 @@
         const response = await apiGet({ action: "list" });
         state.files = Array.isArray(response.files) ? response.files : [];
         const pageFolders = Array.isArray(response.folders) ? response.folders : [];
+        const nonEmptyFolders = Array.isArray(response.nonEmptyFolders) ? response.nonEmptyFolders : [];
         fileBrowser.setData(
             state.files.map(function (f) { return { path: f, name: f.split("/").pop() }; }),
-            pageFolders
+            pageFolders,
+            nonEmptyFolders
         );
         renderFileList();
 

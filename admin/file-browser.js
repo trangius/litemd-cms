@@ -35,6 +35,10 @@ function FileBrowser(config) {
     // State
     let files = [];
     let folders = [];
+    // Folders that contain entries the browser doesn't list (typically
+    // plugin-managed data files). Used to hide the delete-folder button —
+    // the OS would reject rmdir on these even though the grid looks empty.
+    let nonEmptyFolders = [];
     let currentFolder = "";
     let selectedPaths = [];
     let lastClickedPath = null;
@@ -322,9 +326,12 @@ function FileBrowser(config) {
         const contents = getCurrentContents();
         const isEmpty = contents.folders.length === 0 && contents.files.length === 0;
 
-        // Show delete-folder button only inside a completely empty subfolder
+        // Show delete-folder button only inside a completely empty subfolder.
+        // Also hide when the server flagged the folder as containing entries
+        // we don't list (e.g. plugin data files) — rmdir would fail anyway.
         if (deleteFolderBtn) {
-            deleteFolderBtn.hidden = currentFolder === "" || !isEmpty;
+            const hasHiddenContent = nonEmptyFolders.indexOf(currentFolder) !== -1;
+            deleteFolderBtn.hidden = currentFolder === "" || !isEmpty || hasHiddenContent;
         }
 
         // Count how many selected files are actually visible in this folder
@@ -553,9 +560,10 @@ function FileBrowser(config) {
 
     // ---- Public API ----
 
-    self.setData = function (newFiles, newFolders) {
+    self.setData = function (newFiles, newFolders, newNonEmptyFolders) {
         files = newFiles || [];
         folders = newFolders || [];
+        nonEmptyFolders = newNonEmptyFolders || [];
     };
 
     self.render = function () {

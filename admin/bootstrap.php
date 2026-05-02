@@ -873,7 +873,13 @@ function editor_delete_media_folder(string $contentDir, string $subdir, string $
     }
     $entries = array_diff(scandir($targetDir) ?: [], ['.', '..']);
     if (!empty($entries)) {
-        editor_error_response('Folder is not empty.', 400, $ctx);
+        // The page browser hides the delete button for folders flagged as
+        // non-empty by the list endpoint, but keep this server-side check as
+        // a defense in depth and give a hint about what's actually inside.
+        $sample = array_slice(array_values($entries), 0, 3);
+        $msg = 'Folder contains files not shown in the editor (e.g. ' . implode(', ', $sample) . ').'
+            . ' If these belong to a plugin, remove them via that plugin first.';
+        editor_error_response($msg, 400, $ctx);
     }
     if (!rmdir($targetDir)) {
         editor_error_response('Could not delete folder.', 500, $ctx);
@@ -881,6 +887,41 @@ function editor_delete_media_folder(string $contentDir, string $subdir, string $
     $logLabel = $subdir !== '' ? $subdir . ' folder' : 'page folder';
     editor_log('Deleted ' . $logLabel . ' ' . $path);
     editor_json_response(['ok' => true, 'path' => $path]);
+}
+
+// ----------------------------------------------------------------------------
+// Return true if the given absolute folder path holds any entry the page
+// browser doesn't show (anything that isn't a .md file, a subdirectory, or a
+// hidden dotfile). Used by the list endpoint to flag folders the user can't
+// empty through the page browser UI — typically plugin-managed data files.
+// Returns false if the directory can't be read.
+// ----------------------------------------------------------------------------
+function editor_folder_has_hidden_contents(string $absoluteFolder): bool
+{
+    $entries = @scandir($absoluteFolder);
+    if (!is_array($entries)) {
+        return false;
+    }
+    foreach ($entries as $entry) {
+        if ($entry === '.' || $entry === '..') {
+            continue;
+        }
+        // Hidden files/dirs (e.g. .DS_Store) block rmdir even though the
+        // user can't see them — count them as hidden contents.
+        if ($entry[0] === '.') {
+            return true;
+        }
+        $fullPath = $absoluteFolder . '/' . $entry;
+        if (is_dir($fullPath)) {
+            // Subdirectories are visible to the user, skip
+            continue;
+        }
+        // Any non-.md file is something the page browser hides
+        if (strtolower((string) pathinfo($entry, PATHINFO_EXTENSION)) !== 'md') {
+            return true;
+        }
+    }
+    return false;
 }
 
 // ----------------------------------------------------------------------------

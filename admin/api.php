@@ -978,6 +978,11 @@ function handle_get_action(string $action, string $contentDir): void
         // List all .md files and all subdirectories under content/
         $files = editor_list_md_files($contentDir);
         $pageFolders = [];
+        // Folders that hold files the page browser doesn't show (typically
+        // plugin-managed data files). Reported so the client can hide the
+        // "Delete this folder" button — otherwise the folder would look empty
+        // to the user but rmdir would fail at the OS level.
+        $nonEmptyFolders = [];
         $prefixLen = strlen(rtrim($contentDir, '/')) + 1;
         $dirIter = new RecursiveIteratorIterator(
             new RecursiveDirectoryIterator($contentDir, FilesystemIterator::SKIP_DOTS),
@@ -991,13 +996,18 @@ function handle_get_action(string $action, string $contentDir): void
             $rel = substr($abs, $prefixLen);
             if ($rel !== false && $rel !== '' && $rel !== 'images' && strpos($rel, 'images/') !== 0) {
                 $pageFolders[] = $rel;
+                if (editor_folder_has_hidden_contents($abs)) {
+                    $nonEmptyFolders[] = $rel;
+                }
             }
         }
         sort($pageFolders, SORT_NATURAL | SORT_FLAG_CASE);
+        sort($nonEmptyFolders, SORT_NATURAL | SORT_FLAG_CASE);
         editor_json_response([
             'ok' => true,
             'files' => $files,
             'folders' => $pageFolders,
+            'nonEmptyFolders' => $nonEmptyFolders,
         ]);
         return;
     }
