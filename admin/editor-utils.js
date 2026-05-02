@@ -347,10 +347,17 @@
         if (logoutBtn) {
             logoutBtn.addEventListener("click", function () {
                 // Send a request with deliberately wrong credentials to clear the
-                // browser's cached HTTP Basic auth for this realm
+                // browser's cached HTTP Basic auth for this realm. POST + CSRF
+                // is required server-side so a third-party page cannot force-logout
+                // an admin via a cross-origin request.
                 var fakeAuth = "Basic " + btoa("_logout_:_logout_");
                 fetch(config.apiUrl + "?action=logout", {
-                    headers: { "Authorization": fakeAuth },
+                    method: "POST",
+                    headers: {
+                        "Authorization": fakeAuth,
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify({ csrf: config.csrfToken || "" }),
                 }).finally(function () {
                     window.location.reload();
                 });

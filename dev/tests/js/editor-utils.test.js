@@ -437,3 +437,39 @@ describe("EditorUtils.formatSize edge cases", () => {
         expect(window.EditorUtils.formatSize(10485760)).toBe("10.0 MB");
     });
 });
+
+// ============================================================================
+// Logout button (initUserMenu) — verifies POST + CSRF token to defeat the
+// <img src="...?action=logout"> CSRF logout attack.
+// ============================================================================
+describe("EditorUtils logout button", () => {
+    beforeEach(() => {
+        setupEditorConfig({ apiUrl: "/admin/api.php", csrfToken: "logout-csrf-123" });
+        // initUserMenu() bails unless toggle + dropdown both exist
+        createEl("button", "user-menu-toggle");
+        createEl("div", "user-menu-dropdown");
+        createEl("button", "user-menu-logout");
+        // jsdom throws on location.reload(); stub it so the .finally() handler is harmless
+        Object.defineProperty(window, "location", {
+            configurable: true,
+            value: { reload: jest.fn() },
+        });
+        loadScripts("editor-utils.js");
+    });
+
+    test("clicking logout sends POST with csrf in JSON body", async () => {
+        const mockFetch = setupMockFetch();
+        document.getElementById("user-menu-logout").click();
+        // Wait one microtask tick so the fetch promise's finally handler resolves
+        await Promise.resolve();
+
+        expect(mockFetch).toHaveBeenCalledTimes(1);
+        const [url, opts] = mockFetch.mock.calls[0];
+        expect(url).toBe("/admin/api.php?action=logout");
+        expect(opts.method).toBe("POST");
+        expect(opts.headers["Content-Type"]).toBe("application/json");
+        // Fake basic-auth header is what triggers the browser to drop cached creds
+        expect(opts.headers["Authorization"]).toMatch(/^Basic /);
+        expect(JSON.parse(opts.body)).toEqual({ csrf: "logout-csrf-123" });
+    });
+});

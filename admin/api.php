@@ -11,9 +11,16 @@ use LiteMD\MarkdownRenderer;
 use LiteMD\MenuLoader;
 
 // Logout must be handled before auth — it deliberately sends bad credentials
-// to force the browser to clear its cached HTTP Basic auth
+// to force the browser to clear its cached HTTP Basic auth. POST + CSRF is
+// required so a third-party page cannot force-logout an admin via a request
+// like <img src="...?action=logout">.
 if (($_GET['action'] ?? '') === 'logout') {
     editor_start_session();
+    if (strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+        editor_error_response('Logout requires POST.', 405);
+    }
+    $payload = read_json_payload();
+    editor_require_csrf((string) ($payload['csrf'] ?? ''));
     editor_log('Logout');
     unset($_SESSION['editor_user']);
     header('WWW-Authenticate: Basic realm="Content Editor"');
