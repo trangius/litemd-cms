@@ -954,6 +954,58 @@ body {
     margin-bottom: 0.75rem;
 }
 
+/* Width row: checkbox toggle + number input + px/% dropdown side by side */
+.media-picker-width-form {
+    margin-bottom: 0.75rem;
+}
+
+.media-picker-width-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.88rem;
+    color: var(--text-muted);
+    cursor: pointer;
+    margin-bottom: 0.4rem;
+    user-select: none;
+}
+
+.media-picker-width-toggle input {
+    cursor: pointer;
+    accent-color: var(--primary);
+}
+
+.media-picker-width-inputs {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+.media-picker-width-inputs[hidden] {
+    display: none;
+}
+
+.media-picker-width-inputs .media-picker-width-num {
+    width: 90px;
+    flex-shrink: 0;
+    margin-bottom: 0;
+}
+
+.create-modal-select {
+    padding: 0.5rem 0.6rem;
+    font-size: 0.95rem;
+    border: 1px solid var(--border-input);
+    border-radius: 4px;
+    background: var(--bg-surface);
+    color: var(--text);
+    cursor: pointer;
+}
+
+.create-modal-select:focus {
+    outline: none;
+    border-color: var(--primary);
+}
+
 .media-picker-actions {
     display: flex;
     justify-content: flex-end;
@@ -3112,6 +3164,7 @@ body {
 [data-theme="dark"] #menu-item-path,
 [data-theme="dark"] #menu-item-title,
 [data-theme="dark"] .create-modal-input { background: var(--bg-surface); color: var(--text); }
+[data-theme="dark"] .create-modal-select { background: var(--bg-surface); color: var(--text); border-color: var(--border-input); }
 
 /* -- Misc -- */
 [data-theme="dark"] .editor-warning { background: #3d2e0a; border-color: #8a6a2a; color: var(--text); }

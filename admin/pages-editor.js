@@ -872,6 +872,8 @@
                         listKey: "images",
                         baseUrl: config.imagesBaseUrl,
                         showThumbnails: true,
+                        showWidth: true,
+                        defaultWidth: "250px",
                         moveAction: "image-move",
                         createFolderAction: "image-create-folder",
                         deleteFolderAction: "image-delete-folder",
@@ -879,22 +881,25 @@
                             {
                                 label: "Image",
                                 icon: '<svg class="toolbar-icon" viewBox="0 0 20 20" width="16" height="16"><rect x="2" y="4" width="16" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="7" cy="9" r="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2 14l4-4 3 3 4-5 5 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
-                                callback: function (path, desc) {
-                                    insertBlock("![" + (desc || "image") + "](images/" + path + ")\n");
+                                callback: function (path, desc, width) {
+                                    // With width: append as colon suffix — ![alt](src:300px)
+                                    // ParsedownExtended strips it from src and applies style="width:...".
+                                    var suffix = width ? ":" + width : "";
+                                    insertBlock("![" + (desc || "image") + "](images/" + path + suffix + ")\n");
                                 }
                             },
                             {
                                 label: "Left",
                                 icon: '<svg class="toolbar-icon" viewBox="0 0 20 20" width="16" height="16"><rect x="1" y="4" width="8" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/><line x1="12" y1="6" x2="19" y2="6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><line x1="12" y1="9" x2="19" y2="9" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><line x1="12" y1="12" x2="17" y2="12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',
-                                callback: function (path, desc) {
-                                    insertBlock('\n<leftimage src="images/' + path + '" width="250px">\n' + (desc || "Description") + '\n</leftimage>\n');
+                                callback: function (path, desc, width) {
+                                    insertBlock('\n<leftimage src="images/' + path + '" width="' + (width || "250px") + '">\n' + (desc || "Description") + '\n</leftimage>\n');
                                 }
                             },
                             {
                                 label: "Right",
                                 icon: '<svg class="toolbar-icon" viewBox="0 0 20 20" width="16" height="16"><line x1="1" y1="6" x2="8" y2="6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><line x1="1" y1="9" x2="8" y2="9" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><line x1="1" y1="12" x2="6" y2="12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><rect x="11" y="4" width="8" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>',
-                                callback: function (path, desc) {
-                                    insertBlock('\n<rightimage src="images/' + path + '" width="250px">\n' + (desc || "Description") + '\n</rightimage>\n');
+                                callback: function (path, desc, width) {
+                                    insertBlock('\n<rightimage src="images/' + path + '" width="' + (width || "250px") + '">\n' + (desc || "Description") + '\n</rightimage>\n');
                                 }
                             },
                         ],

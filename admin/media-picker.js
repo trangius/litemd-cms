@@ -52,6 +52,18 @@
                     '<label class="create-modal-label">Description</label>' +
                     '<input type="text" class="media-picker-desc create-modal-input" placeholder="Enter description...">' +
                 '</div>' +
+                '<div class="media-picker-width-form" hidden>' +
+                    '<label class="media-picker-width-toggle">' +
+                        '<input type="checkbox" class="media-picker-width-check"> Set width' +
+                    '</label>' +
+                    '<div class="media-picker-width-inputs" hidden>' +
+                        '<input type="number" class="media-picker-width-num create-modal-input" placeholder="e.g. 250" min="1" max="9999">' +
+                        '<select class="media-picker-width-unit create-modal-select">' +
+                            '<option value="px">px</option>' +
+                            '<option value="%">%</option>' +
+                        '</select>' +
+                    '</div>' +
+                '</div>' +
                 '<div class="media-picker-actions"></div>' +
             '</div>';
 
@@ -60,6 +72,23 @@
         // Close on overlay click, Escape key, or X button
         EditorUtils.bindModalClose(overlay, closeMediaPicker);
         overlay.querySelector(".media-picker-close").addEventListener("click", closeMediaPicker);
+
+        // Convert width value when switching between px and % units.
+        // Reference width: 800px (typical content column width for conversions).
+        const REF_WIDTH_PX = 800;
+        const widthNumInput   = overlay.querySelector(".media-picker-width-num");
+        const widthUnitSelect = overlay.querySelector(".media-picker-width-unit");
+        widthUnitSelect.addEventListener("change", function () {
+            const val = parseInt(widthNumInput.value, 10);
+            if (!val || val <= 0) return;
+            if (widthUnitSelect.value === "%") {
+                widthNumInput.value = Math.min(100, Math.max(1, Math.round(val / REF_WIDTH_PX * 100)));
+                widthNumInput.max = "100";
+            } else {
+                widthNumInput.value = Math.max(1, Math.round(val / 100 * REF_WIDTH_PX));
+                widthNumInput.max = "9999";
+            }
+        });
     }
 
     function closeMediaPicker() {
@@ -96,6 +125,41 @@
         const descInput = overlay.querySelector(".media-picker-desc");
         descInput.value = "";
 
+        // Show or hide the width row, wire up the checkbox toggle.
+        const widthForm   = overlay.querySelector(".media-picker-width-form");
+        const widthCheck  = overlay.querySelector(".media-picker-width-check");
+        const widthInputs = overlay.querySelector(".media-picker-width-inputs");
+        const widthNum    = overlay.querySelector(".media-picker-width-num");
+        const widthUnit   = overlay.querySelector(".media-picker-width-unit");
+        if (config.showWidth) {
+            widthForm.hidden = false;
+            widthCheck.checked = false;
+            widthInputs.hidden = true;
+            // Pre-fill the inputs from defaultWidth so they're ready when checked
+            const match = (config.defaultWidth || "").match(/^(\d+(?:\.\d+)?)\s*(px|%)$/i);
+            if (match) {
+                widthNum.value = parseFloat(match[1]);
+                widthUnit.value = match[2].toLowerCase();
+                widthNum.max = match[2].toLowerCase() === "%" ? "100" : "9999";
+            } else {
+                widthNum.value = "";
+                widthUnit.value = "px";
+                widthNum.max = "9999";
+            }
+            widthCheck.onchange = function () {
+                widthInputs.hidden = !widthCheck.checked;
+            };
+        } else {
+            widthForm.hidden = true;
+        }
+
+        // Returns width string like "250px" or "50%", or "" when not enabled.
+        function getWidthString() {
+            if (!config.showWidth || !widthCheck.checked) return "";
+            const val = widthNum.value.trim();
+            return val ? val + widthUnit.value : "";
+        }
+
         // Build action buttons
         const actionsEl = overlay.querySelector(".media-picker-actions");
         actionsEl.innerHTML = '<button type="button" class="create-modal-btn media-picker-cancel-btn">Cancel</button>';
@@ -108,7 +172,7 @@
             buttonEl.innerHTML = (btn.icon || "") + " " + escapeHtml(btn.label);
             buttonEl.addEventListener("click", function () {
                 if (currentState.selectedPath) {
-                    btn.callback(currentState.selectedPath, descInput.value.trim());
+                    btn.callback(currentState.selectedPath, descInput.value.trim(), getWidthString());
                     closeMediaPicker();
                 }
             });

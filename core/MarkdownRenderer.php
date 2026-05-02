@@ -9,6 +9,45 @@ if (file_exists(__DIR__ . '/vendor/ParsedownExtra.php')) {
     require_once __DIR__ . '/vendor/ParsedownExtra.php';
 }
 
+// ----------------------------------------------------------------------------
+// ParsedownExtended: extends ParsedownExtra (or Parsedown) to support an
+// optional width suffix appended to the image src with a colon:
+//
+//   ![alt](images/photo.jpg:300px)
+//   ![alt](images/photo.jpg:50%)
+//
+// Spaces around the colon are trimmed, so "photo.jpg : 300px" also works.
+// The suffix is stripped from the src and applied as style="width:...".
+//
+// A trait holds the override so we can extend either ParsedownExtra or the
+// base Parsedown without duplicating the method body.
+// ----------------------------------------------------------------------------
+trait ParsedownWidthImage
+{
+    protected function inlineImage($Excerpt)
+    {
+        $Inline = parent::inlineImage($Excerpt);
+        if (!isset($Inline)) {
+            return $Inline;
+        }
+
+        // Strip optional ":300px" or ":50%" (with optional surrounding spaces) from src
+        $src = $Inline['element']['attributes']['src'] ?? '';
+        if (preg_match('/^(.+?)\s*:\s*(\d+(?:\.\d+)?(?:px|%))$/i', trim($src), $m)) {
+            $Inline['element']['attributes']['src']   = $m[1];
+            $Inline['element']['attributes']['style'] = 'width: ' . $m[2] . ';';
+        }
+
+        return $Inline;
+    }
+}
+
+if (class_exists('\ParsedownExtra')) {
+    class ParsedownExtended extends \ParsedownExtra { use ParsedownWidthImage; }
+} else {
+    class ParsedownExtended extends \Parsedown    { use ParsedownWidthImage; }
+}
+
 final class MarkdownRenderer
 {
     private \Parsedown $parser;
@@ -41,6 +80,7 @@ final class MarkdownRenderer
         // Normalize line endings and run the full processing pipeline
         $normalized = str_replace(["\r\n", "\r"], "\n", $markdown);
         [$body, $meta] = $this->extractFrontMatter($normalized);
+        $body = $this->normalizeImageWidthSyntax($body);
         $body = $this->convertCustomTags($body);
         $body = $this->wrapSectionsAroundHeadings($body);
         $body = $this->enableMarkdownInDivs($body);
@@ -58,16 +98,29 @@ final class MarkdownRenderer
     }
 
     // ----------------------------------------------------------------------------
+    // Normalise image width syntax before Parsedown runs. Parsedown's URL parser
+    // stops at spaces, so "image.jpg : 350px" would be truncated to "image.jpg".
+    // This collapses any spaces around the colon separator so all variants:
+    //   image.jpg:350px  /  image.jpg :350px  /  image.jpg: 350px  /  image.jpg : 350px
+    // become the canonical "image.jpg:350px" that inlineImage() expects.
+    // ----------------------------------------------------------------------------
+    private function normalizeImageWidthSyntax(string $body): string
+    {
+        // Match ![alt](url with optional spaces : size) — url must not contain ) or newlines
+        return preg_replace(
+            '/!\[([^\]]*)\]\(([^)\n]+?)\s*:\s*(\d+(?:\.\d+)?(?:px|%))\)/i',
+            '![$1]($2:$3)',
+            $body
+        ) ?? $body;
+    }
+
+    // ----------------------------------------------------------------------------
     // Create the default Parsedown parser, using ParsedownExtra if available,
     // with line breaks enabled for better readability.
     // ----------------------------------------------------------------------------
     private function createDefaultParser(): \Parsedown
     {
-        if (class_exists('\ParsedownExtra')) {
-            $parser = new \ParsedownExtra();
-        } else {
-            $parser = new \Parsedown();
-        }
+        $parser = new ParsedownExtended();
         $parser->setBreaksEnabled(true);
 
         return $parser;
