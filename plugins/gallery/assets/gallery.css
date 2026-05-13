@@ -1,0 +1,150 @@
+/* ===================================
+   Gallery Plugin — Thumbnail Grid
+   =================================== */
+
+/* Responsive grid of clickable thumbnails */
+.litemd-gallery-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 0.75rem;
+    margin: 1.5rem 0;
+}
+
+.litemd-gallery-item {
+    margin: 0;
+    cursor: pointer;
+    overflow: hidden;
+    border-radius: 4px;
+    background: #f0f0f0;
+}
+
+.litemd-gallery-item img {
+    width: 100%;
+    height: 200px;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.2s ease;
+}
+
+.litemd-gallery-item:hover img {
+    transform: scale(1.03);
+}
+
+.litemd-gallery-item figcaption {
+    padding: 0.35rem 0.5rem;
+    font-size: 0.8rem;
+    color: #555;
+}
+
+/* ===================================
+   Gallery Plugin — Fullscreen Viewer
+   =================================== */
+
+/* Overlay covering the entire viewport */
+.gallery-viewer {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: #000;
+    flex-direction: column;
+}
+.gallery-viewer.is-open {
+    display: flex;
+}
+
+/* Each slide fills the viewport, image centered with caption below */
+.gallery-viewer-slide {
+    display: none;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    font-style: italic;
+    color: #fff;
+}
+.gallery-viewer-slide.is-active {
+    display: flex;
+}
+
+/* Image container — takes remaining space after caption */
+.gallery-viewer-imgwrap {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 0;
+}
+
+/* Image sizing: max 95% of container, auto-centered */
+.gallery-viewer-slide img {
+    max-width: 95%;
+    max-height: 95%;
+    margin: auto;
+    display: block;
+}
+
+/* Caption below the image */
+.gallery-viewer-caption {
+    text-align: center;
+    padding: 0.5rem 50px;
+    font-size: 11pt;
+    font-family: Arial, Helvetica, sans-serif;
+    flex-shrink: 0;
+}
+
+/* Prev/next click zones — fixed 40px strips on edges */
+.gallery-viewer-prev,
+.gallery-viewer-next {
+    position: fixed;
+    top: 0;
+    width: 40px;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: none;
+    border: none;
+    cursor: pointer;
+    z-index: 10000;
+    color: #fff;
+    opacity: 0.5;
+    transition: opacity 0.2s;
+    padding: 0;
+}
+.gallery-viewer-prev:hover,
+.gallery-viewer-next:hover {
+    opacity: 1;
+}
+.gallery-viewer-prev {
+    left: 0;
+}
+.gallery-viewer-next {
+    right: 0;
+}
+
+/* Arrow icons */
+.gallery-viewer-prev svg,
+.gallery-viewer-next svg {
+    width: 24px;
+    height: 24px;
+}
+
+/* Close button — top right */
+.gallery-viewer-close {
+    position: fixed;
+    top: 10px;
+    right: 50px;
+    z-index: 10001;
+    background: none;
+    border: none;
+    color: #fff;
+    font-size: 28px;
+    cursor: pointer;
+    opacity: 0.5;
+    transition: opacity 0.2s;
+    padding: 0;
+    line-height: 1;
+}
+.gallery-viewer-close:hover {
+    opacity: 1;
+}

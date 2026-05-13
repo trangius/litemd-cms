@@ -1,0 +1,259 @@
+<?php
+
+declare(strict_types=1);
+
+namespace LiteMD\Plugins\Gallery;
+
+use LiteMD\Plugin as PluginRegistry;
+use LiteMD\BasePath;
+
+// Gallery plugin.
+// Stores galleries as JSON files and renders them with <gallery>slug</gallery>.
+class Plugin
+{
+    // Plugin metadata.
+    public static function meta(): array
+    {
+        return [
+            'name'        => 'Gallery',
+            'version'     => '1.0',
+            'description' => 'Create image galleries and embed them in pages.',
+            'author'      => 'LiteMD',
+            'requires'    => [],
+        ];
+    }
+
+    // Create the galleries folder.
+    public static function setup(): void
+    {
+        $dir = self::galleryDir();
+        if (!is_dir($dir)) {
+            mkdir($dir, 0775, true);
+        }
+    }
+
+    // Return the uninstall actions.
+    public static function uninstall(): array
+    {
+        return [
+            [
+                'description' => 'Delete all gallery data (content/galleries/). Images will not be deleted.',
+                'destructive' => true,
+                'execute'     => function () {
+                    $dir = self::galleryDir();
+                    if (!is_dir($dir)) return;
+                    // Delete the gallery files, then the folder.
+                    foreach (glob($dir . '/*.json') as $file) {
+                        unlink($file);
+                    }
+                    rmdir($dir);
+                },
+            ],
+        ];
+    }
+
+    // Register the tag, assets, admin page, and API actions.
+    public static function register(): void
+    {
+        // Remove /admin so asset URLs work on both sides.
+        $base = BasePath::detect('/admin');
+
+        // Render the gallery tag on the public site.
+        PluginRegistry::addCustomTag([
+            'name'    => 'gallery',
+            'pattern' => '/<\s*gallery\s*>(.*?)<\s*\/\s*gallery\s*>/is',
+            'handler' => [self::class, 'renderTag'],
+        ]);
+
+        // Load the public gallery assets.
+        PluginRegistry::addAsset('css', $base . '/plugins/gallery/assets/gallery.css');
+        PluginRegistry::addAsset('js', $base . '/plugins/gallery/assets/gallery.js');
+
+        // Add the admin galleries page.
+        PluginRegistry::addAdminPage([
+            'slug'        => 'gallery',
+            'label'       => 'Galleries',
+            'icon'        => '<rect x="2" y="2" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="11" y="2" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="2" y="11" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="11" y="11" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/>',
+            'file'        => __DIR__ . '/admin/page.php',
+            'scripts'     => ['../plugins/gallery/admin/page.js'],
+            'description' => 'Create and manage image galleries.',
+        ]);
+
+        // Add the gallery API actions.
+        PluginRegistry::addApiAction('gallery-list', [self::class, 'apiList'], 'GET');
+        PluginRegistry::addApiAction('gallery-get', [self::class, 'apiGet'], 'GET');
+        PluginRegistry::addApiAction('gallery-save', [self::class, 'apiSave'], 'POST');
+        PluginRegistry::addApiAction('gallery-delete', [self::class, 'apiDelete'], 'POST');
+    }
+
+    // Render one gallery tag.
+    public static function renderTag(array $matches): string
+    {
+        $slug = trim($matches[1]);
+        $gallery = self::loadGallery($slug);
+        if ($gallery === null || empty($gallery['images'])) {
+            return '<!-- gallery "' . htmlspecialchars($slug, ENT_QUOTES, 'UTF-8') . '" not found or empty -->';
+        }
+
+        // Remove /admin so public image URLs stay correct.
+        $base = BasePath::detect('/admin');
+        $html = '<div class="litemd-gallery" data-gallery="' . htmlspecialchars($slug, ENT_QUOTES, 'UTF-8') . '">';
+        $html .= '<div class="litemd-gallery-grid">';
+
+        foreach ($gallery['images'] as $i => $img) {
+            $src = htmlspecialchars($base . '/' . ($img['src'] ?? ''), ENT_QUOTES, 'UTF-8');
+            $desc = htmlspecialchars($img['description'] ?? '', ENT_QUOTES, 'UTF-8');
+            $html .= '<figure class="litemd-gallery-item" data-index="' . $i . '">';
+            $html .= '<img src="' . $src . '" alt="' . $desc . '" loading="lazy">';
+            if ($desc !== '') {
+                $html .= '<figcaption>' . $desc . '</figcaption>';
+            }
+            $html .= '</figure>';
+        }
+
+        $html .= '</div></div>';
+        return $html;
+    }
+
+    // Return the gallery list.
+    public static function apiList(array $payload = []): void
+    {
+        editor_json_response([
+            'ok'        => true,
+            'galleries' => self::listGalleries(),
+        ]);
+    }
+
+    // Return one gallery by slug.
+    public static function apiGet(array $payload = []): void
+    {
+        $slug = (string) ($_GET['slug'] ?? '');
+        if ($slug === '') {
+            editor_error_response('Missing gallery slug.', 400);
+            return;
+        }
+
+        $gallery = self::loadGallery($slug);
+        if ($gallery === null) {
+            editor_error_response('Gallery not found.', 404);
+            return;
+        }
+
+        editor_json_response(['ok' => true, 'gallery' => $gallery]);
+    }
+
+    // Create or update one gallery.
+    public static function apiSave(array $payload = []): void
+    {
+        $slug = trim((string) ($payload['slug'] ?? ''));
+        if ($slug === '') {
+            editor_error_response('Gallery identifier is required.', 400);
+            return;
+        }
+
+        $images = $payload['images'] ?? [];
+        if (!is_array($images)) {
+            $images = [];
+        }
+
+        // Keep only the fields this plugin uses.
+        $cleaned = [];
+        foreach ($images as $img) {
+            if (!is_array($img) || empty($img['src'])) continue;
+            $cleaned[] = [
+                'src'         => (string) $img['src'],
+                'description' => (string) ($img['description'] ?? ''),
+            ];
+        }
+
+        $data = [
+            'images' => $cleaned,
+        ];
+
+        if (!self::saveGallery($slug, $data)) {
+            editor_error_response('Could not save gallery.', 500);
+            return;
+        }
+
+        editor_log('Gallery saved: ' . $slug);
+        editor_json_response(['ok' => true, 'slug' => $slug]);
+    }
+
+    // Delete one gallery by slug.
+    public static function apiDelete(array $payload = []): void
+    {
+        $slug = trim((string) ($payload['slug'] ?? ''));
+        if ($slug === '') {
+            editor_error_response('Missing gallery slug.', 400);
+            return;
+        }
+
+        $file = self::galleryDir() . '/' . $slug . '.json';
+        if (!is_file($file)) {
+            editor_error_response('Gallery not found.', 404);
+            return;
+        }
+
+        unlink($file);
+        editor_log('Gallery deleted: ' . $slug);
+        editor_json_response(['ok' => true]);
+    }
+
+    // Return the galleries folder path.
+    private static function galleryDir(): string
+    {
+        return dirname(__DIR__, 2) . '/content/galleries';
+    }
+
+    // Load one gallery JSON file.
+    private static function loadGallery(string $slug): ?array
+    {
+        $file = self::galleryDir() . '/' . $slug . '.json';
+        if (!is_file($file)) return null;
+
+        $json = file_get_contents($file);
+        if ($json === false) return null;
+
+        $data = json_decode($json, true);
+        return is_array($data) ? $data : null;
+    }
+
+    // Save one gallery as JSON.
+    private static function saveGallery(string $slug, array $data): bool
+    {
+        $dir = self::galleryDir();
+        if (!is_dir($dir)) {
+            mkdir($dir, 0775, true);
+        }
+
+        $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $file = $dir . '/' . $slug . '.json';
+        return write_atomic($file, $json);
+    }
+
+    // List all gallery files.
+    private static function listGalleries(): array
+    {
+        $dir = self::galleryDir();
+        if (!is_dir($dir)) return [];
+
+        $galleries = [];
+        foreach (glob($dir . '/*.json') as $file) {
+            $slug = basename($file, '.json');
+            $data = self::loadGallery($slug);
+            if ($data === null) continue;
+
+            $galleries[] = [
+                'slug'       => $slug,
+                'imageCount' => count($data['images'] ?? []),
+            ];
+        }
+
+        // Sort by slug.
+        usort($galleries, function ($a, $b) {
+            return strcasecmp($a['slug'], $b['slug']);
+        });
+
+        return $galleries;
+    }
+}

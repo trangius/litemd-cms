@@ -23,10 +23,17 @@ themes/*
 !themes/inverted/**
 # design-overrides.css is per-site visual customization managed through the admin UI
 themes/*/design-overrides.css
-# Ignore installed plugins (each is its own repo), keep the directory and README
+# Ship plugins as starter bundles — anything else a downstream site
+# drops under plugins/ stays ignored. Same explicit re-include pattern as themes.
 plugins/*
 !plugins/.gitkeep
 !plugins/README.md
+!plugins/gallery/
+!plugins/gallery/**
+!plugins/mysql/
+!plugins/mysql/**
+!plugins/users/
+!plugins/users/**
 .claude/
 CLAUDE.md
 REVIEW.md
