@@ -449,10 +449,11 @@ describe("EditorUtils logout button", () => {
         createEl("button", "user-menu-toggle");
         createEl("div", "user-menu-dropdown");
         createEl("button", "user-menu-logout");
-        // jsdom throws on location.reload(); stub it so the .finally() handler is harmless
+        // jsdom throws when you assign to window.location.href; stub it so the
+        // .finally() handler that navigates to the login page is harmless.
         Object.defineProperty(window, "location", {
             configurable: true,
-            value: { reload: jest.fn() },
+            value: { href: "" },
         });
         loadScripts("editor-utils.js");
     });
@@ -468,8 +469,15 @@ describe("EditorUtils logout button", () => {
         expect(url).toBe("/admin/api.php?action=logout");
         expect(opts.method).toBe("POST");
         expect(opts.headers["Content-Type"]).toBe("application/json");
-        // Fake basic-auth header is what triggers the browser to drop cached creds
-        expect(opts.headers["Authorization"]).toMatch(/^Basic /);
         expect(JSON.parse(opts.body)).toEqual({ csrf: "logout-csrf-123" });
+    });
+
+    test("clicking logout navigates to the login page after the request resolves", async () => {
+        setupMockFetch();
+        document.getElementById("user-menu-logout").click();
+        // Two microtask ticks: one for fetch resolving, one for finally()
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(window.location.href).toBe("login");
     });
 });

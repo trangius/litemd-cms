@@ -4,7 +4,9 @@
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 
     # Editor endpoints
-    RewriteRule ^admin/editor/?$ admin/editor.php [L,QSA]
+    RewriteRule ^admin/login/?$ admin/login.php [L,QSA]
+    # /admin/editor is a legacy alias for the admin home; the editor lives at /admin/ now
+    RewriteRule ^admin/editor/?$ admin/index.php [L,QSA]
     RewriteRule ^admin/menus/?$ admin/menus-editor.php [L,QSA]
     RewriteRule ^admin/help/?$ admin/help.php [L,QSA]
     RewriteRule ^admin/images/?$ admin/images-editor.php [L,QSA]

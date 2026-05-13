@@ -10,10 +10,10 @@ require_once dirname(__DIR__) . '/core/Theme.php';
 use LiteMD\MarkdownRenderer;
 use LiteMD\MenuLoader;
 
-// Logout must be handled before auth — it deliberately sends bad credentials
-// to force the browser to clear its cached HTTP Basic auth. POST + CSRF is
-// required so a third-party page cannot force-logout an admin via a request
-// like <img src="...?action=logout">.
+// Logout must be handled before the auth gate — POST + CSRF is required so a
+// third-party page cannot force-logout an admin via a cross-origin request
+// like <img src="...?action=logout">. We clear the user from the session and
+// return success; the client navigates to the login page afterwards.
 if (($_GET['action'] ?? '') === 'logout') {
     editor_start_session();
     if (strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
@@ -23,11 +23,7 @@ if (($_GET['action'] ?? '') === 'logout') {
     editor_require_csrf((string) ($payload['csrf'] ?? ''));
     editor_log('Logout');
     unset($_SESSION['editor_user']);
-    header('WWW-Authenticate: Basic realm="Content Editor"');
-    http_response_code(401);
-    header('Content-Type: text/plain; charset=UTF-8');
-    echo 'Logged out.';
-    exit;
+    editor_json_response(['ok' => true]);
 }
 
 // Authenticate the request before processing any API action

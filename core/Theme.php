@@ -64,8 +64,8 @@ final class Theme
     // ----------------------------------------------------------------------------
     // Collect the CSS hrefs that theme, site, and design overrides provide.
     // Returns an ordered array of URL strings suitable for <link> tags or the
-    // editor preview iframe. Both index.php and admin/editor.php call this
-    // instead of duplicating the same file-existence checks.
+    // editor preview iframe. Both the site's index.php and admin/index.php
+    // call this instead of duplicating the same file-existence checks.
     //
     //   $urlPrefix: URL prefix (typically the base path, e.g. "/cms")
     //   $cacheBust: append a cache-busting query string to design-overrides.css

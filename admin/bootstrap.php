@@ -207,10 +207,14 @@ function editor_auth_is_configured(): bool
 }
 
 // ----------------------------------------------------------------------------
-// Enforce HTTP Basic authentication against the admins.htpasswd file. Loops
-// through all admin users and checks the provided password against each
-// bcrypt hash. On success, stores the user info in the session. Sends a 401
-// response and halts if no match is found.
+// Require an authenticated admin user for this request. Reads the current
+// user from the session (populated by admin/login.php on successful sign-in).
+//
+// If no admin users are configured at all, sends a 503 first-run hint and
+// halts. If no session user exists, sends a JSON 401 for API requests, or
+// redirects HTML page requests to the login form with a ?next= return URL.
+// On success, the session user's role is refreshed from admins.htpasswd in
+// case a superadmin changed it after this session was created.
 // ----------------------------------------------------------------------------
 function editor_require_auth(): void
 {
@@ -223,50 +227,45 @@ function editor_require_auth(): void
         exit;
     }
 
-    // Start the session early so we can store the authenticated user
+    // Session must be active before we can read the authenticated user
     editor_start_session();
 
-    [$providedUser, $providedPass] = editor_provided_auth_credentials();
-
-    // If the session already has a verified user matching the provided username,
-    // skip the expensive bcrypt check (HTTP Basic sends credentials every request).
-    // Re-read the role from the file in case it was changed by a superadmin.
-    if (is_string($providedUser)
-        && isset($_SESSION['editor_user'])
-        && $_SESSION['editor_user']['username'] === $providedUser) {
+    // Happy path: session has a user — re-sync their role from the htpasswd file
+    // so role changes take effect without forcing a re-login.
+    if (isset($_SESSION['editor_user']['username'])
+        && is_string($_SESSION['editor_user']['username'])) {
+        $username = $_SESSION['editor_user']['username'];
         foreach ($admins as $admin) {
-            if ($admin['username'] === $providedUser) {
+            if ($admin['username'] === $username) {
                 $_SESSION['editor_user']['role'] = $admin['role'];
                 return;
             }
         }
-        // User was deleted from the file — fall through to re-authenticate
+        // User was removed from admins.htpasswd — clear stale session data
         unset($_SESSION['editor_user']);
     }
 
-    if (is_string($providedUser) && is_string($providedPass)) {
-        foreach ($admins as $admin) {
-            if ($admin['username'] === $providedUser
-                && password_verify($providedPass, $admin['hash'])) {
-                // Store authenticated user in session for role checks
-                $_SESSION['editor_user'] = [
-                    'username' => $admin['username'],
-                    'role'     => $admin['role'],
-                ];
-                editor_log('Login: ' . $admin['username'] . ' (' . $admin['role'] . ')');
-                return;
-            }
-        }
+    // Not authenticated. API endpoints get a JSON 401; HTML pages get redirected
+    // to the login form. Detection is based on the running script — api.php is
+    // the only entry point for JSON callers, and it sets SCRIPT_NAME accordingly.
+    $script = $_SERVER['SCRIPT_NAME'] ?? '';
+    if (str_ends_with($script, '/api.php')) {
+        http_response_code(401);
+        header('Content-Type: application/json; charset=UTF-8');
+        echo json_encode(['ok' => false, 'error' => 'Not authenticated.']);
+        exit;
     }
 
-    // Credentials missing or incorrect: challenge the client
-    if (is_string($providedUser)) {
-        editor_log('Failed login attempt for: ' . $providedUser);
+    // Build the login URL respecting the deployment's base path, and pass the
+    // current REQUEST_URI as ?next= so we can bounce back after a successful
+    // sign-in. The login page validates ?next= to prevent open-redirect abuse.
+    $basePath = editor_detect_base_path();
+    $loginUrl = ($basePath === '' ? '' : $basePath) . '/admin/login';
+    $requestUri = (string) ($_SERVER['REQUEST_URI'] ?? '');
+    if ($requestUri !== '' && strpos($requestUri, '/admin/login') === false) {
+        $loginUrl .= '?next=' . urlencode($requestUri);
     }
-    header('WWW-Authenticate: Basic realm="Content Editor"');
-    http_response_code(401);
-    header('Content-Type: text/plain; charset=UTF-8');
-    echo 'Authentication required.';
+    header('Location: ' . $loginUrl);
     exit;
 }
 
@@ -281,81 +280,6 @@ function editor_require_role(string ...$roles): void
     if ($user === null || !in_array($user['role'], $roles, true)) {
         editor_error_response('Access denied.', 403);
     }
-}
-
-// ----------------------------------------------------------------------------
-// Extract the user-provided HTTP Basic credentials from PHP_AUTH_* server
-// variables or the raw Authorization header (for CGI/FastCGI environments).
-// ----------------------------------------------------------------------------
-/**
- * @return array{0:?string,1:?string}
- */
-function editor_provided_auth_credentials(): array
-{
-    $user = $_SERVER['PHP_AUTH_USER'] ?? null;
-    $pass = $_SERVER['PHP_AUTH_PW'] ?? null;
-
-    if (is_string($user) && is_string($pass)) {
-        return [$user, $pass];
-    }
-
-    // Fall back to parsing the raw Authorization header (CGI/FastCGI workaround)
-    $header = editor_get_authorization_header();
-    if ($header === null || stripos($header, 'basic ') !== 0) {
-        return [null, null];
-    }
-
-    // Decode the base64-encoded "user:pass" value
-    $encoded = trim(substr($header, 6));
-    if ($encoded === '') {
-        return [null, null];
-    }
-
-    $decoded = base64_decode($encoded, true);
-    if (!is_string($decoded) || strpos($decoded, ':') === false) {
-        return [null, null];
-    }
-
-    [$decodedUser, $decodedPass] = explode(':', $decoded, 2);
-
-    return [$decodedUser, $decodedPass];
-}
-
-// ----------------------------------------------------------------------------
-// Retrieve the Authorization header from multiple possible server variables,
-// falling back to apache_request_headers() for Apache mod_php environments.
-// ----------------------------------------------------------------------------
-function editor_get_authorization_header(): ?string
-{
-    // Check common server variable locations for the Authorization header
-    $candidates = [
-        $_SERVER['HTTP_AUTHORIZATION'] ?? null,
-        $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? null,
-        $_SERVER['Authorization'] ?? null,
-    ];
-
-    foreach ($candidates as $candidate) {
-        if (is_string($candidate) && $candidate !== '') {
-            return $candidate;
-        }
-    }
-
-    // Last resort: use Apache's own header reader if available
-    if (function_exists('apache_request_headers')) {
-        $headers = apache_request_headers();
-        if (is_array($headers)) {
-            foreach ($headers as $name => $value) {
-                if (!is_string($name) || !is_string($value)) {
-                    continue;
-                }
-                if (strtolower($name) === 'authorization' && $value !== '') {
-                    return $value;
-                }
-            }
-        }
-    }
-
-    return null;
 }
 
 // ----------------------------------------------------------------------------

@@ -342,24 +342,20 @@
             });
         }
 
-        // Logout — clear session then force a 401 to reset HTTP Basic credentials
+        // Logout — clear the server session, then navigate to the login page.
+        // POST + CSRF is required server-side so a third-party page cannot
+        // force-logout an admin via a cross-origin request.
         var logoutBtn = document.getElementById("user-menu-logout");
         if (logoutBtn) {
             logoutBtn.addEventListener("click", function () {
-                // Send a request with deliberately wrong credentials to clear the
-                // browser's cached HTTP Basic auth for this realm. POST + CSRF
-                // is required server-side so a third-party page cannot force-logout
-                // an admin via a cross-origin request.
-                var fakeAuth = "Basic " + btoa("_logout_:_logout_");
                 fetch(config.apiUrl + "?action=logout", {
                     method: "POST",
-                    headers: {
-                        "Authorization": fakeAuth,
-                        "Content-Type": "application/json",
-                    },
+                    headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ csrf: config.csrfToken || "" }),
                 }).finally(function () {
-                    window.location.reload();
+                    // Relative "login" resolves to /admin/login regardless of
+                    // which admin page we were on (all share /admin/ as base).
+                    window.location.href = "login";
                 });
             });
         }
