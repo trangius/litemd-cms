@@ -46,5 +46,5 @@ $userLevel = $roleLevel[$currentUserRole ?? 'editor'] ?? 0;
     </button>
 
     <!-- Help pinned to far right -->
-    <a href="help" class="topnav-btn topnav-btn--pinned<?= ($activeTab ?? '') === 'help' ? ' is-active' : '' ?>"><svg class="topnav-icon" viewBox="0 0 20 20"><?= $helpTab['icon'] ?></svg><?= htmlspecialchars($helpTab['label'], ENT_QUOTES, 'UTF-8') ?></a>
+    <a href="help" target="_blank" rel="noopener" class="topnav-btn topnav-btn--pinned<?= ($activeTab ?? '') === 'help' ? ' is-active' : '' ?>"><svg class="topnav-icon" viewBox="0 0 20 20"><?= $helpTab['icon'] ?></svg><?= htmlspecialchars($helpTab['label'], ENT_QUOTES, 'UTF-8') ?></a>
 </nav>
