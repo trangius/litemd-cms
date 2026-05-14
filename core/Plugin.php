@@ -34,6 +34,10 @@ final class Plugin
     /** @var array<int, array{slug: string, label: string, file: string}> Plugin sub-tabs for the Advanced page */
     private static array $advancedTabs = [];
 
+    /** @var array<string, callable[]> Named filters — each key maps to a list of callbacks
+     *  that receive (value, ctx) and return a possibly-modified value. */
+    private static array $filters = [];
+
     // === Plugins call these to register themselves ===
 
     // ----------------------------------------------------------------------------
@@ -107,6 +111,18 @@ final class Plugin
     public static function addAdvancedTab(array $tab): void
     {
         self::$advancedTabs[] = $tab;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Register a filter callback. When core calls applyFilters($name, $value, $ctx)
+    // the callback receives ($value, $ctx) and must return the (possibly modified)
+    // value. Filters run in registration order; each one's output is the next
+    // one's input. Lets plugins observe/transform values without core knowing
+    // about them (e.g. members-only substitution).
+    // ----------------------------------------------------------------------------
+    public static function addFilter(string $name, callable $callback): void
+    {
+        self::$filters[$name][] = $callback;
     }
 
     // === Core calls these to use what plugins registered ===
@@ -202,5 +218,22 @@ final class Plugin
         }
         call_user_func($entry['handler'], $payload);
         return true;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Run every callback registered for $name through a reducer. Each callback
+    // receives the current $value plus $ctx and returns the next $value. If no
+    // callbacks are registered, $value passes through unchanged. The mixed
+    // type lets callers filter strings, arrays, or any other shape they want.
+    // ----------------------------------------------------------------------------
+    public static function applyFilters(string $name, $value, array $ctx = [])
+    {
+        if (empty(self::$filters[$name])) {
+            return $value;
+        }
+        foreach (self::$filters[$name] as $callback) {
+            $value = call_user_func($callback, $value, $ctx);
+        }
+        return $value;
     }
 }

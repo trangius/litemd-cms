@@ -17,11 +17,14 @@ final class MenuRenderer
     }
 
     // ----------------------------------------------------------------------------
-    // Append a lock icon to the title if the menu item is flagged as member-only.
+    // Append a lock icon to the title if the menu item is flagged as locked.
+    // Plugins set $item['locked'] via the 'menu_items' filter — core does not
+    // know the gating concept (membership, paywall, role, etc.), it just
+    // renders the lock when the flag is present.
     // ----------------------------------------------------------------------------
     private static function titleWithLock(string $title, array $item): string
     {
-        if (!empty($item['memberOnly'])) {
+        if (!empty($item['locked'])) {
             return self::$lockIcon . ' ' . $title;
         }
         return $title;

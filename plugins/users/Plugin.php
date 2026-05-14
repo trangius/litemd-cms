@@ -7,6 +7,7 @@ namespace LiteMD\Plugins\Users;
 use LiteMD\Plugin as PluginRegistry;
 use LiteMD\BasePath;
 use LiteMD\Http;
+use LiteMD\MarkdownRenderer;
 
 // Users plugin.
 // Adds login, registration, password reset, and member management.
@@ -90,6 +91,17 @@ class Plugin
 
         // Add the header user-menu slot.
         PluginRegistry::addToSlot('user-menu', [self::class, 'renderUserMenu']);
+
+        // Replace member-only pages with the membersonly template when the
+        // visitor is not logged in. Core has no knowledge of membership —
+        // this filter is what makes meta: "member: yes" do anything.
+        PluginRegistry::addFilter('page_render', [self::class, 'filterMembersOnly']);
+
+        // Tag menu items pointing at member-only pages with locked=true when
+        // the visitor is anonymous, so the renderer prepends a lock icon. The
+        // generic 'locked' flag means other plugins could decorate items the
+        // same way for their own gating concepts.
+        PluginRegistry::addFilter('menu_items', [self::class, 'filterMenuItems']);
 
         // Load the public auth assets.
         PluginRegistry::addAsset('css', $base . '/plugins/users/assets/users.css');
@@ -213,6 +225,96 @@ class Plugin
         ob_start();
         include __DIR__ . '/includes/user-menu.php';
         return ob_get_clean();
+    }
+
+    // ----------------------------------------------------------------------------
+    // page_render filter callback. When a page declares "member: yes" in its
+    // front matter and the visitor is not logged in, substitute the rendered
+    // HTML/title with the members-only template. Template lookup order:
+    //   1) content/_membersonly.md (admin override, editable via the page editor)
+    //   2) plugins/users/_membersonly.md (shipped default)
+    //   3) hardcoded fallback (when neither file exists)
+    // Returns the (possibly modified) $rendered array.
+    // ----------------------------------------------------------------------------
+    public static function filterMembersOnly(array $rendered, array $ctx): array
+    {
+        $meta = $ctx['meta'] ?? [];
+        $isLoggedIn = !empty($ctx['isLoggedIn']);
+        $contentDir = (string) ($ctx['contentDir'] ?? '');
+
+        // No substitution unless the page asks for it AND the visitor is anonymous.
+        if (strtolower((string) ($meta['member'] ?? '')) !== 'yes' || $isLoggedIn) {
+            return $rendered;
+        }
+
+        // Resolve the template: prefer the admin override, fall back to the
+        // plugin-shipped default. Both are optional; a hardcoded message is
+        // used if neither file is present.
+        $override = $contentDir !== '' ? rtrim($contentDir, '/') . '/_membersonly.md' : '';
+        $default = __DIR__ . '/_membersonly.md';
+
+        $templatePath = null;
+        if ($override !== '' && is_file($override)) {
+            $templatePath = $override;
+        } elseif (is_file($default)) {
+            $templatePath = $default;
+        }
+
+        if ($templatePath !== null) {
+            $renderer = new MarkdownRenderer();
+            $sub = $renderer->render((string) file_get_contents($templatePath));
+            $rendered['html'] = $sub['html'] ?? '';
+            $rendered['title'] = $sub['title'] ?? 'Members Only';
+        } else {
+            $rendered['html'] = '<section class="hero"><h1>Members Only</h1>'
+                . '<p>Please log in to view this page.</p></section>';
+            $rendered['title'] = 'Members Only';
+        }
+
+        return $rendered;
+    }
+
+    // ----------------------------------------------------------------------------
+    // menu_items filter callback. When the visitor is logged in, do nothing —
+    // members see no locks. Otherwise walk the tree and set $item['locked']
+    // for any item whose linked .md file declares "member: yes" in front
+    // matter; the core menu renderer reads that flag to prepend a lock icon.
+    // ----------------------------------------------------------------------------
+    public static function filterMenuItems(array $items, array $ctx): array
+    {
+        if (!empty($ctx['isLoggedIn'])) {
+            return $items;
+        }
+        $contentDir = (string) ($ctx['contentDir'] ?? '');
+        if ($contentDir === '') {
+            return $items;
+        }
+        self::markLockedRecursive($items, $contentDir);
+        return $items;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Walk a menu tree, reading each item's linked .md file and setting
+    // 'locked' = true when front matter says "member: yes". Recurses into
+    // children so nested submenu items are tagged too.
+    // ----------------------------------------------------------------------------
+    private static function markLockedRecursive(array &$items, string $contentDir): void
+    {
+        foreach ($items as &$item) {
+            $mdPath = $item['mdPath'] ?? null;
+            if ($mdPath !== null) {
+                $fullPath = rtrim($contentDir, '/') . '/' . $mdPath;
+                if (is_file($fullPath)) {
+                    $meta = MarkdownRenderer::extractMeta((string) file_get_contents($fullPath));
+                    if (strtolower((string) ($meta['member'] ?? '')) === 'yes') {
+                        $item['locked'] = true;
+                    }
+                }
+            }
+            if (!empty($item['children'])) {
+                self::markLockedRecursive($item['children'], $contentDir);
+            }
+        }
     }
 
     // Return all members for the admin table.

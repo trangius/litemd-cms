@@ -160,33 +160,6 @@ final class MenuLoader
     }
 
     // ----------------------------------------------------------------------------
-    // Recursively walk the menu tree and set a 'memberOnly' flag on items whose
-    // linked .md file contains "member: yes" in its front matter.
-    // ----------------------------------------------------------------------------
-    public static function markMemberOnly(array &$items, string $contentDir): void
-    {
-        foreach ($items as &$item) {
-            $item['memberOnly'] = false;
-
-            // Check the linked .md file for member: yes in front matter
-            $mdPath = $item['mdPath'] ?? null;
-            if ($mdPath !== null) {
-                $fullPath = rtrim($contentDir, '/') . '/' . $mdPath;
-                if (is_file($fullPath)) {
-                    $meta = MarkdownRenderer::extractMeta((string) file_get_contents($fullPath));
-                    if (strtolower($meta['member'] ?? '') === 'yes') {
-                        $item['memberOnly'] = true;
-                    }
-                }
-            }
-
-            if (!empty($item['children'])) {
-                self::markMemberOnly($item['children'], $contentDir);
-            }
-        }
-    }
-
-    // ----------------------------------------------------------------------------
     // Search the menu tree depth-first and return the first item whose slug
     // matches the given value, or null if not found.
     // ----------------------------------------------------------------------------

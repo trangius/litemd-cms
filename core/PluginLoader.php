@@ -120,12 +120,12 @@ final class PluginLoader
     }
 
     // ----------------------------------------------------------------------------
-    // Turn a slug like 'mailerlite' into the class name
-    // 'LiteMD\Plugins\Mailerlite\Plugin'.
+    // Turn a slug like 'mysql' into the class name
+    // 'LiteMD\Plugins\Mysql\Plugin'.
     // ----------------------------------------------------------------------------
     private static function pluginClass(string $slug): string
     {
-        // Convert slug to PascalCase: 'mailerlite' -> 'Mailerlite', 'my-plugin' -> 'MyPlugin'
+        // Convert slug to PascalCase: 'mysql' -> 'Mysql', 'my-plugin' -> 'MyPlugin'
         $pascal = str_replace(' ', '', ucwords(str_replace('-', ' ', $slug)));
         return 'LiteMD\\Plugins\\' . $pascal . '\\Plugin';
     }

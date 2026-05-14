@@ -55,9 +55,19 @@ foreach ($menuDefs as $key => $def) {
         continue;
     }
     $items = MenuLoader::load($menuFile, $contentDir, $basePath);
-    if ($auth && !$isLoggedIn) {
-        MenuLoader::markMemberOnly($items, $contentDir);
-    }
+
+    // Let plugins decorate menu items (e.g. the users plugin tags items
+    // whose linked page requires membership when the visitor is anonymous,
+    // so the renderer prepends a lock icon). Core stays unaware of any
+    // particular gating concept — it just renders whatever flags arrive.
+    $items = Plugin::applyFilters('menu_items', $items, [
+        'menuKey'     => $key,
+        'menuDef'     => $def,
+        'contentDir'  => $contentDir,
+        'isLoggedIn'  => $isLoggedIn,
+        'currentUser' => $currentUser,
+    ]);
+
     $loadedMenus[$key] = $items;
 
     if (($def['type'] ?? '') === 'header') {
@@ -88,7 +98,7 @@ if ($requestPath === '') {
 }
 
 // Let plugins handle the URL before markdown routing. If a plugin claims this
-// path (e.g. /login, /gallery, /auth/newsletter), it runs and we stop here.
+// path (e.g. /auth, /reset-password, /newsletter-toggle), it runs and we stop here.
 if (Plugin::dispatchRoute($requestPath)) {
     exit;
 }
@@ -167,27 +177,27 @@ if ($pageExists && $mdFile !== null) {
     }
 }
 
-$contentHtml = $rendered['html'];
 $meta = $rendered['meta'] ?? [];
-$pageTitle = $rendered['title'] ?? null;
 
-// If the page requires membership and the user is not logged in, replace the
-// content with a members-only message instead of showing the actual page
-if ($auth && strtolower($meta['member'] ?? '') === 'yes' && !$isLoggedIn) {
-    $membersPage = $contentDir . '/_membersonly.md';
-    if (is_file($membersPage)) {
-        $rendered = $renderer->render((string) file_get_contents($membersPage));
-        $contentHtml = $rendered['html'];
-        $pageTitle = $rendered['title'] ?? 'Members Only';
-    } else {
-        $contentHtml = '<section class="hero"><h1>Members Only</h1>'
-            . '<p>Please log in to view this page.</p></section>';
-    }
-}
+// Let plugins observe and transform the rendered page before output. Filters
+// can substitute content (e.g. the users plugin replaces member-only pages
+// when the visitor is not logged in), modify the title, or extend the meta.
+// Core stays ignorant of any plugin-specific concerns this enables.
+$rendered = Plugin::applyFilters('page_render', $rendered, [
+    'meta'        => $meta,
+    'isLoggedIn'  => $isLoggedIn,
+    'currentUser' => $currentUser,
+    'contentDir'  => $contentDir,
+]);
+
+$contentHtml = (string) ($rendered['html'] ?? '');
+$pageTitle   = $rendered['title'] ?? null;
+$meta        = $rendered['meta'] ?? $meta;
 
 // Rewrite absolute URLs in the rendered content HTML (href and src attributes)
 // to include the base path prefix, so links work when the site is installed in
-// a subdirectory. Skips URLs that already contain the prefix.
+// a subdirectory. Skips URLs that already contain the prefix. Runs after the
+// page_render filter so plugin-substituted HTML also gets URL rewriting.
 $contentHtml = BasePath::applyToHtml($contentHtml, $basePath);
 
 // Determine the active slug from the resolved markdown file path and mark the
