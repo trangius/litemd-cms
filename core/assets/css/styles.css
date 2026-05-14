@@ -915,6 +915,17 @@ body.theme-dark .theme-toggle-icon--sun {
     align-self: flex-start;
 }
 
+/* Standalone centered image (no side text) */
+.content-image-center {
+    text-align: center;
+    margin-bottom: 1.5rem;
+}
+.content-image-center img {
+    display: inline-block;
+    max-width: 100%;
+    height: auto;
+}
+
 /* ===================================
    Mobile Adjustments
    =================================== */

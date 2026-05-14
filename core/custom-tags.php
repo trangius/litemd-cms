@@ -122,9 +122,10 @@ return [
     ],
 
     // -----------------------------------------------------------------------
-    // Left/Right Image: places an image beside text in a flex row.
-    //   leftimage  = image on the left, text on the right
-    //   rightimage = image on the right, text on the left
+    // Left/Right/Center Image: places an image in the content flow.
+    //   leftimage   = image on the left, text on the right
+    //   rightimage  = image on the right, text on the left
+    //   centerimage = image centered on its own, with no side text
     //
     // Usage:
     //   <leftimage src="images/photo.jpg" width="300px">
@@ -135,11 +136,13 @@ return [
     //   Text on the left side.
     //   </rightimage>
     //
+    //   <centerimage src="images/photo.jpg" width="400px"></centerimage>
+    //
     // The width attribute is optional and defaults to 300px.
     // -----------------------------------------------------------------------
     [
         'name'    => 'leftimage',
-        'pattern' => '/<\s*(leftimage|rightimage)\s+src="([^"]+)"(?:\s+width="([^"]+)")?\s*>(.*?)<\s*\/\s*\1\s*>/is',
+        'pattern' => '/<\s*(leftimage|rightimage|centerimage)\s+src="([^"]+)"(?:\s+width="([^"]+)")?\s*>(.*?)<\s*\/\s*\1\s*>/is',
         'handler' => function (array $matches): string {
             $type = strtolower($matches[1]);
             $src = htmlspecialchars($matches[2], ENT_QUOTES, 'UTF-8');
@@ -147,6 +150,14 @@ return [
             // Content is NOT escaped — it may contain HTML from inner tags
             // (e.g. <btn>) and will be processed by Parsedown via markdown="1"
             $content = trim($matches[4]);
+
+            // Center variant has no side text — render as a standalone centered image block
+            if ($type === 'centerimage') {
+                return sprintf(
+                    '<div class="content-image-center"><img src="%s" alt="" style="width: %s;"></div>',
+                    $src, $width
+                );
+            }
 
             $cssClass = $type === 'leftimage'
                 ? 'content-image-row'

@@ -62,6 +62,8 @@ Your text goes here. It will appear
 next to the image.
 &lt;/leftimage&gt;</pre>
             <p>Use <code>&lt;rightimage&gt;</code> to put the image on the right side instead.</p>
+            <p>Use <code>&lt;centerimage&gt;</code> to place an image centered on the page with no text beside it:</p>
+            <pre class="help-code">&lt;centerimage src="images/photo.webp" width="400px"&gt;&lt;/centerimage&gt;</pre>
 
             <h3>Resource Links</h3>
             <p>Creates a row of styled links, useful for downloads or references.</p>

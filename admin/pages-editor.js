@@ -889,6 +889,14 @@
                                 }
                             },
                             {
+                                label: "Center",
+                                icon: '<svg class="toolbar-icon" viewBox="0 0 20 20" width="16" height="16"><line x1="1" y1="3" x2="19" y2="3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><rect x="6" y="6" width="8" height="9" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/><line x1="1" y1="18" x2="19" y2="18" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',
+                                callback: function (path, desc, width) {
+                                    // Center variant has no side text — desc is ignored
+                                    insertBlock('\n<centerimage src="images/' + path + '" width="' + (width || "250px") + '"></centerimage>\n');
+                                }
+                            },
+                            {
                                 label: "Left",
                                 icon: '<svg class="toolbar-icon" viewBox="0 0 20 20" width="16" height="16"><rect x="1" y="4" width="8" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/><line x1="12" y1="6" x2="19" y2="6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><line x1="12" y1="9" x2="19" y2="9" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><line x1="12" y1="12" x2="17" y2="12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',
                                 callback: function (path, desc, width) {
