@@ -516,7 +516,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         }
 
         // Verify theme directory exists
-        $themeDir = dirname($contentDir) . '/themes/' . $themeName;
+        $themeDir = editor_project_root() . '/themes/' . $themeName;
         if (!is_dir($themeDir)) {
             editor_error_response('Theme not found.', 404, 'activating theme ' . $themeName);
             return;
@@ -715,7 +715,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             return;
         }
 
-        $pluginsDir = dirname($contentDir) . '/plugins';
+        $pluginsDir = editor_project_root() . '/plugins';
         $file = $pluginsDir . '/' . $slug . '/Plugin.php';
         if (!is_file($file)) {
             editor_error_response('Plugin not found: ' . $slug, 404, 'installing plugin ' . $slug);
@@ -786,7 +786,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             return;
         }
 
-        $pluginsDir = dirname($contentDir) . '/plugins';
+        $pluginsDir = editor_project_root() . '/plugins';
         $file = $pluginsDir . '/' . $slug . '/Plugin.php';
         if (!is_file($file)) {
             editor_error_response('Plugin not found: ' . $slug, 404, 'getting uninstall manifest for ' . $slug);
@@ -823,7 +823,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             return;
         }
 
-        $pluginsDir = dirname($contentDir) . '/plugins';
+        $pluginsDir = editor_project_root() . '/plugins';
         $file = $pluginsDir . '/' . $slug . '/Plugin.php';
         if (!is_file($file)) {
             editor_error_response('Plugin not found: ' . $slug, 404, 'uninstalling plugin ' . $slug);
@@ -1273,7 +1273,7 @@ function handle_get_action(string $action, string $contentDir): void
             editor_error_response('Invalid theme name.', 400, 'generating theme preview token');
             return;
         }
-        $themeDir = dirname($contentDir) . '/themes/' . $themeName;
+        $themeDir = editor_project_root() . '/themes/' . $themeName;
         if (!is_dir($themeDir)) {
             editor_error_response('Theme not found.', 404, 'generating theme preview token for ' . $themeName);
             return;
@@ -1792,7 +1792,7 @@ function save_config(string $contentDir, callable $modify, string $logMessage): 
 {
     // Read config fresh from disk (not PHP's require cache) so we don't
     // overwrite changes made earlier in the same request (e.g. by plugin setup)
-    $configFile = dirname($contentDir) . '/config.php';
+    $configFile = editor_project_root() . '/config.php';
     $existing = [];
     if (is_file($configFile)) {
         $contents = file_get_contents($configFile);
