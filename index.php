@@ -343,8 +343,126 @@ if ($pageExists && $activeSlug !== null) {
 ?>
     <link rel="stylesheet" href="<?= htmlspecialchars($cssHref, ENT_QUOTES, 'UTF-8') ?>">
 <?php endforeach; ?>
-<?php if (!empty($meta['description'])): ?>
-    <meta name="description" content="<?= htmlspecialchars($meta['description'], ENT_QUOTES, 'UTF-8') ?>">
+<?php
+    // ------------------------------------------------------------------------
+    // SEO meta tags: description, canonical URL, Open Graph, and Twitter cards.
+    // Front matter fields recognized per page:
+    //   description  — meta description (also used for og: and twitter:)
+    //   og_image     — image URL for social previews (alias: image)
+    //   og_type      — Open Graph type (default "website", e.g. "article")
+    //   canonical    — explicit canonical URL override
+    // Site-level fallback for og_image can be set via $og_image in config.php.
+    // ------------------------------------------------------------------------
+    // Load the root index.md's front matter so its description and og_image
+    // can serve as site-wide fallbacks for pages that don't define their own.
+    // Skipped when the current page IS index.md — no point falling back to self.
+    $indexMeta = [];
+    if ($activeSlug !== 'index') {
+        $indexFile = $contentDir . '/index.md';
+        if (is_file($indexFile)) {
+            $indexRaw = file_get_contents($indexFile);
+            if ($indexRaw !== false) {
+                $indexMeta = MarkdownRenderer::extractMeta($indexRaw);
+            }
+        }
+    }
+
+    // Description cascade: page's own (description/desc) → root index.md's
+    // (description/desc) → auto-generated from body (the block below).
+    $rawDescription = $meta['description'] ?? $meta['desc'] ?? '';
+    if (!is_string($rawDescription) || trim($rawDescription) === '') {
+        $rawDescription = $indexMeta['description'] ?? $indexMeta['desc'] ?? '';
+    }
+    $seoDescription = is_string($rawDescription) ? trim($rawDescription) : '';
+
+    // Auto-generate a description from the rendered HTML when front matter
+    // omits one. Strips <h1>-<h6> (the page title is already in <title>),
+    // converts block-element boundaries into sentence breaks so paragraphs
+    // don't run together, strips remaining tags, decodes entities, collapses
+    // whitespace, and truncates at a word boundary near 160 chars.
+    if ($seoDescription === '') {
+        $autoBody = (string) $contentHtml;
+        $autoBody = preg_replace('#<h[1-6][^>]*>.*?</h[1-6]>#is', ' ', $autoBody);
+        $autoBody = preg_replace('#</(p|li|div|section|article|blockquote|td|tr)>#i', '. ', $autoBody);
+        $autoBody = strip_tags($autoBody);
+        $autoBody = html_entity_decode($autoBody, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $autoBody = preg_replace('/\s+/u', ' ', $autoBody);
+        $autoBody = trim($autoBody);
+
+        // Truncate to ~160 chars at the last word boundary so we never cut a
+        // word in half. The 60-char floor protects against pathological cases
+        // where the first 160 chars contain no space at all.
+        $maxLen = 160;
+        if (mb_strlen($autoBody, 'UTF-8') > $maxLen) {
+            $autoBody = mb_substr($autoBody, 0, $maxLen, 'UTF-8');
+            $lastSpace = mb_strrpos($autoBody, ' ', 0, 'UTF-8');
+            if ($lastSpace !== false && $lastSpace > 60) {
+                $autoBody = mb_substr($autoBody, 0, $lastSpace, 'UTF-8');
+            }
+            $autoBody = rtrim($autoBody, " .,;:-—\t") . '…';
+        }
+
+        $seoDescription = $autoBody;
+    }
+
+    $seoTitle = ($pageTitle !== null && $pageTitle !== '') ? (string) $pageTitle : $siteName;
+    $seoOgType = !empty($meta['og_type']) ? trim((string) $meta['og_type']) : 'website';
+
+    // Build the canonical URL. An explicit front-matter "canonical" wins. Otherwise
+    // we append the active slug to $baseHref (which already has a trailing slash).
+    // The homepage canonicalizes to $baseHref alone; 404 responses get no canonical.
+    $seoCanonical = '';
+    if (!empty($meta['canonical'])) {
+        $seoCanonical = trim((string) $meta['canonical']);
+    } elseif ($pageExists) {
+        $seoCanonical = ($activeSlug === 'index' || $activeSlug === null)
+            ? $baseHref
+            : $baseHref . ltrim($activeSlug, '/');
+    }
+
+    // Resolve og:image to an absolute URL. Cascade: page's own (og_image/image)
+    // → root index.md's (og_image/image) → site-wide $og_image in config.php.
+    // Relative paths are prefixed with $baseHref; absolute URLs pass through.
+    $rawOgImage = $meta['og_image'] ?? $meta['image'] ?? '';
+    if (!is_string($rawOgImage) || trim($rawOgImage) === '') {
+        $rawOgImage = $indexMeta['og_image'] ?? $indexMeta['image'] ?? '';
+    }
+    if (!is_string($rawOgImage) || trim($rawOgImage) === '') {
+        $rawOgImage = ConfigLoader::get('og_image', '');
+    }
+    $seoOgImage = '';
+    if (is_string($rawOgImage) && trim($rawOgImage) !== '') {
+        $rawOgImage = trim($rawOgImage);
+        $seoOgImage = preg_match('#^https?://#i', $rawOgImage)
+            ? $rawOgImage
+            : rtrim($baseHref, '/') . '/' . ltrim($rawOgImage, '/');
+    }
+?>
+<?php if ($seoDescription !== ''): ?>
+    <meta name="description" content="<?= htmlspecialchars($seoDescription, ENT_QUOTES, 'UTF-8') ?>">
+<?php endif; ?>
+<?php if ($seoCanonical !== ''): ?>
+    <link rel="canonical" href="<?= htmlspecialchars($seoCanonical, ENT_QUOTES, 'UTF-8') ?>">
+<?php endif; ?>
+    <meta property="og:site_name" content="<?= htmlspecialchars($siteName, ENT_QUOTES, 'UTF-8') ?>">
+    <meta property="og:title" content="<?= htmlspecialchars($seoTitle, ENT_QUOTES, 'UTF-8') ?>">
+<?php if ($seoDescription !== ''): ?>
+    <meta property="og:description" content="<?= htmlspecialchars($seoDescription, ENT_QUOTES, 'UTF-8') ?>">
+<?php endif; ?>
+    <meta property="og:type" content="<?= htmlspecialchars($seoOgType, ENT_QUOTES, 'UTF-8') ?>">
+<?php if ($seoCanonical !== ''): ?>
+    <meta property="og:url" content="<?= htmlspecialchars($seoCanonical, ENT_QUOTES, 'UTF-8') ?>">
+<?php endif; ?>
+<?php if ($seoOgImage !== ''): ?>
+    <meta property="og:image" content="<?= htmlspecialchars($seoOgImage, ENT_QUOTES, 'UTF-8') ?>">
+<?php endif; ?>
+    <meta name="twitter:card" content="<?= $seoOgImage !== '' ? 'summary_large_image' : 'summary' ?>">
+    <meta name="twitter:title" content="<?= htmlspecialchars($seoTitle, ENT_QUOTES, 'UTF-8') ?>">
+<?php if ($seoDescription !== ''): ?>
+    <meta name="twitter:description" content="<?= htmlspecialchars($seoDescription, ENT_QUOTES, 'UTF-8') ?>">
+<?php endif; ?>
+<?php if ($seoOgImage !== ''): ?>
+    <meta name="twitter:image" content="<?= htmlspecialchars($seoOgImage, ENT_QUOTES, 'UTF-8') ?>">
 <?php endif; ?>
 <?php
     // Injection slot before </head>: runs the active theme's head-extra.php

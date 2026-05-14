@@ -272,6 +272,12 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             editor_error_response('System files cannot be deleted.', 400, 'checking delete for ' . $resolved['relative']);
             return;
         }
+        // The root index.md is the homepage and the source of site-wide SEO
+        // fallbacks (description, og_image), so it must never be deleted.
+        if ($resolved['relative'] === 'index.md') {
+            editor_error_response('Cannot delete the home page (index.md).', 400, 'checking delete for ' . $resolved['relative']);
+            return;
+        }
         $menuRef = file_referenced_in_menu($resolved['relative']);
         if ($menuRef !== null) {
             editor_error_response(basename($resolved['relative']) . ' is in the ' . $menuRef . ' menu, so it cannot be deleted. If you really want to delete it, remove it from the menu first.', 400, 'checking delete for ' . $resolved['relative']);
@@ -1433,6 +1439,13 @@ function delete_file(array $payload, string $contentDir): void
     // Underscore-prefixed files are system files and cannot be deleted
     if (strpos(basename($resolved['relative']), '_') === 0) {
         editor_error_response('System files cannot be deleted.', 400, 'deleting ' . $resolved['relative']);
+        return;
+    }
+
+    // The root index.md is the homepage and the source of site-wide SEO
+    // fallbacks (description, og_image), so it must never be deleted.
+    if ($resolved['relative'] === 'index.md') {
+        editor_error_response('Cannot delete the home page (index.md).', 400, 'deleting ' . $resolved['relative']);
         return;
     }
 
