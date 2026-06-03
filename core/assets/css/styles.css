@@ -689,6 +689,12 @@ body.theme-dark .theme-toggle-icon--sun {
     margin-bottom: 0;
 }
 
+.main-content hr {
+    border: 0;
+    border-top: 1px solid var(--border);
+    margin: var(--spacing-lg) 0;
+}
+
 /* Feature Grid */
 .feature-grid {
     display: grid;

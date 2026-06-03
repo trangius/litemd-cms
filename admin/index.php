@@ -15,8 +15,14 @@ $pageConfigFn = function () use (&$basePath) {
     \LiteMD\Theme::initFromConfig();
     $extraCssHrefs = \LiteMD\Theme::collectCssHrefs($prefix, true);
 
+    // Cache-bust the base stylesheet by its modification time so edits to
+    // styles.css show up in the preview iframe immediately (the theme/custom
+    // CSS above is already busted via collectCssHrefs's second argument).
+    $baseCss = dirname(__DIR__) . '/core/assets/css/styles.css';
+    $baseCssVer = is_file($baseCss) ? '?v=' . filemtime($baseCss) : '';
+
     return [
-        'previewCssHref' => $prefix . '/core/assets/css/styles.css',
+        'previewCssHref' => $prefix . '/core/assets/css/styles.css' . $baseCssVer,
         'previewBaseHref' => $basePath === '' ? '/' : $basePath . '/',
         'previewExtraCssHrefs' => $extraCssHrefs,
         'previewDarkMode' => \LiteMD\Theme::isPreviewDarkMode(),
