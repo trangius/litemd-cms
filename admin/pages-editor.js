@@ -522,7 +522,14 @@
             return;
         }
 
-        const target = selectPath || state.currentPath || preferredDefaultFile(state.files);
+        // Pick the file to open. A remembered last-file (or stale URL param /
+        // currentPath) can point at a file that was since renamed or deleted, so
+        // fall back to the default whenever the requested target is not in the
+        // current file list — otherwise the get request fails on load.
+        let target = selectPath || state.currentPath || preferredDefaultFile(state.files);
+        if (target && state.files.indexOf(target) === -1) {
+            target = preferredDefaultFile(state.files);
+        }
         if (target) {
             await openFile(target, true);
             return;
