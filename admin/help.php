@@ -31,6 +31,19 @@ member: yes
                 <tr><td><code>[link text](http://example.com)</code></td><td>A clickable link</td></tr>
             </table>
 
+            <h2>Links to a Heading</h2>
+            <p>You can link straight to a heading on a page — handy for a "table of contents" at the top, or a "Return to top" link at the bottom.</p>
+            <p>First, give the heading a short name in curly braces. This name is the anchor; it must be one word with no spaces (use hyphens):</p>
+            <pre class="help-code">## Cultivating Calm {#calm}</pre>
+            <p>Then link to it by putting a <code>#</code> in front of that name:</p>
+            <pre class="help-code">[Jump to Cultivating Calm](#calm)</pre>
+            <table class="help-table">
+                <tr><td><code>{#name}</code></td><td>After a heading, gives it an anchor named <code>name</code></td></tr>
+                <tr><td><code>[text](#name)</code></td><td>A link that jumps to that heading on the same page</td></tr>
+                <tr><td><code>[text](other-page#name)</code></td><td>A link that jumps to a heading on a different page</td></tr>
+            </table>
+            <p>The heading text can be as long as you like; only the name in braces has the no-spaces rule. Headings do not get anchors automatically — you only get one when you add <code>{#name}</code> yourself.</p>
+
             <h2>Lists</h2>
             <pre class="help-code">- First item
 - Second item
