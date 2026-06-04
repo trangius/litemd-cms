@@ -15,6 +15,12 @@ $pageConfigFn = function () use (&$basePath) {
     \LiteMD\Theme::initFromConfig();
     $extraCssHrefs = \LiteMD\Theme::collectCssHrefs($prefix, true);
 
+    // Include plugin assets (e.g. glossary tooltips, gallery grid) so plugin
+    // markup renders in the preview iframe the same way as on the public site.
+    // Plugins are already registered — layout.php loads bootstrap.php first.
+    $extraCssHrefs = array_merge($extraCssHrefs, \LiteMD\Plugin::assets('css'));
+    $pluginJsSrcs = \LiteMD\Plugin::assets('js');
+
     // Cache-bust the base stylesheet by its modification time so edits to
     // styles.css show up in the preview iframe immediately (the theme/custom
     // CSS above is already busted via collectCssHrefs's second argument).
@@ -25,6 +31,7 @@ $pageConfigFn = function () use (&$basePath) {
         'previewCssHref' => $prefix . '/core/assets/css/styles.css' . $baseCssVer,
         'previewBaseHref' => $basePath === '' ? '/' : $basePath . '/',
         'previewExtraCssHrefs' => $extraCssHrefs,
+        'previewPluginJsSrcs' => $pluginJsSrcs,
         'previewDarkMode' => \LiteMD\Theme::isPreviewDarkMode(),
         'imagesBaseUrl' => $prefix . '/content/images/',
         'filesBaseUrl' => $prefix . '/content/files/',

@@ -454,11 +454,20 @@
     function renderPreview(html, title) {
         const previewTitle = title || state.currentPath || "Preview";
 
-        // Build extra <link> tags for theme and site custom CSS files
+        // Build extra <link> tags for theme, site custom, and plugin CSS files
         var extraCssLinks = "";
         if (Array.isArray(config.previewExtraCssHrefs)) {
             for (var i = 0; i < config.previewExtraCssHrefs.length; i++) {
                 extraCssLinks += "<link rel=\"stylesheet\" href=\"" + escapeHtml(config.previewExtraCssHrefs[i]) + "\">";
+            }
+        }
+
+        // Build <script> tags for plugin JS (e.g. glossary tooltips, gallery
+        // lightbox) so plugin markup behaves in the preview like on the site
+        var pluginScripts = "";
+        if (Array.isArray(config.previewPluginJsSrcs)) {
+            for (var j = 0; j < config.previewPluginJsSrcs.length; j++) {
+                pluginScripts += "<script src=\"" + escapeHtml(config.previewPluginJsSrcs[j]) + "\"><\/script>";
             }
         }
 
@@ -477,6 +486,7 @@
             "<main class=\"main-content\">",
             html || "",
             "</main>",
+            pluginScripts,
             "</body>",
             "</html>",
         ].join("");

@@ -30,6 +30,8 @@ plugins/*
 !plugins/README.md
 !plugins/gallery/
 !plugins/gallery/**
+!plugins/glossary/
+!plugins/glossary/**
 !plugins/mysql/
 !plugins/mysql/**
 !plugins/users/
