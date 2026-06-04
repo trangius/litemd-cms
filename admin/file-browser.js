@@ -59,6 +59,7 @@ function FileBrowser(config) {
     const fileAccept = config.fileAccept || "*/*";
     const showViewToggle = config.showViewToggle || false;
     const sortStorageKey = config.sortStorageKey || null;
+    const folderStorageKey = config.folderStorageKey || null;
     const moveAction = config.moveAction || null;
     const createFolderAction = config.createFolderAction || null;
     const deleteFolderAction = config.deleteFolderAction || null;
@@ -78,6 +79,18 @@ function FileBrowser(config) {
             const savedSort = localStorage.getItem(sortStorageKey);
             if (savedSort === "name" || savedSort === "modified" || savedSort === "menu") {
                 sortMode = savedSort;
+            }
+        } catch (e) {}
+    }
+
+    // Restore the last-open folder from localStorage so a refresh keeps the user
+    // in the folder they were working in. Validated against the real folder list
+    // in render() — a folder that was since deleted falls back to the root.
+    if (folderStorageKey) {
+        try {
+            const savedFolder = localStorage.getItem(folderStorageKey);
+            if (savedFolder) {
+                currentFolder = savedFolder;
             }
         } catch (e) {}
     }
@@ -619,6 +632,17 @@ function FileBrowser(config) {
     };
 
     self.render = function () {
+        // Drop a remembered folder that no longer exists (deleted or renamed
+        // out from under us) so we don't render an empty, dead breadcrumb.
+        if (currentFolder !== "" && folders.indexOf(currentFolder) === -1) {
+            currentFolder = "";
+        }
+        // Persist the current folder so a page refresh resumes here. render()
+        // runs after every navigation, create, and delete, so this one spot
+        // covers all the ways currentFolder can change.
+        if (folderStorageKey) {
+            try { localStorage.setItem(folderStorageKey, currentFolder); } catch (e) {}
+        }
         renderBreadcrumb();
         renderGrid();
     };

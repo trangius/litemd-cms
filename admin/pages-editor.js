@@ -401,6 +401,7 @@
         createFolderAction: "page-create-folder",
         deleteFolderAction: "page-delete-folder",
         sortStorageKey: config.storagePrefix + ".editor.pagesSort",
+        folderStorageKey: config.storagePrefix + ".editor.pagesFolder",
         renderFileItem: function (file, isSelected, viewMode, isActive) {
             let cls = "fb-file-item";
             if (isSelected) cls += " selected";
