@@ -159,7 +159,7 @@ function FileBrowser(config) {
             html += '<select class="fb-sort-select" data-hint="Sort order">';
             html += '<option value="name"' + (sortMode === "name" ? " selected" : "") + '>Name</option>';
             html += '<option value="modified"' + (sortMode === "modified" ? " selected" : "") + '>Modified</option>';
-            html += '<option value="menu"' + (sortMode === "menu" ? " selected" : "") + '>Menu order</option>';
+            html += '<option value="menu"' + (sortMode === "menu" ? " selected" : "") + '>Menu</option>';
             html += '</select>';
         }
 
