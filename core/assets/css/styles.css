@@ -23,6 +23,12 @@
 
     /* Transitions */
     --transition-speed: 0.3s;
+
+    /* Active menu-item highlight — a light tint of the accent over the page
+       background, so the selected sub-menu item reads clearly instead of a
+       solid accent bar. Resolves per-theme and in dark mode via the tokens. */
+    --menu-active-bg:       color-mix(in srgb, var(--primary-base) 15%, var(--background));
+    --menu-active-bg-hover: color-mix(in srgb, var(--primary-base) 24%, var(--background));
 }
 
 /* ===================================
@@ -486,15 +492,15 @@ body.theme-dark .theme-toggle-icon--sun {
 }
 
 .tree-link-wrapper .tree-link.active ~ .tree-toggle-btn {
-    background-color: var(--primary-base);
+    background-color: var(--menu-active-bg);
 }
 
 .tree-link-wrapper .tree-link.active ~ .tree-toggle-btn:hover {
-    background-color: var(--primary-dark);
+    background-color: var(--menu-active-bg-hover);
 }
 
 .tree-link-wrapper .tree-link.active ~ .tree-toggle-btn .tree-arrow {
-    color: white;
+    color: var(--primary-base);
 }
 
 .tree-toggle-btn[aria-expanded="true"] .tree-arrow {
@@ -519,13 +525,13 @@ body.theme-dark .theme-toggle-icon--sun {
 }
 
 .tree-link.active {
-    background-color: var(--primary-base);
-    color: white;
+    background-color: var(--menu-active-bg);
+    color: var(--primary-base);
     font-weight: 600;
 }
 
 .tree-link.active:hover {
-    background-color: var(--primary-dark);
+    background-color: var(--menu-active-bg-hover);
 }
 
 .tree-arrow {
@@ -539,7 +545,7 @@ body.theme-dark .theme-toggle-icon--sun {
 }
 
 .tree-link.active .tree-arrow {
-    color: white;
+    color: var(--primary-base);
 }
 
 /* Tree children (nested items) */
