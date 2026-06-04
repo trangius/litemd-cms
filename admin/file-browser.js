@@ -11,9 +11,9 @@
 //       primaryLabel:     "+ New",
 //       fileAccept:       "image/*", // only for "upload" mode
 //       showViewToggle:   false,     // show thumbs/list toggle
-//       sortStorageKey:   "key",     // show a sort dropdown (name/edited) and
-//                                    // persist the choice in localStorage
-//                                    // (files need a .modified timestamp)
+//       sortStorageKey:   "key",     // show a sort dropdown (name/modified/menu)
+//                                    // and persist the choice in localStorage
+//                                    // (files need .modified and .menuRank)
 //       moveAction:       "page-move",
 //       createFolderAction: "page-create-folder",
 //       deleteFolderAction: "page-delete-folder",
@@ -76,7 +76,7 @@ function FileBrowser(config) {
     if (sortStorageKey) {
         try {
             const savedSort = localStorage.getItem(sortStorageKey);
-            if (savedSort === "name" || savedSort === "modified") {
+            if (savedSort === "name" || savedSort === "modified" || savedSort === "menu") {
                 sortMode = savedSort;
             }
         } catch (e) {}
@@ -141,11 +141,12 @@ function FileBrowser(config) {
             html += '</button>';
         }
 
-        // Sort order dropdown (optional) — alphabetical by name, or by edited date
+        // Sort order dropdown (optional) — by name, modified date, or menu order
         if (sortStorageKey) {
             html += '<select class="fb-sort-select" data-hint="Sort order">';
             html += '<option value="name"' + (sortMode === "name" ? " selected" : "") + '>Name</option>';
             html += '<option value="modified"' + (sortMode === "modified" ? " selected" : "") + '>Modified</option>';
+            html += '<option value="menu"' + (sortMode === "menu" ? " selected" : "") + '>Menu order</option>';
             html += '</select>';
         }
 
@@ -310,12 +311,23 @@ function FileBrowser(config) {
             return a.localeCompare(b, undefined, { sensitivity: "base" });
         });
 
-        // Sort files per the active sort mode: alphabetical by name, or by
-        // modified timestamp (newest first, name as tiebreaker)
+        // Sort files per the active sort mode, always falling back to name as
+        // the tiebreaker:
+        //   "modified" — newest edit first
+        //   "menu"     — order pages appear across menus; pages in no menu
+        //                (no numeric rank) sort to the bottom, then by name
         currentFiles.sort(function (a, b) {
             if (sortMode === "modified") {
                 const diff = (b.modified || 0) - (a.modified || 0);
                 if (diff !== 0) return diff;
+            } else if (sortMode === "menu") {
+                const aHas = typeof a.menuRank === "number";
+                const bHas = typeof b.menuRank === "number";
+                if (aHas && bHas) {
+                    if (a.menuRank !== b.menuRank) return a.menuRank - b.menuRank;
+                } else if (aHas !== bHas) {
+                    return aHas ? -1 : 1;
+                }
             }
             return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
         });

@@ -512,7 +512,7 @@
         state.files = Array.isArray(response.files) ? response.files : [];
         const pageFolders = Array.isArray(response.folders) ? response.folders : [];
         const nonEmptyFolders = Array.isArray(response.nonEmptyFolders) ? response.nonEmptyFolders : [];
-        // Per-file modified timestamps, used by the "Edited" sort dropdown
+        // Per-file sort metadata (modified time + menu rank) for the sort dropdown
         const fileTimes = response.times || {};
         fileBrowser.setData(
             state.files.map(function (f) {
@@ -521,6 +521,7 @@
                     path: f,
                     name: f.split("/").pop(),
                     modified: times.modified || 0,
+                    menuRank: typeof times.menuRank === "number" ? times.menuRank : null,
                 };
             }),
             pageFolders,

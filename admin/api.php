@@ -980,13 +980,16 @@ function handle_get_action(string $action, string $contentDir): void
         // List all .md files and all subdirectories under content/
         $files = editor_list_md_files($contentDir);
 
-        // Modified timestamp per file (keyed by relative path) so the client can
-        // offer an "Edited" sort order in the page list.
+        // Per-file sort metadata (keyed by relative path): the modified time
+        // powers the "Modified" sort, and menuRank (position across all menus,
+        // or null when the page is in no menu) powers the "Menu order" sort.
+        $menuOrder = editor_build_menu_order($contentDir);
         $fileTimes = [];
         foreach ($files as $relativeFile) {
             $absoluteFile = rtrim($contentDir, '/') . '/' . $relativeFile;
             $fileTimes[$relativeFile] = [
                 'modified' => (int) (@filemtime($absoluteFile) ?: 0),
+                'menuRank' => $menuOrder[strtolower($relativeFile)] ?? null,
             ];
         }
 
@@ -1525,16 +1528,27 @@ function file_referenced_in_menu(string $relativePath): ?string
 }
 
 // ----------------------------------------------------------------------------
+// Normalize a raw menu item path to a content-relative .md path: strip any
+// leading slash and ensure a .md extension. Shared by menu membership checks
+// and menu-order building so both interpret menu paths identically.
+// ----------------------------------------------------------------------------
+function editor_normalize_menu_item_path(string $path): string
+{
+    $normalized = ltrim($path, '/');
+    if (!str_ends_with(strtolower($normalized), '.md')) {
+        $normalized .= '.md';
+    }
+    return $normalized;
+}
+
+// ----------------------------------------------------------------------------
 // Recursively check whether any item in a raw menu tree references the given
 // relative .md path. Normalizes paths before comparing.
 // ----------------------------------------------------------------------------
 function menu_items_contain_path(array $items, string $relativePath): bool
 {
     foreach ($items as $item) {
-        $itemPath = ltrim($item['path'] ?? '', '/');
-        if (!str_ends_with(strtolower($itemPath), '.md')) {
-            $itemPath .= '.md';
-        }
+        $itemPath = editor_normalize_menu_item_path($item['path'] ?? '');
         if (strcasecmp($itemPath, $relativePath) === 0) {
             return true;
         }
@@ -1543,6 +1557,52 @@ function menu_items_contain_path(array $items, string $relativePath): bool
         }
     }
     return false;
+}
+
+// ----------------------------------------------------------------------------
+// Build a map of content-relative .md path => rank reflecting the order pages
+// appear across all menus (main menu first, then sidebars alphabetically),
+// walked depth-first (parent before its children). The first occurrence of a
+// path wins. Used to offer a "Menu order" sort in the page list; pages not in
+// any menu get no entry and are listed after the menu-ordered ones. Keys are
+// lowercased so lookups match regardless of case.
+// ----------------------------------------------------------------------------
+function editor_build_menu_order(string $contentDir): array
+{
+    $order = [];
+    $rank = 0;
+    $menuDefs = MenuLoader::discoverMenus($contentDir);
+    foreach ($menuDefs as $def) {
+        $menuFile = rtrim($contentDir, '/') . '/' . ($def['file'] ?? '');
+        if (!is_file($menuFile)) {
+            continue;
+        }
+        $items = MenuLoader::parseRaw($menuFile);
+        editor_collect_menu_order($items, $order, $rank);
+    }
+    return $order;
+}
+
+// ----------------------------------------------------------------------------
+// Depth-first walk a raw menu tree, assigning each referenced .md path the next
+// rank if not seen yet. Skips placeholders (#) and external links since they
+// reference no .md file. Mutates $order (lowercased path => rank) and $rank.
+// ----------------------------------------------------------------------------
+function editor_collect_menu_order(array $items, array &$order, int &$rank): void
+{
+    foreach ($items as $item) {
+        $path = (string) ($item['path'] ?? '');
+        // Only internal markdown links get a rank — skip "#" and external URLs
+        if ($path !== '' && $path !== '#' && preg_match('/^[a-z][a-z0-9+\-.]*:\/\//i', $path) !== 1) {
+            $key = strtolower(editor_normalize_menu_item_path($path));
+            if (!isset($order[$key])) {
+                $order[$key] = $rank++;
+            }
+        }
+        if (!empty($item['children'])) {
+            editor_collect_menu_order($item['children'], $order, $rank);
+        }
+    }
 }
 
 // ----------------------------------------------------------------------------
