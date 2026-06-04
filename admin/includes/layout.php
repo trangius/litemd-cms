@@ -58,6 +58,17 @@ $editorConfig = array_merge([
     'userName' => $currentUser['username'] ?? '',
     'customTagNames' => array_values(array_unique($customTagNames)),
 ], $extraConfig);
+
+// ----------------------------------------------------------------------------
+// Append a ?v=<mtime> cache-buster to a same-directory admin asset so edits to
+// CSS/JS show up without a manual hard refresh. Mirrors the base-stylesheet
+// cache-busting in index.php. Falls back to the bare path if the file is gone.
+// ----------------------------------------------------------------------------
+$adminAsset = function (string $relPath): string {
+    $abs = __DIR__ . '/../' . $relPath;
+    $ver = is_file($abs) ? '?v=' . filemtime($abs) : '';
+    return htmlspecialchars($relPath . $ver, ENT_QUOTES, 'UTF-8');
+};
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -65,7 +76,7 @@ $editorConfig = array_merge([
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($pageTitle ?? \LiteMD\ConfigLoader::get('admin_title', 'LiteMD') . ' Editor', ENT_QUOTES, 'UTF-8') ?></title>
-    <link rel="stylesheet" href="editor.css">
+    <link rel="stylesheet" href="<?= $adminAsset('editor.css') ?>">
     <!-- Apply saved theme immediately to prevent flash of wrong theme -->
     <script>try{var t=localStorage.getItem('admin-theme');if(t==='dark')document.documentElement.setAttribute('data-theme','dark')}catch(e){}</script>
 </head>
@@ -116,9 +127,9 @@ $editorConfig = array_merge([
     <script>
         window.EDITOR_CONFIG = <?= json_encode($editorConfig, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;
     </script>
-    <script src="editor-utils.js"></script>
+    <script src="<?= $adminAsset('editor-utils.js') ?>"></script>
 <?php foreach (($pageScripts ?? []) as $script): ?>
-    <script src="<?= htmlspecialchars($script, ENT_QUOTES, 'UTF-8') ?>"<?= str_ends_with($script, '-editor.js') ? ' defer' : '' ?>></script>
+    <script src="<?= $adminAsset($script) ?>"<?= str_ends_with($script, '-editor.js') ? ' defer' : '' ?>></script>
 <?php endforeach; ?>
 <?php
     // Plugin admin JS

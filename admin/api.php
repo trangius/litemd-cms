@@ -979,6 +979,17 @@ function handle_get_action(string $action, string $contentDir): void
     if ($action === 'list') {
         // List all .md files and all subdirectories under content/
         $files = editor_list_md_files($contentDir);
+
+        // Modified timestamp per file (keyed by relative path) so the client can
+        // offer an "Edited" sort order in the page list.
+        $fileTimes = [];
+        foreach ($files as $relativeFile) {
+            $absoluteFile = rtrim($contentDir, '/') . '/' . $relativeFile;
+            $fileTimes[$relativeFile] = [
+                'modified' => (int) (@filemtime($absoluteFile) ?: 0),
+            ];
+        }
+
         $pageFolders = [];
         // Folders that hold files the page browser doesn't show (typically
         // plugin-managed data files). Reported so the client can hide the
@@ -1008,6 +1019,7 @@ function handle_get_action(string $action, string $contentDir): void
         editor_json_response([
             'ok' => true,
             'files' => $files,
+            'times' => $fileTimes,
             'folders' => $pageFolders,
             'nonEmptyFolders' => $nonEmptyFolders,
         ]);

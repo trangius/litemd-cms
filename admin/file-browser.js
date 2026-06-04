@@ -11,6 +11,9 @@
 //       primaryLabel:     "+ New",
 //       fileAccept:       "image/*", // only for "upload" mode
 //       showViewToggle:   false,     // show thumbs/list toggle
+//       sortStorageKey:   "key",     // show a sort dropdown (name/edited) and
+//                                    // persist the choice in localStorage
+//                                    // (files need a .modified timestamp)
 //       moveAction:       "page-move",
 //       createFolderAction: "page-create-folder",
 //       deleteFolderAction: "page-delete-folder",
@@ -45,6 +48,7 @@ function FileBrowser(config) {
     let activePath = null;
     let viewMode = "list";
     let uploading = false;
+    let sortMode = "name";
 
     // Config
     const containerEl = config.containerEl;
@@ -54,6 +58,7 @@ function FileBrowser(config) {
     const primaryLabel = config.primaryLabel || "+ New";
     const fileAccept = config.fileAccept || "*/*";
     const showViewToggle = config.showViewToggle || false;
+    const sortStorageKey = config.sortStorageKey || null;
     const moveAction = config.moveAction || null;
     const createFolderAction = config.createFolderAction || null;
     const deleteFolderAction = config.deleteFolderAction || null;
@@ -66,6 +71,16 @@ function FileBrowser(config) {
     const onRename = config.onRename || null;
     const onRefresh = config.onRefresh || function () {};
     const onFileMoved = config.onFileMoved || function () {};
+
+    // Restore the last-used sort order from localStorage (when persistence is enabled)
+    if (sortStorageKey) {
+        try {
+            const savedSort = localStorage.getItem(sortStorageKey);
+            if (savedSort === "name" || savedSort === "modified") {
+                sortMode = savedSort;
+            }
+        } catch (e) {}
+    }
 
     // DOM references (created in buildUI)
     let breadcrumbEl, gridEl, deleteFolderBtn, deleteBtnEl, renameBtnEl, uploadInput, hintEl;
@@ -124,6 +139,14 @@ function FileBrowser(config) {
             html += '<button type="button" class="sidebar-action-btn fb-rename-btn" data-hint="Rename" disabled>';
             html += '<svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M13.586 3.586a2 2 0 1 1 2.828 2.828l-9.5 9.5-3.5 1 1-3.5 9.172-9.172z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
             html += '</button>';
+        }
+
+        // Sort order dropdown (optional) — alphabetical by name, or by edited date
+        if (sortStorageKey) {
+            html += '<select class="fb-sort-select" data-hint="Sort order">';
+            html += '<option value="name"' + (sortMode === "name" ? " selected" : "") + '>Name</option>';
+            html += '<option value="modified"' + (sortMode === "modified" ? " selected" : "") + '>Modified</option>';
+            html += '</select>';
         }
 
         // View toggle (optional, for images)
@@ -233,6 +256,16 @@ function FileBrowser(config) {
             });
         }
 
+        // Sort dropdown — re-render the grid and remember the choice
+        const sortSelect = containerEl.querySelector('.fb-sort-select');
+        if (sortSelect) {
+            sortSelect.addEventListener('change', function () {
+                sortMode = sortSelect.value;
+                try { localStorage.setItem(sortStorageKey, sortMode); } catch (e) {}
+                renderGrid();
+            });
+        }
+
         // View toggle
         if (showViewToggle) {
             containerEl.querySelectorAll('.view-toggle-btn').forEach(function (btn) {
@@ -276,7 +309,14 @@ function FileBrowser(config) {
         const folderList = Object.keys(subfolderSet).sort(function (a, b) {
             return a.localeCompare(b, undefined, { sensitivity: "base" });
         });
+
+        // Sort files per the active sort mode: alphabetical by name, or by
+        // modified timestamp (newest first, name as tiebreaker)
         currentFiles.sort(function (a, b) {
+            if (sortMode === "modified") {
+                const diff = (b.modified || 0) - (a.modified || 0);
+                if (diff !== 0) return diff;
+            }
             return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
         });
 

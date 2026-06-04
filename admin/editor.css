@@ -1792,6 +1792,18 @@ body {
     margin-left: auto;
 }
 
+/* Sort order dropdown in the file browser toolbar */
+.fb-sort-select {
+    margin-left: auto;
+    font-size: 0.75rem;
+    padding: 0.25rem 0.3rem;
+    border: 1px solid var(--border-input);
+    border-radius: 4px;
+    background: var(--bg-surface);
+    color: #555;
+    cursor: pointer;
+}
+
 .fb-empty {
     text-align: center;
     color: var(--text-placeholder);
@@ -3116,6 +3128,7 @@ body {
 [data-theme="dark"] .sidebar-action-btn.fb-delete-folder-btn:hover,
 [data-theme="dark"] .sidebar-action-btn.fb-delete-btn:hover { background: #3b1c1c; color: #f87171; }
 [data-theme="dark"] .sidebar-action-btn.fb-rename-btn:hover { background: var(--primary-bg); color: var(--primary); }
+[data-theme="dark"] .fb-sort-select { background: var(--bg-surface); color: var(--text-muted); border-color: var(--border-input); }
 
 /* -- Modals -- */
 [data-theme="dark"] .create-modal { background: var(--bg-surface); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5); }

@@ -400,6 +400,7 @@
         moveAction: "page-move",
         createFolderAction: "page-create-folder",
         deleteFolderAction: "page-delete-folder",
+        sortStorageKey: config.storagePrefix + ".editor.pagesSort",
         renderFileItem: function (file, isSelected, viewMode, isActive) {
             let cls = "fb-file-item";
             if (isSelected) cls += " selected";
@@ -501,20 +502,39 @@
     }
 
     // ----------------------------------------------------------------------------
-    // Fetch the list of available files from the API, render the file tree,
-    // and open the specified path (or a sensible default).
+    // Fetch the file list from the API and push it into the file browser, then
+    // re-render. Refreshes the created/modified timestamps so date-based sorting
+    // reflects the latest save. Does NOT touch the open file — safe to call after
+    // a save to make the just-edited page jump to the top of an "Edited" sort.
     // ----------------------------------------------------------------------------
-    async function loadFiles(selectPath) {
+    async function refreshFileList() {
         const response = await apiGet({ action: "list" });
         state.files = Array.isArray(response.files) ? response.files : [];
         const pageFolders = Array.isArray(response.folders) ? response.folders : [];
         const nonEmptyFolders = Array.isArray(response.nonEmptyFolders) ? response.nonEmptyFolders : [];
+        // Per-file modified timestamps, used by the "Edited" sort dropdown
+        const fileTimes = response.times || {};
         fileBrowser.setData(
-            state.files.map(function (f) { return { path: f, name: f.split("/").pop() }; }),
+            state.files.map(function (f) {
+                const times = fileTimes[f] || {};
+                return {
+                    path: f,
+                    name: f.split("/").pop(),
+                    modified: times.modified || 0,
+                };
+            }),
             pageFolders,
             nonEmptyFolders
         );
         renderFileList();
+    }
+
+    // ----------------------------------------------------------------------------
+    // Fetch the list of available files from the API, render the file tree,
+    // and open the specified path (or a sensible default).
+    // ----------------------------------------------------------------------------
+    async function loadFiles(selectPath) {
+        await refreshFileList();
 
         // If the editor has unsaved changes and no specific file was requested,
         // just refresh the sidebar without reloading the file content
@@ -587,6 +607,9 @@
         if (response.unchanged) {
             return;
         }
+        // Refresh the sidebar so the saved file's modified time updates and the
+        // list re-sorts immediately (e.g. it jumps to the top under "Edited").
+        refreshFileList().catch(handleError);
         loadLogTail();
     }
 
