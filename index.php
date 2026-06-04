@@ -301,7 +301,13 @@ if ($pageExists && $activeSlug !== null) {
     <meta name="storage-prefix" content="<?= htmlspecialchars(ConfigLoader::storagePrefix(), ENT_QUOTES, 'UTF-8') ?>">
     <title><?= htmlspecialchars($documentTitle, ENT_QUOTES, 'UTF-8') ?></title>
     <base href="<?= htmlspecialchars($baseHref, ENT_QUOTES, 'UTF-8') ?>">
-    <link rel="stylesheet" href="<?= htmlspecialchars($assetPrefix . '/core/assets/css/styles.css', ENT_QUOTES, 'UTF-8') ?>">
+<?php
+    // Cache-bust the base stylesheet by its modification time so edits to
+    // styles.css show up without a manual hard refresh.
+    $baseCssFile = __DIR__ . '/core/assets/css/styles.css';
+    $baseCssVer = is_file($baseCssFile) ? '?v=' . filemtime($baseCssFile) : '';
+?>
+    <link rel="stylesheet" href="<?= htmlspecialchars($assetPrefix . '/core/assets/css/styles.css' . $baseCssVer, ENT_QUOTES, 'UTF-8') ?>">
 <?php
     // Set the active theme. All visual tokens (colors, fonts, border radius)
     // are defined in the theme's custom.css — no inline <style> emission needed.
