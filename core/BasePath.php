@@ -103,4 +103,29 @@ final class BasePath
 
         return preg_replace($patterns, $replacements, $html) ?? $html;
     }
+
+    // ----------------------------------------------------------------------------
+    // Rewrite fragment-only anchor links (href="#foo") to include the current
+    // page's URL path. The page emits a <base href> tag so that relative content
+    // URLs (e.g. images/x.png) resolve under the install subdirectory; a side
+    // effect is that a bare "#foo" link resolves against the base URL (the site
+    // root) instead of the current page, sending in-page anchors to the homepage.
+    // Prefixing each fragment link with the page path keeps the jump on-page.
+    // $pageUrlPath is the full URL path of the current page, e.g.
+    // "/litemd/course/samatha-practice/cultivating-calm-for-insight".
+    // ----------------------------------------------------------------------------
+    public static function applyFragmentLinks(string $html, string $pageUrlPath): string
+    {
+        if ($pageUrlPath === '') {
+            return $html;
+        }
+
+        // Only matches hrefs whose value starts with '#' (the quote is immediately
+        // followed by '#'), so root-relative and absolute links are left untouched.
+        return str_replace(
+            ['href="#', "href='#"],
+            ['href="' . $pageUrlPath . '#', "href='" . $pageUrlPath . '#'],
+            $html
+        );
+    }
 }

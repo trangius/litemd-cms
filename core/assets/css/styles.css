@@ -695,6 +695,14 @@ body.theme-dark .theme-toggle-icon--sun {
     margin: var(--spacing-lg) 0;
 }
 
+/* Anchor-jump offset — the site header is position: fixed, so jumping to a
+   heading via an in-page link (#section) would otherwise land it behind the
+   header. scroll-margin-top reserves the header height (plus a little gap) so
+   the target heading stops just below the header. */
+.main-content :where(h1, h2, h3, h4, h5, h6)[id] {
+    scroll-margin-top: calc(var(--header-height) + var(--spacing-sm));
+}
+
 /* Feature Grid */
 .feature-grid {
     display: grid;

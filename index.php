@@ -200,6 +200,12 @@ $meta        = $rendered['meta'] ?? $meta;
 // page_render filter so plugin-substituted HTML also gets URL rewriting.
 $contentHtml = BasePath::applyToHtml($contentHtml, $basePath);
 
+// Prefix fragment-only links (href="#foo") with the current page's URL path so
+// in-page anchors jump on this page instead of being sent to the site root by
+// the <base href> tag. Build the page path from the base path and request path.
+$pageUrlPath = rtrim($basePath, '/') . ($requestPath === '/' ? '/' : $requestPath);
+$contentHtml = BasePath::applyFragmentLinks($contentHtml, $pageUrlPath);
+
 // Determine the active slug from the resolved markdown file path and mark the
 // corresponding menu items as active in all loaded menus
 $activeSlug = null;
