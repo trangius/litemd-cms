@@ -890,10 +890,21 @@ body.theme-dark .theme-toggle-icon--sun {
         display: block;
     }
 
+    /* The course sidebar is fixed to the viewport bottom, so on a short page it
+       runs past the content and any footer, leaving the sidebar hanging below.
+       Make the page a full-height column and let the content grow, so the footer
+       is pushed to the bottom and aligns with the sidebar instead. */
+    body.has-sidebar {
+        display: flex;
+        flex-direction: column;
+        min-height: 100vh;
+    }
+
     /* Adjust main content with sidebar */
     body.has-sidebar .main-content {
         margin-left: calc(var(--sidebar-width) + var(--spacing-md));
         max-width: 960px;
+        flex: 1 0 auto;
     }
 
     /* Feature grid - 2 columns on desktop */
