@@ -1000,7 +1000,7 @@
     }
 
     // ========================================================================
-    // File History Modal — shows stored versions for the current file,
+    // Versions Modal (per-file history) — shows stored versions for the current file,
     // lets the user preview old content and restore a previous version.
     // ========================================================================
 
@@ -1018,7 +1018,7 @@
         // (× button, backdrop click, Escape)
         historyOverlay = EditorUtils.createModalOverlay({
             modalClass: "history-modal",
-            title: "File History",
+            title: "Versions",
             onClose: closeHistory,
             bodyHtml:
                 '<div class="history-list"></div>' +
@@ -1141,7 +1141,7 @@
         restoreBtn.disabled = true;
 
         // Update title
-        historyOverlay.querySelector(".modal-title").textContent = "File History \u2014 " + state.currentPath;
+        historyOverlay.querySelector(".modal-title").textContent = "Versions \u2014 " + state.currentPath;
 
         // Reset view mode to markdown and hide content until a version is selected
         historyState.viewMode = "markdown";

@@ -201,7 +201,7 @@ A short introduction to the page.
             <h2>Good to Know</h2>
             <table class="help-table">
                 <tr><td><strong>Half-finished pages</strong></td><td>A new page that is not in any menu is unreachable on the public site even after publishing — visitors have no link to it. Existing pages, though, go live as-is, so finish a rewrite (or restore the old version) before publishing</td></tr>
-                <tr><td><strong>Urgent fix mid-rewrite</strong></td><td>Open the page's History, restore the last published version, publish your urgent fix, then restore your draft from History and keep working</td></tr>
+                <tr><td><strong>Urgent fix mid-rewrite</strong></td><td>Open the page's Versions, restore the last published version, publish your urgent fix, then restore your draft from Versions and keep working</td></tr>
             </table>
 
         </div>
@@ -211,12 +211,12 @@ A short introduction to the page.
         <section class="advanced-panel" id="panel-history" hidden>
         <div class="help-content">
 
-            <h2>Page History</h2>
-            <p>Every time you save a page, the previous version is kept. The <strong>History</strong> button in the editor toolbar shows the full timeline of the open page — every save, newest first. Select a version to read it (as markdown or rendered), and <strong>Restore</strong> to bring it back. Your current version is saved to history first, so restoring never loses anything.</p>
+            <h2>Page Versions</h2>
+            <p>Every time you save a page, the previous version is kept. The <strong>Versions</strong> button in the editor toolbar shows the full timeline of the open page — every save, newest first. Select a version to read it (as markdown or rendered), and <strong>Restore</strong> to bring it back. Your current version is saved first, so restoring never loses anything.</p>
             <p>Entries marked <strong>★ Published</strong> are the exact versions that went live, with the publish message shown when you hover them.</p>
 
             <h2>Publish History</h2>
-            <p>The <strong>History</strong> tab in the top navigation lists every publish — when, by whom, with what message, and how many files were added, changed, or removed. Expand a publish to see the exact files; click a page or menu file to see precisely what changed in it, line by line.</p>
+            <p>The <strong>Publishes</strong> tab in the top navigation lists every publish — when, by whom, with what message, and how many files were added, changed, or removed. Expand a publish to see the exact files; click a page or menu file to see precisely what changed in it, line by line.</p>
 
             <h2>Restoring an Older Publish</h2>
             <p>Each publish has a <strong>Restore this version to staging</strong> button. It rewrites the staging area to match that published state — the public site is not touched. Review the result in the Preview, then press Publish to make it live. Your current staging versions are kept in each page's history, so a restore is never destructive.</p>
