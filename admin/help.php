@@ -13,6 +13,7 @@ $pageContent = function () {
             </button>
             <div class="scroll-track">
                 <button class="advanced-tab is-active" data-tab="writing">Writing</button>
+                <button class="advanced-tab" data-tab="menus">Menus</button>
                 <button class="advanced-tab" data-tab="tags">Special Tags</button>
                 <button class="advanced-tab" data-tab="publishing">Publishing</button>
                 <button class="advanced-tab" data-tab="history">History &amp; Trash</button>
@@ -83,6 +84,38 @@ submenu: course
             <h2>Horizontal Line</h2>
             <pre class="help-code">---</pre>
             <p>(Three dashes on their own line, with a blank line above — not inside the settings block)</p>
+
+        </div>
+        </section>
+
+        <!-- Menus: the main menu, sub menus (sidebars), and the submenu front matter -->
+        <section class="advanced-panel" id="panel-menus" hidden>
+        <div class="help-content">
+
+            <h2>The Main Menu</h2>
+            <p>The site's top navigation bar comes from the <strong>main</strong> menu. Edit it on the <strong>Menus</strong> tab: press <strong>New menu item</strong>, pick a page, and it appears in the navigation. Select an item in the tree to change its title or remove it. Changes save automatically.</p>
+            <p>Items can be nested: <strong>Move In</strong> makes the selected item a child of the item above it, <strong>Move Out</strong> lifts it back out, and <strong>Move Up / Move Down</strong> reorder it. In the main menu, child items appear as a dropdown under their parent.</p>
+
+            <h2>Sub Menus (Sidebars)</h2>
+            <p>A sub menu is a separate menu shown as a sidebar on the left — useful for a section with many pages, like a course or a documentation area.</p>
+            <p>To create one, press the <strong>&#x22EE;</strong> button next to the menu selector and choose <strong>New sub menu</strong>. Give it a short lowercase name (e.g. <code>course</code>) — that name is the menu's <em>key</em>. Then switch to it in the selector and add pages exactly like in the main menu.</p>
+
+            <h2>Showing a Sub Menu on a Page</h2>
+            <p>Pages have no sidebar by default. A page opts in by naming the menu's key in the settings block at the very top of its markdown:</p>
+            <pre class="help-code">---
+title: Week 1
+submenu: course
+---</pre>
+            <p>Add that line to every page that should show the sidebar — usually all the pages in that section. A page without it shows no sidebar, even if the page is listed in the sub menu.</p>
+
+            <h2>Good to Know</h2>
+            <table class="help-table">
+                <tr><td><strong>Menu titles</strong></td><td>The title in the menu is separate from the page's own title — keep menu titles short</td></tr>
+                <tr><td><strong>One menu per page</strong></td><td>The add dialog hides pages that are already in a menu. Tick "Show pages already in menus" to add a page in more than one place</td></tr>
+                <tr><td><strong>Protected pages</strong></td><td>A page that is in a menu cannot be deleted or moved to another folder — remove it from the menu first</td></tr>
+                <tr><td><strong>Deleting a sub menu</strong></td><td>The <strong>&#x22EE;</strong> button also has <strong>Delete sub menu</strong>. The main menu cannot be deleted</td></tr>
+                <tr><td><strong>On phones</strong></td><td>All menus move into the &#9776; panel; a sub menu slides in as its own view there</td></tr>
+            </table>
 
         </div>
         </section>
