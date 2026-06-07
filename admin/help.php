@@ -1,24 +1,46 @@
 <?php
 $pageTitle = 'Editor Help';
-$pageDesc = 'A quick guide to writing and formatting pages.';
+$pageDesc = 'A quick guide to writing pages, publishing, and recovering old versions.';
 $activeTab = 'help';
-$pageScripts = [];
+$pageScripts = ['help.js'];
 
 $pageContent = function () {
 ?>
+        <!-- Sub-tab navigation — same structure and classes as the Advanced page -->
+        <nav class="advanced-tabs" aria-label="Help sections">
+            <button type="button" class="scroll-arrow scroll-arrow--left" aria-label="Scroll left" hidden>
+                <svg width="12" height="12" viewBox="0 0 12 12"><path d="M8 2L4 6l4 4" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>
+            </button>
+            <div class="scroll-track">
+                <button class="advanced-tab is-active" data-tab="writing">Writing</button>
+                <button class="advanced-tab" data-tab="tags">Special Tags</button>
+                <button class="advanced-tab" data-tab="publishing">Publishing</button>
+                <button class="advanced-tab" data-tab="history">History &amp; Trash</button>
+            </div>
+            <button type="button" class="scroll-arrow scroll-arrow--right" aria-label="Scroll right" hidden>
+                <svg width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>
+            </button>
+        </nav>
+
+        <!-- Writing: page settings and markdown formatting -->
+        <section class="advanced-panel" id="panel-writing">
         <div class="help-content">
+
+            <h2>Creating a Page</h2>
+            <p>On the <strong>Pages</strong> tab, the new-page button at the top of the file list creates a page. The file name becomes the page's address — <code>about-us.md</code> is shown at <code>/about-us</code>.</p>
+            <p>A new page is not linked from anywhere yet. To put it in the navigation, open the <strong>Menus</strong> tab, press <strong>New menu item</strong>, and pick the page.</p>
 
             <h2>Page Settings</h2>
             <p>Every page can start with a settings block at the very top. It looks like this:</p>
             <pre class="help-code">---
 title: My Page Title
-sidebar: auto
-member: yes
+submenu: course
 ---</pre>
             <table class="help-table">
                 <tr><td><strong>title</strong></td><td>The name shown in the browser tab</td></tr>
                 <tr><td><strong>submenu</strong></td><td>Which sidebar menu to show. Use a menu key (e.g. <code>course</code>). Default is no sidebar</td></tr>
-                <tr><td><strong>member</strong></td><td>Set to <code>yes</code> to make the page visible only to logged-in members</td></tr>
+                <tr><td><strong>description</strong></td><td>Short text shown by search engines and social shares. If omitted, one is generated from the page content</td></tr>
+                <tr><td><strong>member</strong></td><td>Set to <code>yes</code> to make the page visible only to logged-in members (needs the Users plugin)</td></tr>
             </table>
 
             <h2>Text Formatting</h2>
@@ -53,11 +75,21 @@ member: yes
 2. Another item</pre>
 
             <h2>Images</h2>
+            <p>The image button in the editor toolbar lets you upload or pick an image and inserts the code for you. This is what it looks like:</p>
             <pre class="help-code">![description](images/photo.webp)</pre>
+            <p>Add <code>:300px</code> or <code>:50%</code> after the file name to set the image width:</p>
+            <pre class="help-code">![description](images/photo.webp:300px)</pre>
 
             <h2>Horizontal Line</h2>
             <pre class="help-code">---</pre>
             <p>(Three dashes on their own line, with a blank line above — not inside the settings block)</p>
+
+        </div>
+        </section>
+
+        <!-- Special tags: layout extras beyond normal markdown -->
+        <section class="advanced-panel" id="panel-tags" hidden>
+        <div class="help-content">
 
             <h2>Special Tags</h2>
             <p>These are extras that go beyond normal formatting.</p>
@@ -102,14 +134,68 @@ Description of the second module.
 &lt;/cards&gt;</pre>
 
             <h3>Hero Section</h3>
-            <p>Automatically created when your page starts with a <code># Heading</code>. The heading and the text right below it become a centered hero banner.</p>
-            <p>You can also create one manually anywhere:</p>
+            <p>Turns a heading and the text below it into a centered banner — usually at the top of a page:</p>
             <pre class="help-code">&lt;hero&gt;
 # Welcome
 A short introduction to the page.
 &lt;/hero&gt;</pre>
 
         </div>
+        </section>
+
+        <!-- Publishing: staging, preview, and making changes public -->
+        <section class="advanced-panel" id="panel-publishing" hidden>
+        <div class="help-content">
+
+            <h2>Drafts and the Public Site</h2>
+            <p>Nothing you do in the editor is visible to visitors. Every save, upload, and menu change lands in a <strong>staging area</strong> — a private working copy of the whole site. The public site only changes when you press <strong>Publish</strong>.</p>
+            <p>That means you can edit freely: rewrite a page over several days, try things out, change menus around — visitors keep seeing the last published version until you decide the new state is ready.</p>
+
+            <h2>Preview</h2>
+            <p>The <strong>Preview</strong> button (top right) opens the staged site in a new tab, exactly as it will look when published — same menus, same images, same theme. An orange bar at the top reminds you that you are looking at the preview, with a link to compare against the public site.</p>
+            <p>Only logged-in editors can see the preview. Visitors who guess the address are sent to the login page.</p>
+
+            <h2>Publish</h2>
+            <p>The <strong>Publish</strong> button (top right) shows everything that differs from the public site before anything happens:</p>
+            <table class="help-table">
+                <tr><td><strong style="color:#15653f">+</strong></td><td>New files that will be added</td></tr>
+                <tr><td><strong style="color:#92400e">~</strong></td><td>Changed files that will be updated</td></tr>
+                <tr><td><strong style="color:#b42318">−</strong></td><td>Files that will be removed from the public site</td></tr>
+            </table>
+            <p>You can add a short message describing the publish — it is saved in the publish history, so future-you knows what "fixed the course pages" was about. Then everything goes live at once: what you saw in the preview is exactly what visitors get.</p>
+            <p>If there is nothing to publish, the button offers a <em>re-sync</em> instead, which double-checks that the public site matches the last publish.</p>
+
+            <h2>Good to Know</h2>
+            <table class="help-table">
+                <tr><td><strong>Half-finished pages</strong></td><td>A new page that is not in any menu is unreachable on the public site even after publishing — visitors have no link to it. Existing pages, though, go live as-is, so finish a rewrite (or restore the old version) before publishing</td></tr>
+                <tr><td><strong>Urgent fix mid-rewrite</strong></td><td>Open the page's History, restore the last published version, publish your urgent fix, then restore your draft from History and keep working</td></tr>
+            </table>
+
+        </div>
+        </section>
+
+        <!-- History: per-page versions, publish history, rollback, trash -->
+        <section class="advanced-panel" id="panel-history" hidden>
+        <div class="help-content">
+
+            <h2>Page History</h2>
+            <p>Every time you save a page, the previous version is kept. The <strong>History</strong> button in the editor toolbar shows the full timeline of the open page — every save, newest first. Select a version to read it (as markdown or rendered), and <strong>Restore</strong> to bring it back. Your current version is saved to history first, so restoring never loses anything.</p>
+            <p>Entries marked <strong>★ Published</strong> are the exact versions that went live, with the publish message shown when you hover them.</p>
+
+            <h2>Publish History</h2>
+            <p>The <strong>History</strong> tab in the top navigation lists every publish — when, by whom, with what message, and how many files were added, changed, or removed. Expand a publish to see the exact files; click a page or menu file to see precisely what changed in it, line by line.</p>
+
+            <h2>Restoring an Older Publish</h2>
+            <p>Each publish has a <strong>Restore this version to staging</strong> button. It rewrites the staging area to match that published state — the public site is not touched. Review the result in the Preview, then press Publish to make it live. Your current staging versions are kept in each page's history, so a restore is never destructive.</p>
+
+            <h2>Deleted Files</h2>
+            <p>Deleting a page (or an image or file) removes it from the site, but its content is kept. The <strong>Deleted files</strong> button at the bottom of the page list opens the trash: everything deleted, newest first, each with a <strong>Restore</strong> button that puts the file back where it was.</p>
+
+            <h2>How Many Versions Are Kept?</h2>
+            <p>Every version is kept unless a limit is set under Advanced → Max Versions (the limit is per file; -1 means unlimited). Published versions are never thrown away, no matter how old.</p>
+
+        </div>
+        </section>
 <?php };
 
 require __DIR__ . '/includes/layout.php';
