@@ -409,6 +409,7 @@
             return '<div class="' + cls + '" data-path="' + escapeHtml(file.path) + '">'
                 + '<svg class="fb-file-icon" width="14" height="14" viewBox="0 0 20 20"><path d="M4 3h8l4 4v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 3v4h4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>'
                 + '<span class="fb-file-name">' + escapeHtml(file.name) + '</span>'
+                + EditorUtils.unpublishedDot(file)
                 + '</div>';
         },
         onFileClick: function (file) {
@@ -533,6 +534,7 @@
                     name: f.split("/").pop(),
                     modified: times.modified || 0,
                     menuRank: typeof times.menuRank === "number" ? times.menuRank : null,
+                    published: times.published,
                 };
             }),
             pageFolders,

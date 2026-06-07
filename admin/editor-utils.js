@@ -510,6 +510,17 @@
     }
 
     // ----------------------------------------------------------------------------
+    // Small amber dot marking a file whose staging content is not what the
+    // last publish put live. Returns "" for published files (and for listings
+    // that carry no publish state at all).
+    // ----------------------------------------------------------------------------
+    function unpublishedDot(file) {
+        return file.published === false
+            ? '<span class="fb-unpub-dot" title="Not published yet"></span>'
+            : "";
+    }
+
+    // ----------------------------------------------------------------------------
     // Render a file list item with a document icon. Used by the files editor
     // and the media picker's list view for non-image files.
     // ----------------------------------------------------------------------------
@@ -520,19 +531,22 @@
         return '<div class="' + cls + '" data-path="' + escapeHtml(file.path) + '">'
             + '<svg class="fb-file-icon" width="14" height="14" viewBox="0 0 20 20"><path d="M4 3h8l4 4v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 3v4h4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>'
             + '<span class="fb-file-name">' + escapeHtml(file.name) + '</span>'
+            + unpublishedDot(file)
             + '<span class="fb-file-size">' + formatSize(file.size) + '</span>'
             + '</div>';
     }
 
     // ----------------------------------------------------------------------------
     // Render an image thumbnail item. Used by the images editor and the media
-    // picker when showing thumbnails.
+    // picker when showing thumbnails. The unpublished dot floats over the
+    // thumbnail's top-right corner (positioned via CSS).
     // ----------------------------------------------------------------------------
     function renderThumbItem(file, isSelected, isActive, baseUrl) {
         var cls = "image-thumb-item";
         if (isSelected) cls += " selected";
         if (isActive) cls += " active";
         return '<div class="' + cls + '" data-path="' + escapeHtml(file.path) + '">'
+            + unpublishedDot(file)
             + '<img src="' + escapeHtml(baseUrl + file.path) + '" alt="' + escapeHtml(file.name) + '" loading="lazy">'
             + '<span class="image-thumb-name">' + escapeHtml(file.name) + '</span>'
             + '</div>';
@@ -794,6 +808,7 @@
         deleteMediaWithCheck: deleteMediaWithCheck,
         renameMediaFile: renameMediaFile,
         uploadMedia: uploadMedia,
+        unpublishedDot: unpublishedDot,
         renderDocListItem: renderDocListItem,
         renderThumbItem: renderThumbItem,
         bindModalClose: bindModalClose,

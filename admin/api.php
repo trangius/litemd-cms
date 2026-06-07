@@ -1064,16 +1064,19 @@ function handle_get_action(string $action, string $contentDir): void
         // List all .md files and all subdirectories under content/
         $files = editor_list_md_files($contentDir);
 
-        // Per-file sort metadata (keyed by relative path): the modified time
-        // powers the "Modified" sort, and menuRank (position across all menus,
-        // or null when the page is in no menu) powers the "Menu order" sort.
+        // Per-file metadata (keyed by relative path): the modified time
+        // powers the "Modified" sort, menuRank (position across all menus,
+        // or null when the page is in no menu) powers the "Menu order" sort,
+        // and published marks pages whose content is live on the public site.
         $menuOrder = editor_build_menu_order($contentDir);
+        $publishedFiles = publish_last_manifest()['files'] ?? [];
         $fileTimes = [];
         foreach ($files as $relativeFile) {
             $absoluteFile = rtrim($contentDir, '/') . '/' . $relativeFile;
             $fileTimes[$relativeFile] = [
                 'modified' => (int) (@filemtime($absoluteFile) ?: 0),
                 'menuRank' => $menuOrder[strtolower($relativeFile)] ?? null,
+                'published' => file_is_published($absoluteFile, $relativeFile, $publishedFiles),
             ];
         }
 

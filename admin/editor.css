@@ -1614,6 +1614,7 @@ body {
 }
 
 .image-thumb-item {
+    position: relative; /* anchor for the unpublished dot overlay */
     cursor: pointer;
     border: 2px solid transparent;
     border-radius: 4px;
@@ -1763,6 +1764,24 @@ body {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+/* Amber dot on files whose staging content is not yet published */
+.fb-unpub-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--warning-text);
+    flex-shrink: 0;
+    display: inline-block;
+}
+
+/* In thumbnail view the dot floats over the image's top-right corner */
+.image-thumb-item .fb-unpub-dot {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    box-shadow: 0 0 0 2px var(--bg-surface);
 }
 
 .editor-file-list {

@@ -108,6 +108,37 @@ function publish_referenced_hashes(): array
 }
 
 // ----------------------------------------------------------------------------
+// Check whether a single staging file's current content is what the last
+// publish put live — the cheap per-file complement to publish_changes(),
+// which hashes the whole staging tree. Exact but cheap: a missing manifest
+// entry, missing public copy, or size mismatch means unpublished; an mtime at
+// or before the public copy's means untouched since the publish snapshot
+// (every editor write bumps the staging mtime past the publish-time copy).
+// Only a file touched after the publish with an unchanged size needs an
+// actual hash comparison — so large media files are normally never hashed.
+// $publishedFiles is the last manifest's path => hash map, loaded once by
+// the caller.
+// ----------------------------------------------------------------------------
+function file_is_published(string $absolute, string $relative, array $publishedFiles): bool
+{
+    $manifestHash = $publishedFiles[$relative] ?? null;
+    if ($manifestHash === null) {
+        return false;
+    }
+    $publicFile = \LiteMD\Content::publicDir() . '/' . $relative;
+    if (!is_file($publicFile)) {
+        return false;
+    }
+    if (filesize($absolute) !== filesize($publicFile)) {
+        return false;
+    }
+    if ((filemtime($absolute) ?: 0) <= (filemtime($publicFile) ?: 0)) {
+        return true;
+    }
+    return sha1_file($absolute) === $manifestHash;
+}
+
+// ----------------------------------------------------------------------------
 // Compute added/modified/deleted lists between the last manifest's files and
 // a fresh staging scan. Returns ['added' => [], 'modified' => [], 'deleted' => []].
 // ----------------------------------------------------------------------------

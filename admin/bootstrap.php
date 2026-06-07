@@ -573,7 +573,9 @@ function editor_list_md_files(string $contentDir): array
 
 // ----------------------------------------------------------------------------
 // List all files and folders under a media subdirectory (e.g. images, files).
-// Optionally filters by allowed extensions. Returns ['files' => [...], 'folders' => [...]].
+// Optionally filters by allowed extensions. Each file carries a 'published'
+// flag so the browsers can mark unpublished changes.
+// Returns ['files' => [...], 'folders' => [...]].
 // ----------------------------------------------------------------------------
 function editor_list_media_dir(string $contentDir, string $subdir, ?array $allowedExts = null): array
 {
@@ -583,6 +585,9 @@ function editor_list_media_dir(string $contentDir, string $subdir, ?array $allow
     if (!is_dir($baseDir)) {
         return ['files' => $files, 'folders' => $folders];
     }
+
+    // Last publish state, loaded once for the whole listing
+    $publishedFiles = publish_last_manifest()['files'] ?? [];
 
     $prefixLen = strlen(rtrim($baseDir, '/')) + 1;
     $iterator = new RecursiveIteratorIterator(
@@ -605,6 +610,7 @@ function editor_list_media_dir(string $contentDir, string $subdir, ?array $allow
             'name' => $item->getBasename(),
             'size' => $item->getSize(),
             'modified' => date(DATE_ATOM, $item->getMTime()),
+            'published' => file_is_published($absolute, $subdir . '/' . $relative, $publishedFiles),
         ];
     }
 

@@ -30,6 +30,7 @@
             return '<div class="' + listCls + '" data-path="' + escapeHtml(file.path) + '">'
                 + '<svg class="fb-file-icon" width="14" height="14" viewBox="0 0 20 20"><rect x="2" y="4" width="16" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="7" cy="9" r="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2 14l4-4 3 3 4-5 5 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>'
                 + '<span class="fb-file-name">' + escapeHtml(file.name) + '</span>'
+                + EditorUtils.unpublishedDot(file)
                 + '<span class="fb-file-size">' + formatSize(file.size) + '</span>'
                 + '</div>';
         },

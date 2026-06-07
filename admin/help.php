@@ -183,6 +183,7 @@ A short introduction to the page.
             <h2>Drafts and the Public Site</h2>
             <p>Nothing you do in the editor is visible to visitors. Every save, upload, and menu change lands in a <strong>staging area</strong> — a private working copy of the whole site. The public site only changes when you press <strong>Publish</strong>.</p>
             <p>That means you can edit freely: rewrite a page over several days, try things out, change menus around — visitors keep seeing the last published version until you decide the new state is ready.</p>
+            <p>Pages, images, and files with changes that are not yet public show a small amber dot in the file lists.</p>
 
             <h2>Preview</h2>
             <p>The <strong>Preview</strong> button (top right) opens the staged site in a new tab, exactly as it will look when published — same menus, same images, same theme. An orange bar at the top reminds you that you are looking at the preview, with a link to compare against the public site.</p>
