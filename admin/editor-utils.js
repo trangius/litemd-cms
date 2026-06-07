@@ -633,12 +633,16 @@
     }
 
     // ----------------------------------------------------------------------------
-    // Render one changed-file line for the publish list. kind is "added",
-    // "modified", or "deleted" — it picks the badge character and color class.
+    // Render one changed-file line. kind is "added", "modified", or "deleted" —
+    // it picks the badge character and color class. With clickable=true the
+    // line carries data attributes and a hover style so a page can attach a
+    // click handler (the publish history page opens diffs this way). Used by
+    // the publish modal and the publish history page.
     // ----------------------------------------------------------------------------
-    function publishListLine(kind, path) {
+    function renderChangeLine(kind, path, clickable) {
         var badge = { added: "+", modified: "~", deleted: "−" }[kind];
-        return '<div class="publish-item publish-item--' + kind + '">'
+        return '<div class="publish-item publish-item--' + kind + (clickable ? ' publish-item--clickable' : '') + '"'
+            + (clickable ? ' data-kind="' + escapeHtml(kind) + '" data-path="' + escapeHtml(path) + '"' : '') + '>'
             + '<span class="publish-item-badge">' + badge + '</span>'
             + '<span class="publish-item-path">' + escapeHtml(path) + '</span>'
             + '</div>';
@@ -704,9 +708,9 @@
         }
 
         var html = "";
-        c.added.forEach(function (p) { html += publishListLine("added", p); });
-        c.modified.forEach(function (p) { html += publishListLine("modified", p); });
-        c.deleted.forEach(function (p) { html += publishListLine("deleted", p); });
+        c.added.forEach(function (p) { html += renderChangeLine("added", p); });
+        c.modified.forEach(function (p) { html += renderChangeLine("modified", p); });
+        c.deleted.forEach(function (p) { html += renderChangeLine("deleted", p); });
         listEl.innerHTML = html;
 
         confirmBtn.textContent = "Publish " + total + " change" + (total === 1 ? "" : "s");
@@ -794,6 +798,7 @@
         renderThumbItem: renderThumbItem,
         bindModalClose: bindModalClose,
         createModalOverlay: createModalOverlay,
+        renderChangeLine: renderChangeLine,
         renderPasswordInput: renderPasswordInput,
         initTabSwitcher: initTabSwitcher,
         initScrollableNav: initScrollableNav,

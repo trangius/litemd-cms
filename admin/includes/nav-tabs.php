@@ -32,6 +32,10 @@ return [
         'label' => 'Files',
         'icon'  => '<path d="M4 3h8l4 4v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 3v4h4" fill="none" stroke="currentColor" stroke-width="1.5"/>',
     ],
+    'publishes' => [
+        'label' => 'History',
+        'icon'  => '<circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 6v4l3 2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',
+    ],
     'advanced' => [
         'label' => 'Advanced',
         'role'  => 'admin',

@@ -3413,3 +3413,164 @@ body {
 .publish-result-link:hover {
     text-decoration: underline;
 }
+
+/* ===================================
+   Publish History Page
+   =================================== */
+/* The editor shell is a 100vh flex column — the list takes the remaining
+   height (flex: 1) and scrolls itself, so the LOG bar sits at the bottom
+   of the viewport like on the other admin pages */
+.publishes-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    width: 100%;
+    max-width: 900px;
+    padding: 0 1rem 1rem;
+    box-sizing: border-box;
+}
+
+.publish-row {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    margin-bottom: 0.5rem;
+    background: var(--bg-surface);
+}
+
+/* Whole header is one button so the row is keyboard-expandable */
+.publish-row-head {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+    width: 100%;
+    padding: 0.6rem 0.85rem;
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 0.9rem;
+    text-align: left;
+}
+
+.publish-row-head:hover {
+    background: var(--bg-raised);
+}
+
+.publish-row-toggle {
+    color: var(--text-muted);
+    flex-shrink: 0;
+    width: 1em;
+}
+
+.publish-row-date {
+    font-weight: 600;
+    color: var(--text-strong);
+    flex-shrink: 0;
+}
+
+.publish-row-author {
+    color: var(--text-muted);
+    flex-shrink: 0;
+}
+
+.publish-row-message {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-muted);
+    font-style: italic;
+}
+
+.publish-row-counts {
+    display: flex;
+    gap: 0.4rem;
+    flex-shrink: 0;
+    font-family: monospace;
+    font-weight: 700;
+    font-size: 0.82rem;
+}
+
+.publish-count--added { color: var(--success-text); }
+.publish-count--modified { color: var(--warning-text); }
+.publish-count--deleted { color: var(--danger-text); }
+
+.publish-row-body {
+    padding: 0 0.85rem 0.75rem;
+}
+
+.publish-row-files {
+    max-height: 40vh;
+}
+
+.publish-item--clickable {
+    cursor: pointer;
+}
+
+.publish-item--clickable:hover {
+    background: var(--bg-raised);
+}
+
+.publish-row-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 0.6rem;
+}
+
+/* ===================================
+   Diff Modal
+   =================================== */
+.diff-modal {
+    width: 900px;
+    max-width: 95vw;
+}
+
+.diff-body {
+    max-height: 65vh;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    margin-bottom: 0.75rem;
+    font-family: monospace;
+    font-size: 0.82rem;
+    line-height: 1.45;
+}
+
+.diff-line {
+    display: flex;
+    gap: 0.5rem;
+    padding: 0 0.6rem;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.diff-line-marker {
+    flex-shrink: 0;
+    width: 1em;
+    font-weight: 700;
+    user-select: none;
+}
+
+.diff-line--add { background: #e7f6ec; color: #15653f; }
+.diff-line--del { background: #fdeceb; color: #b42318; }
+.diff-line--ctx { color: var(--text-muted); }
+
+[data-theme="dark"] .diff-line--add { background: #11301f; color: #6ee7a0; }
+[data-theme="dark"] .diff-line--del { background: #3a1a1a; color: #f88; }
+
+/* Event tags in the File History modal (★ Published, deleted, …) */
+.history-item-tag {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 0.05rem 0.5rem;
+    margin-left: 0.6rem;
+    flex-shrink: 0;
+}
+
+.history-item-tag--publish {
+    color: var(--success-text);
+    border-color: currentColor;
+}

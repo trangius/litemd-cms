@@ -1174,11 +1174,24 @@
             return;
         }
 
+        // Published checkpoints get a star badge (with the publish message as
+        // tooltip); deletes and rollbacks get a plain tag so the timeline
+        // reads at a glance
         let html = "";
         for (let i = 0; i < historyState.versions.length; i++) {
             const v = historyState.versions[i];
+            let badge = "";
+            if (v.event === "publish") {
+                badge = '<span class="history-item-tag history-item-tag--publish"'
+                    + (v.message ? ' title="' + escapeHtml(v.message) + '"' : "") + '>★ Published</span>';
+            } else if (v.event === "delete") {
+                badge = '<span class="history-item-tag">deleted</span>';
+            } else if (v.event === "rollback") {
+                badge = '<span class="history-item-tag">before restore</span>';
+            }
             html += '<div class="history-item" data-hash="' + escapeHtml(v.hash) + '">'
                 + '<span class="history-item-date">' + escapeHtml(v.date) + '</span>'
+                + badge
                 + '<span class="history-item-size">' + formatSize(v.size) + '</span>'
                 + '</div>';
         }

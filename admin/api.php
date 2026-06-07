@@ -371,6 +371,27 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         return;
     }
 
+    // Restore a published state into staging (public stays untouched). The
+    // admin reviews the result in the staging preview and publishes when happy.
+    if ($action === 'publish-rollback') {
+        $manifest = publish_get_manifest((string) ($payload['id'] ?? ''));
+        if ($manifest === null) {
+            editor_error_response('Publish not found.', 404, 'rolling back');
+            return;
+        }
+
+        $result = publish_rollback($manifest);
+        if (!$result['ok']) {
+            editor_error_response('Some files could not be restored: ' . implode(', ', array_slice($result['failed'], 0, 5)), 500, 'rolling back to ' . $manifest['id']);
+            return;
+        }
+
+        editor_log('Restored staging to publish ' . $manifest['id']
+            . ' (' . $result['restored'] . ' restored, ' . $result['deleted'] . ' deleted)');
+        editor_json_response($result);
+        return;
+    }
+
     // Media folder/file actions — images and files share the same logic
     foreach (['image' => 'images', 'file' => 'files'] as $prefix => $subdir) {
         if ($action === $prefix . '-create-folder') { editor_create_media_folder($contentDir, $subdir, (string) ($payload['path'] ?? '')); return; }
@@ -1154,17 +1175,40 @@ function handle_get_action(string $action, string $contentDir): void
             return;
         }
 
-        // Journal entries are stored oldest first; reverse for newest-first display
-        $entries = array_reverse(history_journal_entries($resolved['relative']));
+        // One timeline per page: journal entries (saves/deletes/rollbacks)
+        // merged with publish checkpoints — the file's content at each publish,
+        // which the journal alone wouldn't hold (it records pre-change
+        // versions, so the version that went live may never appear in it).
         $versions = [];
-        foreach ($entries as $entry) {
+        foreach (history_journal_entries($resolved['relative']) as $entry) {
             $versions[] = [
                 'hash'  => $entry['hash'],
+                'ts'    => (int) ($entry['ts'] ?? 0),
                 'date'  => date('Y-m-d H:i:s', (int) ($entry['ts'] ?? 0)),
                 'size'  => (int) ($entry['size'] ?? 0),
                 'event' => (string) ($entry['event'] ?? 'save'),
             ];
         }
+        foreach (publish_list_manifests() as $manifest) {
+            $hash = $manifest['files'][$resolved['relative']] ?? null;
+            if ($hash === null) {
+                continue;
+            }
+            $blobPath = history_blob_path($hash);
+            $versions[] = [
+                'hash'    => $hash,
+                'ts'      => (int) ($manifest['ts'] ?? 0),
+                'date'    => date('Y-m-d H:i:s', (int) ($manifest['ts'] ?? 0)),
+                'size'    => is_file($blobPath) ? (int) filesize($blobPath) : 0,
+                'event'   => 'publish',
+                'message' => (string) ($manifest['message'] ?? ''),
+            ];
+        }
+
+        // Newest first across both sources
+        usort($versions, function ($a, $b) {
+            return $b['ts'] - $a['ts'];
+        });
 
         editor_json_response([
             'ok' => true,
@@ -1187,6 +1231,80 @@ function handle_get_action(string $action, string $contentDir): void
             'hash' => $hash,
             'content' => $content,
         ]);
+        return;
+    }
+
+    // List all publishes, newest first, with per-publish change counts.
+    // Used by the publish history page.
+    if ($action === 'publish-list') {
+        $list = [];
+        foreach (array_reverse(publish_list_manifests()) as $m) {
+            $c = $m['changes'] ?? [];
+            $list[] = [
+                'id'      => $m['id'] ?? '',
+                'ts'      => $m['ts'] ?? 0,
+                'date'    => date('Y-m-d H:i:s', (int) ($m['ts'] ?? 0)),
+                'author'  => $m['author'] ?? '',
+                'message' => $m['message'] ?? '',
+                'total'   => count($m['files'] ?? []),
+                'counts'  => [
+                    'added'    => count($c['added'] ?? []),
+                    'modified' => count($c['modified'] ?? []),
+                    'deleted'  => count($c['deleted'] ?? []),
+                ],
+            ];
+        }
+        editor_json_response(['ok' => true, 'publishes' => $list]);
+        return;
+    }
+
+    // Return one publish's full change lists (added/modified/deleted paths).
+    // Used when a history row is expanded.
+    if ($action === 'publish-get') {
+        $manifest = publish_get_manifest((string) ($_GET['id'] ?? ''));
+        if ($manifest === null) {
+            editor_error_response('Publish not found.', 404, 'getting publish');
+            return;
+        }
+        editor_json_response([
+            'ok'      => true,
+            'id'      => $manifest['id'],
+            'changes' => $manifest['changes'] ?? ['added' => [], 'modified' => [], 'deleted' => []],
+        ]);
+        return;
+    }
+
+    // Diff one file between a publish and its predecessor. Only text formats
+    // are diffed; everything else is reported as binary.
+    if ($action === 'publish-diff') {
+        $manifest = publish_get_manifest((string) ($_GET['id'] ?? ''));
+        if ($manifest === null) {
+            editor_error_response('Publish not found.', 404, 'diffing publish');
+            return;
+        }
+        $path = (string) ($_GET['path'] ?? '');
+        $previous = publish_previous_manifest($manifest['id']);
+
+        $newHash = $manifest['files'][$path] ?? null;
+        $oldHash = $previous['files'][$path] ?? null;
+        if ($newHash === null && $oldHash === null) {
+            editor_error_response('File not part of this publish.', 404, 'diffing publish');
+            return;
+        }
+
+        // Only diff known text formats — images and other media are binary
+        $textExtensions = ['md', 'menu', 'txt', 'json', 'css', 'js', 'svg', 'html'];
+        $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+        if (!in_array($ext, $textExtensions, true)) {
+            editor_json_response(['ok' => true, 'path' => $path, 'binary' => true]);
+            return;
+        }
+
+        $rows = publish_text_diff(
+            $oldHash !== null ? history_get_blob($oldHash) : null,
+            $newHash !== null ? history_get_blob($newHash) : null
+        );
+        editor_json_response(['ok' => true, 'path' => $path, 'binary' => false, 'rows' => $rows]);
         return;
     }
 

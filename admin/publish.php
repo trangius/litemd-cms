@@ -156,14 +156,7 @@ function publish_sync_public(array $staged): bool
         if (is_file($target) && sha1_file($target) === $hash) {
             continue;
         }
-        $targetDir = dirname($target);
-        if (!is_dir($targetDir) && !mkdir($targetDir, 0775, true) && !is_dir($targetDir)) {
-            $ok = false;
-            continue;
-        }
-        $tmpPath = $targetDir . '/.' . basename($target) . '.tmp-' . unique_token(8);
-        if (!copy($stagingDir . '/' . $relative, $tmpPath) || !rename($tmpPath, $target)) {
-            @unlink($tmpPath);
+        if (!publish_install_file($stagingDir . '/' . $relative, $target)) {
             $ok = false;
         }
     }
@@ -190,17 +183,227 @@ function publish_sync_public(array $staged): bool
         }
     }
 
-    // Remove emptied directories, walking up until a non-empty parent
-    foreach (array_keys($dirsToCheck) as $dir) {
-        while ($dir !== $publicDir && is_dir($dir) && count(scandir($dir) ?: ['.', '..']) === 2) {
+    publish_remove_empty_dirs($publicDir, array_keys($dirsToCheck));
+
+    return $ok;
+}
+
+// ----------------------------------------------------------------------------
+// Install a file at a target path: create parent directories, copy to a temp
+// name, and rename into place so readers never see a partial file. Shared by
+// the public sync (copying from staging) and rollback (copying from the blob
+// store).
+// ----------------------------------------------------------------------------
+function publish_install_file(string $sourceAbs, string $targetAbs): bool
+{
+    $targetDir = dirname($targetAbs);
+    if (!is_dir($targetDir) && !mkdir($targetDir, 0775, true) && !is_dir($targetDir)) {
+        return false;
+    }
+    $tmpPath = $targetDir . '/.' . basename($targetAbs) . '.tmp-' . unique_token(8);
+    if (!copy($sourceAbs, $tmpPath) || !rename($tmpPath, $targetAbs)) {
+        @unlink($tmpPath);
+        return false;
+    }
+    return true;
+}
+
+// ----------------------------------------------------------------------------
+// Remove directories left empty after deletions, walking each one up until a
+// non-empty parent or the base directory. Shared by the public sync and rollback.
+// ----------------------------------------------------------------------------
+function publish_remove_empty_dirs(string $baseDir, array $dirs): void
+{
+    foreach ($dirs as $dir) {
+        while ($dir !== $baseDir && is_dir($dir) && count(scandir($dir) ?: ['.', '..']) === 2) {
             if (!rmdir($dir)) {
                 break;
             }
             $dir = dirname($dir);
         }
     }
+}
 
-    return $ok;
+// ----------------------------------------------------------------------------
+// Look up a single publish manifest by id. The id is validated against the
+// timestamp format publish_run() generates, so it can never traverse paths.
+// ----------------------------------------------------------------------------
+function publish_get_manifest(string $id): ?array
+{
+    if (preg_match('/^\d{8}-\d{6}(-\d+)?$/', $id) !== 1) {
+        return null;
+    }
+    $file = publish_manifests_dir() . '/' . $id . '.json';
+    if (!is_file($file)) {
+        return null;
+    }
+    $raw = file_get_contents($file);
+    $data = $raw !== false ? json_decode($raw, true) : null;
+    return (is_array($data) && isset($data['files'])) ? $data : null;
+}
+
+// ----------------------------------------------------------------------------
+// Return the manifest published immediately before the given one, or null if
+// it was the first publish. Used to diff a publish against its predecessor.
+// ----------------------------------------------------------------------------
+function publish_previous_manifest(string $id): ?array
+{
+    $previous = null;
+    foreach (publish_list_manifests() as $manifest) {
+        if (($manifest['id'] ?? '') === $id) {
+            return $previous;
+        }
+        $previous = $manifest;
+    }
+    return null;
+}
+
+// ----------------------------------------------------------------------------
+// Line-based diff between two text versions (null = file absent on that
+// side). Returns rows of ['t' => 'ctx'|'add'|'del', 's' => line]. Uses an
+// LCS table on the changed middle (common prefix/suffix trimmed first);
+// falls back to whole-block del/add when the middle is too large for the
+// O(n*m) table to be reasonable.
+// ----------------------------------------------------------------------------
+function publish_text_diff(?string $old, ?string $new): array
+{
+    $a = $old === null ? [] : explode("\n", $old);
+    $b = $new === null ? [] : explode("\n", $new);
+
+    // Trim the common prefix and suffix so the LCS table only covers the
+    // actually-changed middle section
+    $start = 0;
+    $maxStart = min(count($a), count($b));
+    while ($start < $maxStart && $a[$start] === $b[$start]) {
+        $start++;
+    }
+    $endA = count($a);
+    $endB = count($b);
+    while ($endA > $start && $endB > $start && $a[$endA - 1] === $b[$endB - 1]) {
+        $endA--;
+        $endB--;
+    }
+
+    $rows = [];
+    for ($i = 0; $i < $start; $i++) {
+        $rows[] = ['t' => 'ctx', 's' => $a[$i]];
+    }
+
+    $midA = array_slice($a, $start, $endA - $start);
+    $midB = array_slice($b, $start, $endB - $start);
+    $n = count($midA);
+    $m = count($midB);
+
+    if ($n * $m > 250000) {
+        // Middle too large for the DP table — coarse but correct fallback
+        foreach ($midA as $line) {
+            $rows[] = ['t' => 'del', 's' => $line];
+        }
+        foreach ($midB as $line) {
+            $rows[] = ['t' => 'add', 's' => $line];
+        }
+    } elseif ($n > 0 || $m > 0) {
+        // Build the LCS length table, then backtrack to emit diff rows
+        $lcs = array_fill(0, $n + 1, array_fill(0, $m + 1, 0));
+        for ($i = $n - 1; $i >= 0; $i--) {
+            for ($j = $m - 1; $j >= 0; $j--) {
+                $lcs[$i][$j] = $midA[$i] === $midB[$j]
+                    ? $lcs[$i + 1][$j + 1] + 1
+                    : max($lcs[$i + 1][$j], $lcs[$i][$j + 1]);
+            }
+        }
+        $i = 0;
+        $j = 0;
+        while ($i < $n && $j < $m) {
+            if ($midA[$i] === $midB[$j]) {
+                $rows[] = ['t' => 'ctx', 's' => $midA[$i]];
+                $i++;
+                $j++;
+            } elseif ($lcs[$i + 1][$j] >= $lcs[$i][$j + 1]) {
+                $rows[] = ['t' => 'del', 's' => $midA[$i]];
+                $i++;
+            } else {
+                $rows[] = ['t' => 'add', 's' => $midB[$j]];
+                $j++;
+            }
+        }
+        for (; $i < $n; $i++) {
+            $rows[] = ['t' => 'del', 's' => $midA[$i]];
+        }
+        for (; $j < $m; $j++) {
+            $rows[] = ['t' => 'add', 's' => $midB[$j]];
+        }
+    }
+
+    for ($i = $endA; $i < count($a); $i++) {
+        $rows[] = ['t' => 'ctx', 's' => $a[$i]];
+    }
+
+    return $rows;
+}
+
+// ----------------------------------------------------------------------------
+// Restore a published state into the staging tree: overwrite files that
+// differ, delete staging files the manifest doesn't contain, and record every
+// overwritten or deleted file in the version store first so nothing is lost.
+// The public tree is NOT touched — the admin reviews the restored staging in
+// the preview and publishes when satisfied. Returns a summary array.
+// ----------------------------------------------------------------------------
+function publish_rollback(array $manifest): array
+{
+    $stagingDir = rtrim(\LiteMD\Content::stagingDir(), '/');
+    $target = $manifest['files'] ?? [];
+    $current = publish_scan_staging();
+    $restored = 0;
+    $deleted = 0;
+    $failed = [];
+
+    // Write files that are missing or differ from the published state
+    foreach ($target as $relative => $hash) {
+        if (($current[$relative] ?? null) === $hash) {
+            continue;
+        }
+        $blobPath = history_blob_path($hash);
+        if (!is_file($blobPath)) {
+            $failed[] = $relative;
+            continue;
+        }
+        $absolute = $stagingDir . '/' . $relative;
+        // Record the current staging version before overwriting
+        if (is_file($absolute) && history_record($absolute, $relative, 'rollback') === null) {
+            $failed[] = $relative;
+            continue;
+        }
+        if (!publish_install_file($blobPath, $absolute)) {
+            $failed[] = $relative;
+            continue;
+        }
+        $restored++;
+    }
+
+    // Delete staging files that did not exist in the published state
+    $dirsToCheck = [];
+    foreach ($current as $relative => $hash) {
+        if (isset($target[$relative])) {
+            continue;
+        }
+        $absolute = $stagingDir . '/' . $relative;
+        if (history_record($absolute, $relative, 'delete') === null || !unlink($absolute)) {
+            $failed[] = $relative;
+            continue;
+        }
+        $dirsToCheck[dirname($absolute)] = true;
+        $deleted++;
+    }
+
+    publish_remove_empty_dirs($stagingDir, array_keys($dirsToCheck));
+
+    return [
+        'ok'       => empty($failed),
+        'restored' => $restored,
+        'deleted'  => $deleted,
+        'failed'   => $failed,
+    ];
 }
 
 // ----------------------------------------------------------------------------
