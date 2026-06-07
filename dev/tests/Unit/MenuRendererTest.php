@@ -106,12 +106,13 @@ final class MenuRendererTest extends TestCase
     }
 
     // ----------------------------------------------------------------------------
-    // Member-only items should display a lock icon SVG.
+    // Items flagged 'locked' (set by plugins via the menu_items filter, e.g.
+    // the users plugin for member-only pages) should display a lock icon SVG.
     // ----------------------------------------------------------------------------
-    public function test_renderHeaderMenu_adds_lock_icon_for_memberOnly(): void
+    public function test_renderHeaderMenu_adds_lock_icon_for_locked_item(): void
     {
         $items = [
-            $this->makeItem(['title' => 'Members', 'memberOnly' => true]),
+            $this->makeItem(['title' => 'Members', 'locked' => true]),
         ];
 
         $html = MenuRenderer::renderHeaderMenu($items);
@@ -243,10 +244,10 @@ final class MenuRendererTest extends TestCase
     // ----------------------------------------------------------------------------
     // A member-only item should contain the lock icon SVG before the title text.
     // ----------------------------------------------------------------------------
-    public function test_titleWithLock_adds_icon_for_memberOnly_item(): void
+    public function test_titleWithLock_adds_icon_for_locked_item(): void
     {
         $items = [
-            $this->makeItem(['title' => 'Members Area', 'memberOnly' => true]),
+            $this->makeItem(['title' => 'Members Area', 'locked' => true]),
         ];
 
         $html = MenuRenderer::renderHeaderMenu($items);
@@ -256,12 +257,12 @@ final class MenuRendererTest extends TestCase
     }
 
     // ----------------------------------------------------------------------------
-    // The lock icon should also appear in tree menu rendering for member items.
+    // The lock icon should also appear in tree menu rendering for locked items.
     // ----------------------------------------------------------------------------
     public function test_titleWithLock_in_tree_menu(): void
     {
         $items = [
-            $this->makeItem(['title' => 'Private', 'memberOnly' => true]),
+            $this->makeItem(['title' => 'Private', 'locked' => true]),
         ];
 
         $html = MenuRenderer::renderTreeMenu($items);
@@ -271,7 +272,7 @@ final class MenuRendererTest extends TestCase
     }
 
     // ----------------------------------------------------------------------------
-    // Member-only child items inside a dropdown should also show the lock icon.
+    // Locked child items inside a dropdown should also show the lock icon.
     // ----------------------------------------------------------------------------
     public function test_titleWithLock_on_child_in_dropdown(): void
     {
@@ -279,8 +280,8 @@ final class MenuRendererTest extends TestCase
             $this->makeItem([
                 'title' => 'Parent',
                 'children' => [
-                    $this->makeItem(['title' => 'Locked Child', 'memberOnly' => true]),
-                    $this->makeItem(['title' => 'Open Child', 'memberOnly' => false]),
+                    $this->makeItem(['title' => 'Locked Child', 'locked' => true]),
+                    $this->makeItem(['title' => 'Open Child', 'locked' => false]),
                 ],
             ]),
         ];

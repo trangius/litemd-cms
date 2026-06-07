@@ -404,54 +404,9 @@ final class MenuLoaderTest extends TestCase
         $this->assertTrue($menu[0]['isActive']);
     }
 
-    // ========================================================================
-    // markMemberOnly() tests
-    // ========================================================================
-
-    public function test_markMemberOnly_flags_member_pages(): void
-    {
-        // Create a .md file with member: yes front matter
-        file_put_contents($this->tmpDir . '/members.md', "---\ntitle: Members Only\nmember: yes\n---\nContent");
-
-        $items = [
-            ['title' => 'Members', 'slug' => 'members', 'mdPath' => 'members.md', 'children' => []],
-        ];
-
-        MenuLoader::markMemberOnly($items, $this->tmpDir);
-        $this->assertTrue($items[0]['memberOnly']);
-    }
-
-    public function test_markMemberOnly_does_not_flag_non_member_pages(): void
-    {
-        file_put_contents($this->tmpDir . '/public.md', "---\ntitle: Public\n---\nContent");
-
-        $items = [
-            ['title' => 'Public', 'slug' => 'public', 'mdPath' => 'public.md', 'children' => []],
-        ];
-
-        MenuLoader::markMemberOnly($items, $this->tmpDir);
-        $this->assertFalse($items[0]['memberOnly']);
-    }
-
-    public function test_markMemberOnly_handles_missing_md_files(): void
-    {
-        $items = [
-            ['title' => 'Ghost', 'slug' => 'ghost', 'mdPath' => 'ghost.md', 'children' => []],
-        ];
-
-        MenuLoader::markMemberOnly($items, $this->tmpDir);
-        $this->assertFalse($items[0]['memberOnly']);
-    }
-
-    public function test_markMemberOnly_handles_null_mdPath(): void
-    {
-        $items = [
-            ['title' => 'External', 'slug' => null, 'mdPath' => null, 'children' => []],
-        ];
-
-        MenuLoader::markMemberOnly($items, $this->tmpDir);
-        $this->assertFalse($items[0]['memberOnly']);
-    }
+    // NOTE: member-only tagging moved out of MenuLoader into the users
+    // plugin's 'menu_items' filter (which sets the generic 'locked' flag).
+    // Its tests live in Unit/Plugins/UsersPluginMenuLockTest.php.
 
     // ========================================================================
     // findBySlug() tests

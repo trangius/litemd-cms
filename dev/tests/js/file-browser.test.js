@@ -167,6 +167,10 @@ describe("FileBrowser folder navigation", () => {
     test("navigateTo changes current folder", () => {
         const onRefresh = jest.fn();
         const browser = createBrowser({ onRefresh });
+        // Folders must be registered via setData before navigating — render()
+        // drops a current folder that is not in the known folder list (that is
+        // how a remembered-but-deleted folder falls back to the root)
+        browser.setData([], ["subfolder"]);
         browser.navigateTo("subfolder");
         expect(browser.getCurrentFolder()).toBe("subfolder");
     });
@@ -197,8 +201,8 @@ describe("FileBrowser delete folder button", () => {
             deleteFolderAction: "delete-folder",
             onRefresh: jest.fn(),
         });
+        browser.setData([], ["sub"]);
         browser.navigateTo("sub");
-        browser.setData([], []);
         browser.render();
         const btn = container.querySelector(".fb-delete-folder-btn");
         expect(btn.hidden).toBe(false);
@@ -270,8 +274,8 @@ describe("FileBrowser breadcrumb rendering", () => {
 
     test("breadcrumb shows root and subfolder name in subfolder", () => {
         const browser = createBrowser({ rootLabel: "content", onRefresh: jest.fn() });
+        browser.setData([], ["docs"]);
         browser.navigateTo("docs");
-        browser.setData([], []);
         browser.render();
 
         const container = document.getElementById("test-browser");
@@ -286,8 +290,8 @@ describe("FileBrowser breadcrumb rendering", () => {
 
     test("breadcrumb shows full path for nested subfolder", () => {
         const browser = createBrowser({ rootLabel: "content", onRefresh: jest.fn() });
+        browser.setData([], ["docs", "docs/api", "docs/api/v2"]);
         browser.navigateTo("docs/api/v2");
-        browser.setData([], []);
         browser.render();
 
         const container = document.getElementById("test-browser");
@@ -304,8 +308,8 @@ describe("FileBrowser breadcrumb rendering", () => {
     test("clicking breadcrumb root navigates back to root", () => {
         const onRefresh = jest.fn();
         const browser = createBrowser({ rootLabel: "content", onRefresh });
+        browser.setData([], ["docs"]);
         browser.navigateTo("docs");
-        browser.setData([], []);
         browser.render();
 
         const container = document.getElementById("test-browser");
@@ -317,8 +321,8 @@ describe("FileBrowser breadcrumb rendering", () => {
 
     test("breadcrumb separator exists between items", () => {
         const browser = createBrowser({ rootLabel: "content", onRefresh: jest.fn() });
+        browser.setData([], ["docs"]);
         browser.navigateTo("docs");
-        browser.setData([], []);
         browser.render();
 
         const container = document.getElementById("test-browser");
@@ -420,8 +424,8 @@ describe("FileBrowser folder click navigation", () => {
 
         // Navigate to "docs" — folders must use full paths because
         // getCurrentContents() filters by prefix to find subfolders
+        browser.setData([], ["docs", "docs/api"]);
         browser.navigateTo("docs");
-        browser.setData([], ["docs/api"]);
         browser.render();
 
         const container = document.getElementById("test-browser");
@@ -438,8 +442,8 @@ describe("FileBrowser folder click navigation", () => {
 describe("FileBrowser parent (..) navigation", () => {
     test("parent item is shown in subfolders", () => {
         const browser = createBrowser({ onRefresh: jest.fn() });
+        browser.setData([], ["docs"]);
         browser.navigateTo("docs");
-        browser.setData([], []);
         browser.render();
 
         const container = document.getElementById("test-browser");
@@ -461,8 +465,8 @@ describe("FileBrowser parent (..) navigation", () => {
     test("clicking parent (..) navigates to parent folder", () => {
         const onRefresh = jest.fn();
         const browser = createBrowser({ onRefresh });
+        browser.setData([], ["docs", "docs/api"]);
         browser.navigateTo("docs/api");
-        browser.setData([], []);
         browser.render();
 
         const container = document.getElementById("test-browser");
@@ -475,8 +479,8 @@ describe("FileBrowser parent (..) navigation", () => {
     test("clicking parent (..) from one-deep folder returns to root", () => {
         const onRefresh = jest.fn();
         const browser = createBrowser({ onRefresh });
+        browser.setData([], ["docs"]);
         browser.navigateTo("docs");
-        browser.setData([], []);
         browser.render();
 
         const container = document.getElementById("test-browser");
