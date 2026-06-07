@@ -507,9 +507,25 @@ function FileBrowser(config) {
                     const path = el.getAttribute("data-path");
                     const paths = (selectedPaths.indexOf(path) !== -1 && selectedPaths.length > 1) ? selectedPaths : [path];
                     e.dataTransfer.setData("text/plain", JSON.stringify(paths));
-                    el.classList.add("dragging");
+                    // Multi-selection drags get a custom ghost listing every
+                    // dragged file, and fade all selected rows — not just the
+                    // one under the cursor
+                    if (paths.length > 1) {
+                        setMultiDragImage(e, paths);
+                        fileElements.forEach(function (other) {
+                            if (paths.indexOf(other.getAttribute("data-path")) !== -1) {
+                                other.classList.add("dragging");
+                            }
+                        });
+                    } else {
+                        el.classList.add("dragging");
+                    }
                 });
-                el.addEventListener("dragend", function () { el.classList.remove("dragging"); });
+                el.addEventListener("dragend", function () {
+                    gridEl.querySelectorAll(".dragging").forEach(function (other) {
+                        other.classList.remove("dragging");
+                    });
+                });
             });
 
             gridEl.querySelectorAll(".fb-folder-item, .fb-parent-item").forEach(function (el) {
@@ -537,6 +553,33 @@ function FileBrowser(config) {
                 });
             });
         }
+    }
+
+    // ----------------------------------------------------------------------------
+    // Build a temporary drag image listing the dragged file names (first five,
+    // then "… and N more"), so a multi-selection drag shows everything being
+    // moved instead of just the row under the cursor. setDragImage needs the
+    // element rendered in the DOM, so it is parked off-screen and removed on
+    // the next tick (the browser snapshots it synchronously).
+    // ----------------------------------------------------------------------------
+    function setMultiDragImage(e, paths) {
+        if (!e.dataTransfer || typeof e.dataTransfer.setDragImage !== "function") return;
+
+        const maxNames = 5;
+        let html = "";
+        paths.slice(0, maxNames).forEach(function (p) {
+            html += '<div class="fb-drag-ghost-row">' + escapeHtml(p.split("/").pop()) + '</div>';
+        });
+        if (paths.length > maxNames) {
+            html += '<div class="fb-drag-ghost-row fb-drag-ghost-more">… and ' + (paths.length - maxNames) + ' more</div>';
+        }
+
+        const ghost = document.createElement("div");
+        ghost.className = "fb-drag-ghost";
+        ghost.innerHTML = html;
+        document.body.appendChild(ghost);
+        e.dataTransfer.setDragImage(ghost, 12, 12);
+        setTimeout(function () { ghost.remove(); }, 0);
     }
 
     async function moveFiles(paths, destFolder) {

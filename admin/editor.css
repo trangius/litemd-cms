@@ -1857,6 +1857,32 @@ body {
     opacity: 0.4;
 }
 
+/* Drag image for multi-selection drags: a small card listing the dragged
+   file names. Parked off-screen — the browser snapshots it for the ghost. */
+.fb-drag-ghost {
+    position: absolute;
+    top: -1000px;
+    left: -1000px;
+    max-width: 260px;
+    padding: 0.35rem 0.6rem;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-input);
+    border-radius: 4px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    font-size: 0.85rem;
+    color: var(--text-strong);
+}
+
+.fb-drag-ghost-row {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.fb-drag-ghost-more {
+    color: var(--text-muted);
+}
+
 .image-folder-item.drop-target,
 .image-parent-item.drop-target {
     background: var(--primary-bg);
