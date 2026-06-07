@@ -30,6 +30,7 @@ $pageContent = function () {
             <h2>Creating a Page</h2>
             <p>On the <strong>Pages</strong> tab, the new-page button at the top of the file list creates a page. The file name becomes the page's address — <code>about-us.md</code> is shown at <code>/about-us</code>.</p>
             <p>A new page is not linked from anywhere yet. To put it in the navigation, open the <strong>Menus</strong> tab, press <strong>New menu item</strong>, and pick the page.</p>
+            <p>To organise pages into folders, use the new-folder button, then drag pages onto a folder — or select pages (and folders) and use the <strong>Move selected</strong> button to send them anywhere. Folders work the same way under the Images and Files tabs.</p>
 
             <h2>Page Settings</h2>
             <p>Every page can start with a settings block at the very top. It looks like this:</p>

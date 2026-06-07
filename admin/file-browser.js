@@ -65,6 +65,7 @@ function FileBrowser(config) {
     const folderStorageKey = config.folderStorageKey || null;
     const moveAction = config.moveAction || null;
     const moveFolderAction = config.moveFolderAction || null;
+    const showMoveButton = config.moveButton || false;
     const createFolderAction = config.createFolderAction || null;
     const deleteFolderAction = config.deleteFolderAction || null;
     const onFolderMoved = config.onFolderMoved || function () {};
@@ -101,7 +102,7 @@ function FileBrowser(config) {
     }
 
     // DOM references (created in buildUI)
-    let breadcrumbEl, gridEl, deleteFolderBtn, deleteBtnEl, renameBtnEl, uploadInput, hintEl;
+    let breadcrumbEl, gridEl, deleteFolderBtn, deleteBtnEl, renameBtnEl, moveBtnEl, uploadInput, hintEl;
 
     const folderSvgSmall = '<svg width="14" height="14" viewBox="0 0 20 20"><path d="M2 5a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
 
@@ -160,13 +161,12 @@ function FileBrowser(config) {
             html += '</button>';
         }
 
-        // Sort order dropdown (optional) — by name, modified date, or menu order
-        if (sortStorageKey) {
-            html += '<select class="fb-sort-select" data-hint="Sort order">';
-            html += '<option value="name"' + (sortMode === "name" ? " selected" : "") + '>Name</option>';
-            html += '<option value="modified"' + (sortMode === "modified" ? " selected" : "") + '>Modified</option>';
-            html += '<option value="menu"' + (sortMode === "menu" ? " selected" : "") + '>Menu</option>';
-            html += '</select>';
+        // Move-selected button (opens a folder picker to move the selection
+        // anywhere in the tree). Disabled until something is selected.
+        if (showMoveButton && moveAction) {
+            html += '<button type="button" class="sidebar-action-btn fb-move-btn" data-hint="Move selected" disabled>';
+            html += '<svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M10 16H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h4l2 2h6a1 1 0 0 1 1 1v2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 14h7M14 11l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+            html += '</button>';
         }
 
         // View toggle (optional, for images)
@@ -182,8 +182,19 @@ function FileBrowser(config) {
         // Hint bar — shows data-hint text on hover, sits below the toolbar
         html += '<div class="fb-toolbar-hint"></div>';
 
-        // Breadcrumb
+        // Breadcrumb row: the path on the left, the sort dropdown (when
+        // enabled) on the right. The sort control lives here, not in the icon
+        // toolbar, so the toolbar stays on one line.
+        html += '<div class="fb-breadcrumb-row">';
         html += '<div class="fb-breadcrumb images-breadcrumb"></div>';
+        if (sortStorageKey) {
+            html += '<select class="fb-sort-select" data-hint="Sort order">';
+            html += '<option value="name"' + (sortMode === "name" ? " selected" : "") + '>Name</option>';
+            html += '<option value="modified"' + (sortMode === "modified" ? " selected" : "") + '>Modified</option>';
+            html += '<option value="menu"' + (sortMode === "menu" ? " selected" : "") + '>Menu</option>';
+            html += '</select>';
+        }
+        html += '</div>';
 
         // Grid
         html += '<div class="fb-grid editor-file-list"></div>';
@@ -196,6 +207,7 @@ function FileBrowser(config) {
         deleteFolderBtn = containerEl.querySelector('.fb-delete-folder-btn');
         deleteBtnEl = containerEl.querySelector('.fb-delete-btn');
         renameBtnEl = containerEl.querySelector('.fb-rename-btn');
+        moveBtnEl = containerEl.querySelector('.fb-move-btn');
         uploadInput = containerEl.querySelector('.fb-upload-input');
         hintEl = containerEl.querySelector('.fb-toolbar-hint');
 
@@ -273,6 +285,12 @@ function FileBrowser(config) {
                 if (selectedPaths.length === 1) {
                     onRename(selectedPaths[0]);
                 }
+            });
+        }
+
+        if (moveBtnEl) {
+            moveBtnEl.addEventListener('click', function () {
+                openMovePicker();
             });
         }
 
@@ -419,6 +437,13 @@ function FileBrowser(config) {
         if (renameBtnEl) {
             renameBtnEl.hidden = contents.files.length === 0;
             renameBtnEl.disabled = visibleSelected.length !== 1 || selectedFolders.length !== 0;
+        }
+
+        // Move-selected mirrors delete: shown unless the folder is empty,
+        // enabled only when something is selected
+        if (moveBtnEl) {
+            moveBtnEl.hidden = contents.files.length === 0 && contents.folders.length === 0;
+            moveBtnEl.disabled = visibleSelected.length === 0 && selectedFolders.length === 0;
         }
 
         // Set grid class for view mode
@@ -712,6 +737,124 @@ function FileBrowser(config) {
 
         self.clearSelection();
         onRefresh();
+    }
+
+    // ========================================================================
+    // Move-selected picker — a modal folder tree for moving the current
+    // selection anywhere in the hierarchy, not just to a visible folder.
+    // ========================================================================
+    let moveOverlay = null;
+    // Snapshot of what is being moved and from where, captured when the modal
+    // opens (the live selection is cleared once the move runs)
+    let moveSnapshot = null;
+    let movePickerDest = null;   // chosen destination folder ("" = root)
+
+    // ----------------------------------------------------------------------------
+    // Create the move-picker modal once and reuse it.
+    // ----------------------------------------------------------------------------
+    function ensureMoveModal() {
+        if (moveOverlay) return;
+        moveOverlay = window.EditorUtils.createModalOverlay({
+            title: "Move to…",
+            onClose: closeMovePicker,
+            bodyHtml:
+                '<div class="create-modal-tree fb-move-tree"></div>' +
+                '<p class="create-modal-hint fb-move-hint"></p>' +
+                '<div class="create-modal-actions">' +
+                    '<button type="button" class="create-modal-btn fb-move-cancel">Cancel</button>' +
+                    '<button type="button" class="create-modal-btn create-modal-btn-primary fb-move-confirm" disabled>Move here</button>' +
+                '</div>',
+        });
+        moveOverlay.querySelector(".fb-move-cancel").addEventListener("click", closeMovePicker);
+        moveOverlay.querySelector(".fb-move-confirm").addEventListener("click", confirmMovePicker);
+
+        // Pick a destination row (ignored for disabled rows)
+        moveOverlay.querySelector(".fb-move-tree").addEventListener("click", function (e) {
+            const row = e.target.closest(".create-folder-item");
+            if (!row || row.getAttribute("aria-disabled") === "true") return;
+            movePickerDest = row.getAttribute("data-folder");
+            moveOverlay.querySelectorAll(".create-folder-item").forEach(function (r) {
+                r.classList.toggle("selected", r === row);
+            });
+            moveOverlay.querySelector(".fb-move-confirm").disabled = false;
+        });
+    }
+
+    function closeMovePicker() {
+        if (moveOverlay) moveOverlay.hidden = true;
+        moveSnapshot = null;
+        movePickerDest = null;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Open the picker for the current selection. All selected items share the
+    // current folder as their parent (selection is cleared on navigation), so
+    // the current folder is offered as the "current location" and disabled —
+    // along with every selected folder and its subtree (can't move into self).
+    // ----------------------------------------------------------------------------
+    function openMovePicker() {
+        const files = selectedPaths.slice();
+        const folders = selectedFolders.slice();
+        if (files.length === 0 && folders.length === 0) return;
+
+        ensureMoveModal();
+        moveSnapshot = { files: files, folders: folders, from: currentFolder };
+        movePickerDest = null;
+
+        const total = files.length + folders.length;
+        moveOverlay.querySelector(".modal-title").textContent =
+            "Move " + total + " item" + (total === 1 ? "" : "s") + " to…";
+        moveOverlay.querySelector(".fb-move-confirm").disabled = true;
+        moveOverlay.querySelector(".fb-move-hint").textContent = "";
+
+        renderMoveTree();
+        moveOverlay.hidden = false;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Render the destination folder tree: the root plus every folder, indented
+    // by depth. Disables the items' current folder and any selected folder /
+    // its descendants.
+    // ----------------------------------------------------------------------------
+    function renderMoveTree() {
+        const movingFolders = moveSnapshot.folders;
+        function isBlocked(folder) {
+            if (folder === moveSnapshot.from) return "current location";
+            for (let i = 0; i < movingFolders.length; i++) {
+                if (folder === movingFolders[i] || folder.indexOf(movingFolders[i] + "/") === 0) {
+                    return "can't move into itself";
+                }
+            }
+            return null;
+        }
+        function row(folder, label, depth) {
+            const note = isBlocked(folder);
+            const cls = "create-folder-item" + (note ? " is-disabled" : "");
+            return '<div class="' + cls + '" data-folder="' + escapeHtml(folder) + '"'
+                + (note ? ' aria-disabled="true"' : '')
+                + ' style="padding-left:' + (0.75 + depth * 1) + 'rem">'
+                + '<span class="create-folder-icon">' + folderSvgSmall + '</span>'
+                + '<span class="fb-move-name">' + escapeHtml(label) + '</span>'
+                + (note ? '<span class="fb-move-note">' + escapeHtml(note) + '</span>' : '')
+                + '</div>';
+        }
+
+        let html = row("", rootLabel, 0);
+        folders.forEach(function (fp) {
+            html += row(fp, fp.split("/").pop(), fp.split("/").length);
+        });
+        moveOverlay.querySelector(".fb-move-tree").innerHTML = html;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Run the move for the snapshot selection into the chosen destination.
+    // ----------------------------------------------------------------------------
+    function confirmMovePicker() {
+        if (!moveSnapshot || movePickerDest === null) return;
+        const snap = moveSnapshot;
+        const dest = movePickerDest;
+        closeMovePicker();
+        moveItems(snap.files, snap.folders, dest);
     }
 
     async function createFolder() {

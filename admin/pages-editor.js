@@ -399,6 +399,7 @@
         primaryLabel: "Page",
         moveAction: "page-move",
         moveFolderAction: "page-move-folder",
+        moveButton: true,
         createFolderAction: "page-create-folder",
         deleteFolderAction: "page-delete-folder",
         sortStorageKey: config.storagePrefix + ".editor.pagesSort",

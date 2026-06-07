@@ -47,6 +47,7 @@ window.initMediaEditor = function (opts) {
         showViewToggle: opts.showViewToggle,
         moveAction: singular + "-move",
         moveFolderAction: singular + "-move-folder",
+        moveButton: true,
         createFolderAction: singular + "-create-folder",
         deleteFolderAction: singular + "-delete-folder",
         renderFileItem: opts.renderFileItem,
