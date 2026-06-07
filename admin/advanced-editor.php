@@ -70,9 +70,9 @@ $pageContent = function () use ($currentUserRole) {
                         </label>
 
                         <label class="advanced-field">
-                            <span class="advanced-label">Max Backups</span>
+                            <span class="advanced-label">Max Versions</span>
                             <input type="number" id="setting-max_backups" class="advanced-input advanced-input-short" data-key="max_backups">
-                            <span class="advanced-hint">Per-file backup limit. -1 for unlimited.</span>
+                            <span class="advanced-hint">Versions kept per file. -1 for unlimited.</span>
                         </label>
 
                         <label class="advanced-field" style="flex-direction:row;align-items:center;gap:0.5rem">

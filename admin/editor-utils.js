@@ -133,7 +133,7 @@
     //   deleteAction:      API action for the actual delete
     //   paths:             array of relative paths to delete
     //   label:             human-readable noun for messages (e.g. "page", "image")
-    //   confirmNote:       text shown after the file list (e.g. "A backup will be created.")
+    //   confirmNote:       text shown after the file list (e.g. "Deleted pages are kept in history.")
     //   extraCheckPayload: optional object merged into the check payload (e.g. { subdir: "images" })
     // ----------------------------------------------------------------------------
     async function deleteWithCheck(checkAction, deleteAction, paths, label, confirmNote, extraCheckPayload) {

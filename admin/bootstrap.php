@@ -9,6 +9,7 @@ require_once dirname(__DIR__) . '/core/BasePath.php';
 require_once dirname(__DIR__) . '/core/Http.php';
 require_once dirname(__DIR__) . '/core/Plugin.php';
 require_once dirname(__DIR__) . '/core/PluginLoader.php';
+require_once __DIR__ . '/history.php';
 
 // Load installed plugins so their admin pages, API actions, and assets register
 \LiteMD\PluginLoader::loadInstalled();
@@ -33,6 +34,42 @@ function editor_content_dir(): string
     }
 
     return normalize_slashes($contentDir);
+}
+
+// ----------------------------------------------------------------------------
+// Write file content atomically: write to a temporary file first, then
+// rename it into place so readers never see a partially-written file.
+// ----------------------------------------------------------------------------
+function write_atomic(string $absolutePath, string $content): bool
+{
+    $directory = dirname($absolutePath);
+    $tmpName = '.' . basename($absolutePath) . '.tmp-' . unique_token(8);
+    $tmpPath = $directory . '/' . $tmpName;
+
+    $written = file_put_contents($tmpPath, $content, LOCK_EX);
+    if ($written === false) {
+        return false;
+    }
+
+    if (!rename($tmpPath, $absolutePath)) {
+        @unlink($tmpPath);
+        return false;
+    }
+
+    return true;
+}
+
+// ----------------------------------------------------------------------------
+// Generate a cryptographically random hex token for temporary file names.
+// Falls back to uniqid-based SHA1 if random_bytes is unavailable.
+// ----------------------------------------------------------------------------
+function unique_token(int $bytes = 8): string
+{
+    try {
+        return bin2hex(random_bytes($bytes));
+    } catch (Exception $e) {
+        return sha1(uniqid('', true));
+    }
 }
 
 // ----------------------------------------------------------------------------
@@ -475,7 +512,7 @@ function editor_resolve_existing_md_path(string $path, string $contentDir): ?arr
 
 // ----------------------------------------------------------------------------
 // Recursively list all .md files under the content directory, excluding
-// the .backups/ folder. Returns sorted relative paths.
+// dotted folders (e.g. the .history/ version store). Returns sorted relative paths.
 // ----------------------------------------------------------------------------
 /**
  * @return array<int, string>
@@ -502,12 +539,15 @@ function editor_list_md_files(string $contentDir): array
         }
 
         $absolute = normalize_slashes($file->getPathname());
-        if (strpos($absolute, '/.backups/') !== false) {
-            continue;
-        }
 
         $relative = substr($absolute, $contentPrefixLength);
         if (!is_string($relative) || $relative === '') {
+            continue;
+        }
+
+        // Skip dotted folders/files (e.g. .history/) — checked on the relative
+        // path so a dotted folder in the install path doesn't hide everything
+        if (strpos('/' . $relative, '/.') !== false) {
             continue;
         }
 

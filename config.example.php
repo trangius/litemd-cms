@@ -8,8 +8,8 @@ return [
     'site_name'      => 'My Site',          // shown in browser title bar and header
     'storage_prefix' => 'litemd',           // prefix for localStorage/cookie keys
 
-    // History / backups
-    'max_backups'    => 50,                // per-file backup limit; oldest auto-deleted. -1 = unlimited (default)
+    // Version history (content/.history/ store)
+    'max_backups'    => 50,                // versions kept per file; oldest auto-pruned. -1 = unlimited (default)
 
     // Logging — rotating log files in admin/logs/
     'log_lines_per_file' => 1000,          // lines per log file before rotating to a new one

@@ -601,8 +601,8 @@
     }
 
     // ----------------------------------------------------------------------------
-    // Save the current file's content to the server via the API. Displays
-    // backup path information on success.
+    // Save the current file's content to the server via the API. The server
+    // records the previous version in the version store before overwriting.
     // ----------------------------------------------------------------------------
     async function saveCurrent() {
         if (!state.currentPath) {
@@ -733,7 +733,7 @@
         // File is safe to delete — ask for confirmation
         const confirmed = window.confirm(
             "Are you sure you want to delete \"" + state.currentPath + "\"?\n\n" +
-            "A backup will be created, but the page will be removed from the site."
+            "The page will be removed from the site, but kept in history."
         );
         if (!confirmed) {
             return;
@@ -767,7 +767,7 @@
     async function deleteSelectedPages(paths) {
         var deleted = await EditorUtils.deleteWithCheck(
             "delete-check", "delete", paths, "page",
-            "A backup will be created."
+            "Deleted pages are kept in history."
         );
         if (deleted.length === 0) return;
 
@@ -1000,12 +1000,12 @@
     }
 
     // ========================================================================
-    // File History Modal — shows backup versions for the current file,
+    // File History Modal — shows stored versions for the current file,
     // lets the user preview old content and restore a previous version.
     // ========================================================================
 
     let historyOverlay = null;
-    const historyState = { versions: [], selectedBackup: null, viewMode: "markdown", cachedContent: "" };
+    const historyState = { versions: [], selectedHash: null, viewMode: "markdown", cachedContent: "" };
     const formatSize = EditorUtils.formatSize;
 
     // ----------------------------------------------------------------------------
@@ -1056,8 +1056,8 @@
         historyOverlay.querySelector(".history-list").addEventListener("click", function (e) {
             const item = e.target.closest(".history-item");
             if (!item) return;
-            const backup = item.getAttribute("data-backup");
-            if (backup) viewHistoryVersion(backup);
+            const hash = item.getAttribute("data-hash");
+            if (hash) viewHistoryVersion(hash);
         });
 
         // Restore button
@@ -1081,7 +1081,7 @@
     function closeHistory() {
         if (historyOverlay) historyOverlay.hidden = true;
         historyState.versions = [];
-        historyState.selectedBackup = null;
+        historyState.selectedHash = null;
         historyState.cachedContent = "";
     }
 
@@ -1143,14 +1143,14 @@
     }
 
     // ----------------------------------------------------------------------------
-    // Open the history modal for the current file: fetch backup versions from
+    // Open the history modal for the current file: fetch stored versions from
     // the API and render them as a list sorted newest-first.
     // ----------------------------------------------------------------------------
     async function openHistory() {
         if (!state.currentPath) return;
         ensureHistoryModal();
 
-        historyState.selectedBackup = null;
+        historyState.selectedHash = null;
         const restoreBtn = historyOverlay.querySelector(".history-restore-btn");
         restoreBtn.disabled = true;
 
@@ -1191,7 +1191,7 @@
         let html = "";
         for (let i = 0; i < historyState.versions.length; i++) {
             const v = historyState.versions[i];
-            html += '<div class="history-item" data-backup="' + escapeHtml(v.backup) + '">'
+            html += '<div class="history-item" data-hash="' + escapeHtml(v.hash) + '">'
                 + '<span class="history-item-date">' + escapeHtml(v.date) + '</span>'
                 + '<span class="history-item-size">' + formatSize(v.size) + '</span>'
                 + '</div>';
@@ -1200,16 +1200,16 @@
     }
 
     // ----------------------------------------------------------------------------
-    // Fetch and display the content of a selected backup version. Highlights
+    // Fetch and display the content of a selected stored version. Highlights
     // the active item in the list and shows the content in a read-only preview.
     // ----------------------------------------------------------------------------
-    async function viewHistoryVersion(backupPath) {
-        historyState.selectedBackup = backupPath;
+    async function viewHistoryVersion(hash) {
+        historyState.selectedHash = hash;
 
         // Highlight the active item
         const items = historyOverlay.querySelectorAll(".history-item");
         for (let i = 0; i < items.length; i++) {
-            items[i].classList.toggle("active", items[i].getAttribute("data-backup") === backupPath);
+            items[i].classList.toggle("active", items[i].getAttribute("data-hash") === hash);
         }
 
         // Enable restore button and show the view toggle
@@ -1227,7 +1227,7 @@
 
         // Fetch content
         try {
-            const response = await apiGet({ action: "history-get", backup: backupPath });
+            const response = await apiGet({ action: "history-get", hash: hash });
             historyState.cachedContent = response.content || "";
             contentEl.textContent = historyState.cachedContent || "(empty file)";
 
@@ -1242,11 +1242,11 @@
     }
 
     // ----------------------------------------------------------------------------
-    // Restore the selected backup version: saves the current file as a new
-    // backup, then overwrites it with the old version's content.
+    // Restore the selected stored version: records the current file in the
+    // version store first, then overwrites it with the old version's content.
     // ----------------------------------------------------------------------------
     async function restoreHistoryVersion() {
-        if (!state.currentPath || !historyState.selectedBackup) return;
+        if (!state.currentPath || !historyState.selectedHash) return;
 
         const confirmed = window.confirm(
             "Restore this version?\n\n" +
@@ -1257,7 +1257,7 @@
         try {
             const response = await apiPost("history-restore", {
                 path: state.currentPath,
-                backup: historyState.selectedBackup,
+                hash: historyState.selectedHash,
                 csrf: config.csrfToken || "",
             });
 

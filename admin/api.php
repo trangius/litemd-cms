@@ -303,10 +303,11 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         return;
     }
 
-    // Restore a backup version: save current file as backup first, then overwrite with the old version
+    // Restore an old version: record the current file in the version store
+    // first, then overwrite it with the old version's content.
     if ($action === 'history-restore') {
         $path = (string) ($payload['path'] ?? '');
-        $backup = (string) ($payload['backup'] ?? '');
+        $hash = (string) ($payload['hash'] ?? '');
 
         // Validate the current file
         $resolved = editor_resolve_existing_md_path($path, $contentDir);
@@ -315,43 +316,30 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             return;
         }
 
-        // Validate the backup path
-        if ($backup === '' || strpos($backup, '..') !== false || strpos($backup, '.backups/') !== 0 || !preg_match('/\.md\.bak$/', $backup)) {
-            editor_error_response('Invalid backup path.', 400, 'restoring ' . $resolved['relative']);
-            return;
-        }
-        $absoluteBackup = rtrim($contentDir, '/') . '/' . $backup;
-        if (!is_file($absoluteBackup)) {
-            editor_error_response('Backup file not found.', 404, 'restoring ' . $resolved['relative']);
+        // Read the old version's content from the blob store
+        $oldContent = history_get_blob($contentDir, $hash);
+        if ($oldContent === null) {
+            editor_error_response('Version not found.', 404, 'restoring ' . $resolved['relative']);
             return;
         }
 
-        // Read the old version's content
-        $backupContent = file_get_contents($absoluteBackup);
-        if ($backupContent === false) {
-            editor_error_response('Could not read backup file.', 500, 'restoring ' . $resolved['relative']);
-            return;
-        }
-
-        // Save current version as a backup before overwriting
-        $currentBackup = create_backup($resolved['absolute'], $resolved['relative'], $contentDir);
-        if ($currentBackup === null) {
-            editor_error_response('Could not create backup of current version.', 500, 'restoring ' . $resolved['relative']);
+        // Record the current version before overwriting, so nothing is lost
+        if (history_record($contentDir, $resolved['absolute'], $resolved['relative']) === null) {
+            editor_error_response('Could not record current version before restoring.', 500, 'restoring ' . $resolved['relative']);
             return;
         }
 
         // Overwrite current file with the old version
-        if (!write_atomic($resolved['absolute'], $backupContent)) {
+        if (!write_atomic($resolved['absolute'], $oldContent)) {
             editor_error_response('Could not restore file.', 500, 'restoring ' . $resolved['relative']);
             return;
         }
 
-        editor_log('Restored ' . $resolved['relative'] . ' from ' . $backup);
+        editor_log('Restored ' . $resolved['relative'] . ' from version ' . substr($hash, 0, 8));
         editor_json_response([
             'ok' => true,
             'path' => $resolved['relative'],
-            'content' => $backupContent,
-            'backupOfCurrent' => $currentBackup,
+            'content' => $oldContent,
         ]);
         return;
     }
@@ -1007,7 +995,6 @@ function handle_get_action(string $action, string $contentDir): void
         foreach ($dirIter as $item) {
             if (!$item->isDir()) continue;
             $abs = normalize_slashes($item->getPathname());
-            if (strpos($abs, '/.backups') !== false) continue;
             if (strpos($abs, '/.') !== false) continue;
             $rel = substr($abs, $prefixLen);
             if ($rel !== false && $rel !== '' && $rel !== 'images' && strpos($rel, 'images/') !== 0) {
@@ -1131,7 +1118,7 @@ function handle_get_action(string $action, string $contentDir): void
         return;
     }
 
-    // List all backup versions for a specific .md file, newest first
+    // List all stored versions for a specific .md file, newest first
     if ($action === 'history-list') {
         $requestedPath = (string) ($_GET['path'] ?? '');
         $resolved = editor_resolve_existing_md_path($requestedPath, $contentDir);
@@ -1140,67 +1127,37 @@ function handle_get_action(string $action, string $contentDir): void
             return;
         }
 
-        $relativePath = $resolved['relative'];
-        $relativeDir = dirname($relativePath);
-        $relativeDir = $relativeDir === '.' ? '' : $relativeDir;
-        $baseName = basename($relativePath, '.md');
-
-        $backupDir = rtrim($contentDir, '/') . '/.backups/' . ($relativeDir === '' ? '' : $relativeDir . '/');
-        $pattern = $baseName . '--*.md.bak';
-
+        // Journal entries are stored oldest first; reverse for newest-first display
+        $entries = array_reverse(history_journal_entries($contentDir, $resolved['relative']));
         $versions = [];
-        if (is_dir($backupDir)) {
-            $matches = glob($backupDir . $pattern);
-            if ($matches) {
-                // Sort by modification time, newest first
-                usort($matches, function ($a, $b) {
-                    return filemtime($b) - filemtime($a);
-                });
-                foreach ($matches as $file) {
-                    $fileName = basename($file);
-                    $timestampStr = '';
-                    if (preg_match('/--(\d{8}-\d{6})\.md\.bak$/', $fileName, $m)) {
-                        $timestampStr = $m[1];
-                    }
-                    $backupRelDir = '.backups/' . ($relativeDir === '' ? '' : $relativeDir . '/');
-                    $versions[] = [
-                        'backup' => $backupRelDir . $fileName,
-                        'timestamp' => $timestampStr,
-                        'date' => date('Y-m-d H:i:s', filemtime($file)),
-                        'size' => filesize($file),
-                    ];
-                }
-            }
+        foreach ($entries as $entry) {
+            $versions[] = [
+                'hash'  => $entry['hash'],
+                'date'  => date('Y-m-d H:i:s', (int) ($entry['ts'] ?? 0)),
+                'size'  => (int) ($entry['size'] ?? 0),
+                'event' => (string) ($entry['event'] ?? 'save'),
+            ];
         }
 
         editor_json_response([
             'ok' => true,
-            'path' => $relativePath,
+            'path' => $resolved['relative'],
             'versions' => $versions,
         ]);
         return;
     }
 
-    // Get the content of a specific backup file (read-only)
+    // Get the content of a specific stored version by blob hash (read-only)
     if ($action === 'history-get') {
-        $backup = (string) ($_GET['backup'] ?? '');
-        if ($backup === '' || strpos($backup, '..') !== false || strpos($backup, '.backups/') !== 0 || !preg_match('/\.md\.bak$/', $backup)) {
-            editor_error_response('Invalid backup path.', 400, 'getting backup');
-            return;
-        }
-        $absoluteBackup = rtrim($contentDir, '/') . '/' . $backup;
-        if (!is_file($absoluteBackup)) {
-            editor_error_response('Backup file not found.', 404, 'getting backup ' . $backup);
-            return;
-        }
-        $content = file_get_contents($absoluteBackup);
-        if ($content === false) {
-            editor_error_response('Could not read backup file.', 500, 'getting backup ' . $backup);
+        $hash = (string) ($_GET['hash'] ?? '');
+        $content = history_get_blob($contentDir, $hash);
+        if ($content === null) {
+            editor_error_response('Version not found.', 404, 'getting version');
             return;
         }
         editor_json_response([
             'ok' => true,
-            'backup' => $backup,
+            'hash' => $hash,
             'content' => $content,
         ]);
         return;
@@ -1325,9 +1282,8 @@ function handle_get_action(string $action, string $contentDir): void
 }
 
 // ----------------------------------------------------------------------------
-// Save a markdown file: validate CSRF token, resolve the path, create a
-// timestamped backup of the existing file, then atomically write the new
-// content.
+// Save a markdown file: validate CSRF token, resolve the path, record the
+// existing file in the version store, then atomically write the new content.
 // ----------------------------------------------------------------------------
 /**
  * @param array<string, mixed> $payload
@@ -1361,22 +1317,20 @@ function save_file(array $payload, string $contentDir): void
         ]);
     }
 
-    // Create a backup copy, then atomically write the new content
-    $backupRelative = create_backup($absolutePath, $relativePath, $contentDir);
-    if ($backupRelative === null) {
-        editor_error_response('Could not create backup before saving.', 500, 'saving ' . $relativePath);
+    // Record the previous version in the store, then atomically write the new content
+    if (history_record($contentDir, $absolutePath, $relativePath) === null) {
+        editor_error_response('Could not record previous version before saving.', 500, 'saving ' . $relativePath);
     }
 
     if (!write_atomic($absolutePath, $content)) {
         editor_error_response('Could not write file.', 500, 'saving ' . $relativePath);
     }
 
-    editor_log('Saved ' . $relativePath . '. Backup: ' . $backupRelative);
+    editor_log('Saved ' . $relativePath);
     editor_json_response([
         'ok' => true,
         'path' => $relativePath,
         'updatedAt' => date(DATE_ATOM, filemtime($absolutePath) ?: time()),
-        'backupPath' => $backupRelative,
     ]);
 }
 
@@ -1437,7 +1391,7 @@ function create_file(array $payload, string $contentDir): void
 
 // ----------------------------------------------------------------------------
 // Delete a .md file. Checks that the file is not referenced in any menu
-// before removing it. Creates a backup before deletion.
+// before removing it. Records the file in the version store before deletion.
 // ----------------------------------------------------------------------------
 /**
  * @param array<string, mixed> $payload
@@ -1483,10 +1437,9 @@ function delete_file(array $payload, string $contentDir): void
         }
     }
 
-    // Create a backup before deleting
-    $backupRelative = create_backup($resolved['absolute'], $resolved['relative'], $contentDir);
-    if ($backupRelative === null) {
-        editor_error_response('Could not create backup before deleting.', 500, 'deleting ' . $resolved['relative']);
+    // Record the file in the version store before deleting, so it stays recoverable
+    if (history_record($contentDir, $resolved['absolute'], $resolved['relative'], 'delete') === null) {
+        editor_error_response('Could not record version before deleting.', 500, 'deleting ' . $resolved['relative']);
         return;
     }
 
@@ -1495,11 +1448,10 @@ function delete_file(array $payload, string $contentDir): void
         return;
     }
 
-    editor_log('Deleted ' . $resolved['relative'] . ' (backup: ' . $backupRelative . ')');
+    editor_log('Deleted ' . $resolved['relative'] . ' (kept in history)');
     editor_json_response([
         'ok' => true,
         'path' => $resolved['relative'],
-        'backupPath' => $backupRelative,
     ]);
 }
 
@@ -1758,54 +1710,6 @@ function read_json_payload(): array
 }
 
 // ----------------------------------------------------------------------------
-// Create a timestamped backup copy of a file inside content/.backups/,
-// mirroring the original directory structure. Returns the backup's relative
-// path on success, or null on failure.
-// ----------------------------------------------------------------------------
-function create_backup(string $absolutePath, string $relativePath, string $contentDir): ?string
-{
-    // Build the backup file path with a timestamp suffix
-    $timestamp = date('Ymd-His');
-    $relativeDir = dirname($relativePath);
-    $relativeDir = $relativeDir === '.' ? '' : $relativeDir;
-    $baseName = basename($relativePath, '.md');
-
-    $backupRelativeDir = '.backups/' . ($relativeDir === '' ? '' : $relativeDir . '/');
-    $backupFileName = $baseName . '--' . $timestamp . '.md.bak';
-    $backupRelativePath = $backupRelativeDir . $backupFileName;
-    $backupAbsolutePath = rtrim($contentDir, '/') . '/' . $backupRelativePath;
-
-    // Ensure the backup directory exists, creating it recursively if needed
-    $backupDirectory = dirname($backupAbsolutePath);
-    if (!is_dir($backupDirectory) && !mkdir($backupDirectory, 0775, true) && !is_dir($backupDirectory)) {
-        return null;
-    }
-
-    if (!copy($absolutePath, $backupAbsolutePath)) {
-        return null;
-    }
-
-    // Delete oldest backups beyond the per-file limit (-1 = unlimited)
-    $maxBackups = (int) \LiteMD\ConfigLoader::get('max_backups', -1);
-    if ($maxBackups >= 0) {
-        $pattern = $backupDirectory . '/' . $baseName . '--*.md.bak';
-        $existing = glob($pattern);
-        if ($existing && count($existing) > $maxBackups) {
-            // Sort oldest first by modification time
-            usort($existing, function ($a, $b) {
-                return filemtime($a) - filemtime($b);
-            });
-            $toDelete = count($existing) - $maxBackups;
-            for ($i = 0; $i < $toDelete; $i++) {
-                @unlink($existing[$i]);
-            }
-        }
-    }
-
-    return $backupRelativePath;
-}
-
-// ----------------------------------------------------------------------------
 // Recursively collect all page paths from a parsed menu item tree into an
 // associative array mapping path → menu label.
 // ----------------------------------------------------------------------------
@@ -1823,29 +1727,6 @@ function collect_menu_paths_recursive(array $items, array &$result, string $menu
 }
 
 // ----------------------------------------------------------------------------
-// Write file content atomically: write to a temporary file first, then
-// rename it into place so readers never see a partially-written file.
-// ----------------------------------------------------------------------------
-function write_atomic(string $absolutePath, string $content): bool
-{
-    $directory = dirname($absolutePath);
-    $tmpName = '.' . basename($absolutePath) . '.tmp-' . unique_token(8);
-    $tmpPath = $directory . '/' . $tmpName;
-
-    $written = file_put_contents($tmpPath, $content, LOCK_EX);
-    if ($written === false) {
-        return false;
-    }
-
-    if (!rename($tmpPath, $absolutePath)) {
-        @unlink($tmpPath);
-        return false;
-    }
-
-    return true;
-}
-
-// ----------------------------------------------------------------------------
 // Set the active theme from config.php. Called by any endpoint that needs
 // theme-aware data (design tokens, theme list, etc.). Delegates to
 // Theme::initFromConfig() to avoid repeating the ConfigLoader::get + type-check pattern.
@@ -1856,9 +1737,9 @@ function ensure_active_theme(): void
 }
 
 // ----------------------------------------------------------------------------
-// Load config.php, apply a callback to modify it, back it up, and write
-// the updated array back. Used by settings-save and theme-activate to
-// avoid duplicating the load-backup-write cycle.
+// Load config.php, apply a callback to modify it, record the old version in
+// the version store, and write the updated array back. Used by settings-save
+// and theme-activate to avoid duplicating the load-record-write cycle.
 // ----------------------------------------------------------------------------
 function save_config(string $contentDir, callable $modify, string $logMessage): void
 {
@@ -1873,14 +1754,11 @@ function save_config(string $contentDir, callable $modify, string $logMessage): 
     }
     $modify($existing);
 
-    // Backup config.php before overwriting
+    // Record the old config.php in the version store before overwriting.
+    // The file lives outside content/, but the store keys by relative path
+    // string, so "config.php" is simply its key in the journal.
     if (is_file($configFile)) {
-        $backupDir = rtrim($contentDir, '/') . '/.backups';
-        if (!is_dir($backupDir)) {
-            mkdir($backupDir, 0775, true);
-        }
-        $timestamp = date('Ymd-His');
-        copy($configFile, $backupDir . '/config--' . $timestamp . '.php.bak');
+        history_record($contentDir, $configFile, 'config.php');
     }
 
     $export = "<?php\n\nreturn " . var_export_short($existing) . ";\n";
@@ -1889,19 +1767,6 @@ function save_config(string $contentDir, callable $modify, string $logMessage): 
         return;
     }
     editor_log($logMessage);
-}
-
-// ----------------------------------------------------------------------------
-// Generate a cryptographically random hex token for temporary file names.
-// Falls back to uniqid-based SHA1 if random_bytes is unavailable.
-// ----------------------------------------------------------------------------
-function unique_token(int $bytes = 8): string
-{
-    try {
-        return bin2hex(random_bytes($bytes));
-    } catch (Exception $e) {
-        return sha1(uniqid('', true));
-    }
 }
 
 // ----------------------------------------------------------------------------
