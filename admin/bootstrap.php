@@ -627,10 +627,15 @@ function editor_delete_media_file(string $contentDir, string $subdir, string $pa
     if ($fullPath === false || !is_file($fullPath) || strpos($fullPath, realpath($baseDir)) !== 0) {
         editor_error_response('File not found.', 404, $ctx);
     }
+    // Record the file in the version store before deleting, so it shows up
+    // in the trash (Deleted files) and stays recoverable
+    if (history_record($fullPath, $subdir . '/' . ltrim($path, '/'), 'delete') === null) {
+        editor_error_response('Could not record version before deleting.', 500, $ctx);
+    }
     if (!unlink($fullPath)) {
         editor_error_response('Could not delete file.', 500, $ctx);
     }
-    editor_log('Deleted ' . $subdir . '/' . $path);
+    editor_log('Deleted ' . $subdir . '/' . $path . ' (kept in history)');
     editor_json_response(['ok' => true, 'path' => $path]);
 }
 

@@ -371,6 +371,41 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         return;
     }
 
+    // Restore a deleted file from the trash: write its last journaled content
+    // back to its original path. Non-destructive — refuses if the path exists.
+    if ($action === 'deleted-restore') {
+        $path = (string) ($payload['path'] ?? '');
+        $hash = (string) ($payload['hash'] ?? '');
+
+        // Conservative path validation (same character rules as uploads/moves);
+        // the charset plus the .. check keeps the target inside staging
+        if ($path === '' || $path[0] === '/' || strpos($path, '..') !== false || preg_match('#[^a-zA-Z0-9._/-]#', $path)) {
+            editor_error_response('Invalid file path.', 400, 'restoring deleted file');
+            return;
+        }
+        $absolute = rtrim($contentDir, '/') . '/' . $path;
+        if (is_file($absolute)) {
+            editor_error_response('A file already exists at that path.', 400, 'restoring deleted ' . $path);
+            return;
+        }
+        if (!history_is_valid_hash($hash) || !is_file(history_blob_path($hash))) {
+            editor_error_response('Version not found.', 404, 'restoring deleted ' . $path);
+            return;
+        }
+
+        // Copy the blob back into place (binary-safe, tmp + rename), then
+        // journal the restoration so the page's timeline shows it came back
+        if (!publish_install_file(history_blob_path($hash), $absolute)) {
+            editor_error_response('Could not restore file.', 500, 'restoring deleted ' . $path);
+            return;
+        }
+        history_record($absolute, $path, 'restore');
+
+        editor_log('Restored deleted file ' . $path);
+        editor_json_response(['ok' => true, 'path' => $path]);
+        return;
+    }
+
     // Restore a published state into staging (public stays untouched). The
     // admin reviews the result in the staging preview and publishes when happy.
     if ($action === 'publish-rollback') {
@@ -1215,6 +1250,41 @@ function handle_get_action(string $action, string $contentDir): void
             'path' => $resolved['relative'],
             'versions' => $versions,
         ]);
+        return;
+    }
+
+    // List deleted files that can be restored: paths whose latest journal
+    // entry is a delete and which no longer exist in staging. Powers the
+    // "Deleted files" trash modal.
+    if ($action === 'deleted-list') {
+        // Walk the journal oldest-first so the last entry per path wins
+        $latest = [];
+        foreach (history_journal_entries() as $entry) {
+            $latest[$entry['path']] = $entry;
+        }
+
+        $deleted = [];
+        foreach ($latest as $path => $entry) {
+            if (($entry['event'] ?? '') !== 'delete') {
+                continue;
+            }
+            // Deleted but later recreated — its past lives in normal history
+            if (is_file(rtrim($contentDir, '/') . '/' . $path)) {
+                continue;
+            }
+            $deleted[] = [
+                'path' => $path,
+                'hash' => $entry['hash'],
+                'ts'   => (int) ($entry['ts'] ?? 0),
+                'date' => date('Y-m-d H:i:s', (int) ($entry['ts'] ?? 0)),
+                'size' => (int) ($entry['size'] ?? 0),
+            ];
+        }
+        usort($deleted, function ($a, $b) {
+            return $b['ts'] - $a['ts'];
+        });
+
+        editor_json_response(['ok' => true, 'deleted' => $deleted]);
         return;
     }
 

@@ -43,7 +43,10 @@ $pageConfigFn = function () use (&$basePath) {
 $pageContent = function () {
 ?>
         <div class="editor-layout">
-            <aside class="editor-sidebar" id="pages-browser-container">
+            <aside class="editor-sidebar">
+                <div id="pages-browser-container"></div>
+                <!-- Trash: lists deleted files from the version store, with restore -->
+                <button type="button" id="deleted-files-btn" class="deleted-files-btn"><svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M4 6h12M8 6V4.5A1.5 1.5 0 0 1 9.5 3h1A1.5 1.5 0 0 1 12 4.5V6M6 6l.8 10.2A1.5 1.5 0 0 0 8.3 17.5h3.4a1.5 1.5 0 0 0 1.5-1.3L14 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Deleted files</button>
             </aside>
 
             <section class="editor-main">

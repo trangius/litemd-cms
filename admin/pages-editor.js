@@ -1188,6 +1188,8 @@
                 badge = '<span class="history-item-tag">deleted</span>';
             } else if (v.event === "rollback") {
                 badge = '<span class="history-item-tag">before restore</span>';
+            } else if (v.event === "restore") {
+                badge = '<span class="history-item-tag">restored</span>';
             }
             html += '<div class="history-item" data-hash="' + escapeHtml(v.hash) + '">'
                 + '<span class="history-item-date">' + escapeHtml(v.date) + '</span>'
@@ -1272,6 +1274,101 @@
         }
     }
 
+    // ========================================================================
+    // Deleted Files (Trash) Modal — lists files whose latest version-store
+    // event is a delete, and restores them to their original path.
+    // ========================================================================
+
+    let trashOverlay = null;
+
+    // ----------------------------------------------------------------------------
+    // Open the trash modal and load the deleted-file list from the API.
+    // ----------------------------------------------------------------------------
+    async function openTrash() {
+        if (!trashOverlay) {
+            trashOverlay = EditorUtils.createModalOverlay({
+                modalClass: "trash-modal",
+                title: "Deleted files",
+                onClose: function () { trashOverlay.hidden = true; },
+                bodyHtml:
+                    '<div class="trash-list"></div>' +
+                    '<div class="create-modal-actions">' +
+                        '<button type="button" class="create-modal-btn" data-action="close">Close</button>' +
+                    '</div>',
+            });
+            trashOverlay.querySelector('[data-action="close"]').addEventListener("click", function () {
+                trashOverlay.hidden = true;
+            });
+
+            // Delegated restore-button handler for the whole list
+            trashOverlay.querySelector(".trash-list").addEventListener("click", function (e) {
+                const btn = e.target.closest(".trash-restore-btn");
+                if (!btn) return;
+                const item = btn.closest(".trash-item");
+                restoreDeletedFile(item.dataset.path, item.dataset.hash, btn).catch(handleError);
+            });
+        }
+
+        const listEl = trashOverlay.querySelector(".trash-list");
+        listEl.innerHTML = '<div class="history-empty">Loading…</div>';
+        trashOverlay.hidden = false;
+
+        let deleted;
+        try {
+            const response = await EditorUtils.apiGet({ action: "deleted-list" });
+            deleted = response.deleted || [];
+        } catch (err) {
+            listEl.innerHTML = '<div class="history-empty">Could not load deleted files.</div>';
+            return;
+        }
+
+        if (deleted.length === 0) {
+            listEl.innerHTML = '<div class="history-empty">No deleted files — the trash is empty.</div>';
+            return;
+        }
+
+        let html = "";
+        for (let i = 0; i < deleted.length; i++) {
+            const d = deleted[i];
+            html += '<div class="trash-item" data-path="' + escapeHtml(d.path) + '" data-hash="' + escapeHtml(d.hash) + '">'
+                + '<span class="trash-item-path">' + escapeHtml(d.path) + '</span>'
+                + '<span class="trash-item-date">' + escapeHtml(d.date) + '</span>'
+                + '<span class="trash-item-size">' + formatSize(d.size) + '</span>'
+                + '<button type="button" class="trash-restore-btn">Restore</button>'
+                + '</div>';
+        }
+        listEl.innerHTML = html;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Restore one deleted file to its original path, remove its row, and
+    // refresh the page list so a restored page shows up immediately.
+    // ----------------------------------------------------------------------------
+    async function restoreDeletedFile(path, hash, btn) {
+        btn.disabled = true;
+        btn.textContent = "Restoring…";
+        try {
+            await apiPost("deleted-restore", {
+                path: path,
+                hash: hash,
+                csrf: config.csrfToken || "",
+            });
+        } catch (err) {
+            btn.disabled = false;
+            btn.textContent = "Restore";
+            throw err;
+        }
+
+        const item = btn.closest(".trash-item");
+        const listEl = item.parentElement;
+        item.remove();
+        if (!listEl.querySelector(".trash-item")) {
+            listEl.innerHTML = '<div class="history-empty">No deleted files — the trash is empty.</div>';
+        }
+        loadLogTail();
+        refreshFileList().catch(handleError);
+    }
+
     // ----------------------------------------------------------------------------
     // Wire up all DOM event listeners: editor input, scroll syncing, toolbar
     // buttons, keyboard shortcuts, and the splitter.
@@ -1290,6 +1387,14 @@
             if (!state.currentPath) return;
             openHistory().catch(handleError);
         });
+
+        // Trash button at the bottom of the page browser sidebar
+        const deletedFilesBtn = document.getElementById("deleted-files-btn");
+        if (deletedFilesBtn) {
+            deletedFilesBtn.addEventListener("click", function () {
+                openTrash().catch(handleError);
+            });
+        }
 
         elements.reloadButton.addEventListener("click", function () {
             if (!state.currentPath) {
