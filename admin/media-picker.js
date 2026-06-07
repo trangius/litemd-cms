@@ -34,15 +34,14 @@
     function ensureModal() {
         if (overlay) return;
 
-        overlay = document.createElement("div");
-        overlay.className = "create-modal-overlay media-picker-overlay";
-        overlay.hidden = true;
-        overlay.innerHTML =
-            '<div class="create-modal media-picker-modal">' +
-                '<div class="media-picker-header">' +
-                    '<h3 class="media-picker-title"></h3>' +
-                    '<button type="button" class="media-picker-close">&times;</button>' +
-                '</div>' +
+        // Shared modal scaffold wires the header and all close paths
+        // (× button, backdrop click, Escape)
+        overlay = EditorUtils.createModalOverlay({
+            overlayClass: "media-picker-overlay",
+            modalClass: "media-picker-modal",
+            title: "",
+            onClose: closeMediaPicker,
+            bodyHtml:
                 '<div class="media-picker-browser"></div>' +
                 '<div class="media-picker-preview-row" hidden>' +
                     '<img class="media-picker-thumb" hidden>' +
@@ -64,14 +63,8 @@
                         '</select>' +
                     '</div>' +
                 '</div>' +
-                '<div class="media-picker-actions"></div>' +
-            '</div>';
-
-        document.body.appendChild(overlay);
-
-        // Close on overlay click, Escape key, or X button
-        EditorUtils.bindModalClose(overlay, closeMediaPicker);
-        overlay.querySelector(".media-picker-close").addEventListener("click", closeMediaPicker);
+                '<div class="media-picker-actions"></div>',
+        });
 
         // Convert width value when switching between px and % units.
         // Reference width: 800px (typical content column width for conversions).
@@ -115,7 +108,7 @@
         currentState.selectedPath = null;
 
         // Set title
-        overlay.querySelector(".media-picker-title").textContent = title;
+        overlay.querySelector(".modal-title").textContent = title;
 
         // Reset preview — hide the row and clear stale image/name from last session
         const previewRow = overlay.querySelector(".media-picker-preview-row");

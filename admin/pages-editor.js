@@ -1014,15 +1014,13 @@
     function ensureHistoryModal() {
         if (historyOverlay) return;
 
-        historyOverlay = document.createElement("div");
-        historyOverlay.className = "create-modal-overlay";
-        historyOverlay.hidden = true;
-        historyOverlay.innerHTML =
-            '<div class="create-modal history-modal">' +
-                '<div class="history-header">' +
-                    '<h3 class="history-title">File History</h3>' +
-                    '<button type="button" class="media-picker-close">&times;</button>' +
-                '</div>' +
+        // Shared modal scaffold wires the header and all close paths
+        // (× button, backdrop click, Escape)
+        historyOverlay = EditorUtils.createModalOverlay({
+            modalClass: "history-modal",
+            title: "File History",
+            onClose: closeHistory,
+            bodyHtml:
                 '<div class="history-list"></div>' +
                 '<div class="history-view-toggle" hidden>' +
                     '<button type="button" data-view="markdown" class="active">Markdown</button>' +
@@ -1035,22 +1033,10 @@
                 '<div class="history-actions">' +
                     '<button type="button" class="create-modal-btn" data-action="close">Close</button>' +
                     '<button type="button" class="create-modal-btn create-modal-btn-primary history-restore-btn" disabled>Restore</button>' +
-                '</div>' +
-            '</div>';
-
-        document.body.appendChild(historyOverlay);
-
-        // Close on overlay background click or close button
-        historyOverlay.addEventListener("click", function (e) {
-            if (e.target === historyOverlay) closeHistory();
+                '</div>',
         });
-        historyOverlay.querySelector(".media-picker-close").addEventListener("click", closeHistory);
+
         historyOverlay.querySelector('[data-action="close"]').addEventListener("click", closeHistory);
-
-        // Close on Escape
-        document.addEventListener("keydown", function (e) {
-            if (e.key === "Escape" && historyOverlay && !historyOverlay.hidden) closeHistory();
-        });
 
         // Delegate clicks on version items in the list
         historyOverlay.querySelector(".history-list").addEventListener("click", function (e) {
@@ -1155,7 +1141,7 @@
         restoreBtn.disabled = true;
 
         // Update title
-        historyOverlay.querySelector(".history-title").textContent = "File History \u2014 " + state.currentPath;
+        historyOverlay.querySelector(".modal-title").textContent = "File History \u2014 " + state.currentPath;
 
         // Reset view mode to markdown and hide content until a version is selected
         historyState.viewMode = "markdown";

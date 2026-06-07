@@ -553,67 +553,223 @@
     }
 
     // ----------------------------------------------------------------------------
-    // Publish button (in the topnav on every admin page). Fetches what changed
-    // since the last publish, confirms with the user, asks for a message, and
-    // runs the publish. Minimal flow for now — a full publish screen with a
-    // changed-file list and history browser comes later.
+    // Build a modal overlay with the standard header (title + × close button),
+    // append it to the body, and wire every close path (× button, backdrop
+    // click, Escape). Returns the overlay element. Callers fill in behavior
+    // via bodyHtml and set a per-open title through the .modal-title element.
+    // Used by the publish modal, the file history modal, and the media picker.
+    //
+    //   opts.overlayClass — extra class(es) on the overlay (optional)
+    //   opts.modalClass   — extra class(es) on the dialog box (optional)
+    //   opts.title        — initial header title text
+    //   opts.bodyHtml     — markup placed after the header
+    //   opts.onClose      — called for all close paths
+    // ----------------------------------------------------------------------------
+    function createModalOverlay(opts) {
+        var overlay = document.createElement("div");
+        overlay.className = "create-modal-overlay" + (opts.overlayClass ? " " + opts.overlayClass : "");
+        overlay.hidden = true;
+        overlay.innerHTML =
+            '<div class="create-modal' + (opts.modalClass ? " " + opts.modalClass : "") + '">' +
+                '<div class="modal-header">' +
+                    '<h3 class="modal-title">' + escapeHtml(opts.title || "") + '</h3>' +
+                    '<button type="button" class="modal-close">&times;</button>' +
+                '</div>' +
+                (opts.bodyHtml || "") +
+            '</div>';
+        document.body.appendChild(overlay);
+
+        overlay.querySelector(".modal-close").addEventListener("click", opts.onClose);
+        bindModalClose(overlay, opts.onClose);
+        return overlay;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Publish modal (opened from the topnav button on every admin page).
+    // Shows what changed since the last publish as a color-coded file list,
+    // takes an optional message, runs the publish, and shows the result —
+    // all in one dialog. A full history browser comes later.
+    // ----------------------------------------------------------------------------
+    var publishOverlay = null;
+
+    // ----------------------------------------------------------------------------
+    // Create the publish modal DOM (once, reused across opens).
+    // ----------------------------------------------------------------------------
+    function ensurePublishModal() {
+        if (publishOverlay) return;
+
+        publishOverlay = createModalOverlay({
+            modalClass: "publish-modal",
+            title: "Publish to public site",
+            onClose: closePublishModal,
+            bodyHtml:
+                '<div class="publish-last" hidden></div>' +
+                '<div class="publish-list"></div>' +
+                '<div class="publish-message-wrap">' +
+                    '<label class="create-modal-label" for="publish-message-input">Message (optional)</label>' +
+                    '<input type="text" class="create-modal-input" id="publish-message-input" placeholder="Describe this publish" maxlength="200">' +
+                '</div>' +
+                '<div class="publish-result" hidden></div>' +
+                '<p class="create-modal-hint publish-error"></p>' +
+                '<div class="create-modal-actions">' +
+                    '<button type="button" class="create-modal-btn publish-cancel-btn">Cancel</button>' +
+                    '<button type="button" class="create-modal-btn create-modal-btn-primary publish-confirm-btn" disabled>Publish</button>' +
+                '</div>',
+        });
+
+        publishOverlay.querySelector(".publish-cancel-btn").addEventListener("click", closePublishModal);
+        publishOverlay.querySelector(".publish-confirm-btn").addEventListener("click", runPublish);
+
+        // Enter in the message field publishes (same as clicking the button)
+        publishOverlay.querySelector("#publish-message-input").addEventListener("keydown", function (e) {
+            if (e.key === "Enter" && !publishOverlay.querySelector(".publish-confirm-btn").disabled) {
+                runPublish();
+            }
+        });
+    }
+
+    function closePublishModal() {
+        if (publishOverlay) publishOverlay.hidden = true;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Render one changed-file line for the publish list. kind is "added",
+    // "modified", or "deleted" — it picks the badge character and color class.
+    // ----------------------------------------------------------------------------
+    function publishListLine(kind, path) {
+        var badge = { added: "+", modified: "~", deleted: "−" }[kind];
+        return '<div class="publish-item publish-item--' + kind + '">'
+            + '<span class="publish-item-badge">' + badge + '</span>'
+            + '<span class="publish-item-path">' + escapeHtml(path) + '</span>'
+            + '</div>';
+    }
+
+    // ----------------------------------------------------------------------------
+    // Open the modal and load the publish status: last publish info plus the
+    // color-coded list of changes that would go live.
+    // ----------------------------------------------------------------------------
+    async function openPublishModal() {
+        ensurePublishModal();
+
+        var listEl = publishOverlay.querySelector(".publish-list");
+        var lastEl = publishOverlay.querySelector(".publish-last");
+        var resultEl = publishOverlay.querySelector(".publish-result");
+        var messageWrap = publishOverlay.querySelector(".publish-message-wrap");
+        var messageInput = publishOverlay.querySelector("#publish-message-input");
+        var errorEl = publishOverlay.querySelector(".publish-error");
+        var confirmBtn = publishOverlay.querySelector(".publish-confirm-btn");
+        var cancelBtn = publishOverlay.querySelector(".publish-cancel-btn");
+
+        // Reset to the status view in a loading state
+        lastEl.hidden = true;
+        resultEl.hidden = true;
+        listEl.hidden = false;
+        messageWrap.hidden = false;
+        messageInput.value = "";
+        errorEl.textContent = "";
+        confirmBtn.hidden = false;
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = "Publish";
+        cancelBtn.textContent = "Cancel";
+        listEl.innerHTML = '<div class="history-empty">Checking for changes…</div>';
+        publishOverlay.hidden = false;
+
+        var status;
+        try {
+            status = await apiGet({ action: "publish-status" });
+        } catch (err) {
+            listEl.innerHTML = '<div class="history-empty">Could not load publish status.</div>';
+            return;
+        }
+
+        // Last publish summary line (hidden when nothing was published yet)
+        var last = status.lastPublish;
+        if (last) {
+            lastEl.textContent = "Last published " + last.date + " by " + last.author
+                + (last.message ? " — “" + last.message + "”" : "");
+            lastEl.hidden = false;
+        }
+
+        var c = status.changes || { added: [], modified: [], deleted: [] };
+        var total = c.added.length + c.modified.length + c.deleted.length;
+
+        if (total === 0) {
+            // Nothing new — offer a re-sync, which repairs the public copy
+            // if it has somehow drifted out of step
+            listEl.innerHTML = '<div class="history-empty">No changes since the last publish.</div>';
+            messageWrap.hidden = true;
+            confirmBtn.textContent = "Re-sync public site";
+            confirmBtn.disabled = false;
+            return;
+        }
+
+        var html = "";
+        c.added.forEach(function (p) { html += publishListLine("added", p); });
+        c.modified.forEach(function (p) { html += publishListLine("modified", p); });
+        c.deleted.forEach(function (p) { html += publishListLine("deleted", p); });
+        listEl.innerHTML = html;
+
+        confirmBtn.textContent = "Publish " + total + " change" + (total === 1 ? "" : "s");
+        confirmBtn.disabled = false;
+        messageInput.focus();
+    }
+
+    // ----------------------------------------------------------------------------
+    // Run the publish and swap the modal body to a result summary.
+    // ----------------------------------------------------------------------------
+    async function runPublish() {
+        var listEl = publishOverlay.querySelector(".publish-list");
+        var lastEl = publishOverlay.querySelector(".publish-last");
+        var resultEl = publishOverlay.querySelector(".publish-result");
+        var messageWrap = publishOverlay.querySelector(".publish-message-wrap");
+        var errorEl = publishOverlay.querySelector(".publish-error");
+        var confirmBtn = publishOverlay.querySelector(".publish-confirm-btn");
+        var cancelBtn = publishOverlay.querySelector(".publish-cancel-btn");
+
+        errorEl.textContent = "";
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = "Publishing…";
+
+        var result;
+        try {
+            result = await apiPost("publish", {
+                message: publishOverlay.querySelector("#publish-message-input").value.trim(),
+                csrf: config.csrfToken || "",
+            });
+        } catch (err) {
+            errorEl.textContent = err.message || "Publish failed.";
+            confirmBtn.disabled = false;
+            confirmBtn.textContent = "Publish";
+            return;
+        }
+
+        // Result view: counts + a link to see the live site
+        var rc = result.changes || { added: [], modified: [], deleted: [] };
+        var summary = result.noChanges
+            ? "Public site verified — already in sync."
+            : rc.added.length + " added, " + rc.modified.length + " modified, " + rc.deleted.length + " deleted.";
+        resultEl.innerHTML =
+            '<div class="publish-result-check">✓</div>' +
+            '<div class="publish-result-title">' + (result.noChanges ? "In sync" : "Published") + '</div>' +
+            '<div class="publish-result-summary">' + escapeHtml(summary) + '</div>' +
+            '<a href="../" target="_blank" rel="noopener" class="publish-result-link">View site ↗</a>';
+
+        lastEl.hidden = true;
+        listEl.hidden = true;
+        messageWrap.hidden = true;
+        resultEl.hidden = false;
+        confirmBtn.hidden = true;
+        cancelBtn.textContent = "Close";
+    }
+
+    // ----------------------------------------------------------------------------
+    // Wire the topnav Publish button to the modal.
     // ----------------------------------------------------------------------------
     function initPublishButton() {
         var btn = document.getElementById("topnav-publish-btn");
         if (!btn) return;
-
-        btn.addEventListener("click", async function () {
-            btn.disabled = true;
-            try {
-                var status = await apiGet({ action: "publish-status" });
-                var c = status.changes || { added: [], modified: [], deleted: [] };
-                var total = c.added.length + c.modified.length + c.deleted.length;
-
-                if (total === 0) {
-                    var repair = window.confirm(
-                        "No changes since the last publish.\n\n" +
-                        "Re-sync the public site anyway? (Repairs the public copy if it is out of step.)"
-                    );
-                    if (!repair) return;
-                } else {
-                    // Show up to 10 changed paths so the admin sees what goes live
-                    var lines = [];
-                    c.added.forEach(function (p) { lines.push("+ " + p); });
-                    c.modified.forEach(function (p) { lines.push("~ " + p); });
-                    c.deleted.forEach(function (p) { lines.push("- " + p); });
-                    var shown = lines.slice(0, 10).join("\n");
-                    if (lines.length > 10) shown += "\n… and " + (lines.length - 10) + " more";
-
-                    var proceed = window.confirm(
-                        "Publish " + total + " change" + (total === 1 ? "" : "s") + " to the public site?\n\n" + shown
-                    );
-                    if (!proceed) return;
-                }
-
-                // Optional publish message, stored in the publish history
-                var message = window.prompt("Describe this publish (optional):", "");
-                if (message === null) return; // cancelled
-
-                var result = await apiPost("publish", {
-                    message: message,
-                    csrf: config.csrfToken || "",
-                });
-                if (result.noChanges) {
-                    window.alert("Public site verified — already in sync.");
-                } else {
-                    var rc = result.changes;
-                    window.alert(
-                        "Published.\n\n" +
-                        rc.added.length + " added, " +
-                        rc.modified.length + " modified, " +
-                        rc.deleted.length + " deleted."
-                    );
-                }
-            } catch (err) {
-                window.alert(err.message || "Publish failed.");
-            } finally {
-                btn.disabled = false;
-            }
+        btn.addEventListener("click", function () {
+            openPublishModal().catch(handleError);
         });
     }
 
@@ -637,6 +793,7 @@
         renderDocListItem: renderDocListItem,
         renderThumbItem: renderThumbItem,
         bindModalClose: bindModalClose,
+        createModalOverlay: createModalOverlay,
         renderPasswordInput: renderPasswordInput,
         initTabSwitcher: initTabSwitcher,
         initScrollableNav: initScrollableNav,

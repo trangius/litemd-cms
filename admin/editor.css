@@ -512,6 +512,28 @@ body {
     padding: 1.5rem;
 }
 
+/* Standard modal header (title + × close), emitted by
+   EditorUtils.createModalOverlay and shared by all modals */
+.modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.75rem;
+}
+
+.modal-header h3 {
+    margin: 0;
+    font-size: 1.1rem;
+}
+
+.modal-close {
+    font-size: 1.5rem;
+    line-height: 1;
+    color: var(--text-muted);
+    cursor: pointer;
+    padding: 0 0.3rem;
+}
+
 .create-modal-tabs {
     display: flex;
     gap: 0;
@@ -891,25 +913,7 @@ body {
     flex-direction: column;
 }
 
-.media-picker-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 0.75rem;
-}
-
-.media-picker-header h3 {
-    margin: 0;
-    font-size: 1.1rem;
-}
-
-.media-picker-close {
-    font-size: 1.5rem;
-    line-height: 1;
-    color: var(--text-muted);
-    cursor: pointer;
-    padding: 0 0.3rem;
-}
+/* Header and close button come from the shared .modal-header scaffold */
 
 .media-picker-browser {
     flex: 1;
@@ -1957,17 +1961,7 @@ body {
     flex-direction: column;
 }
 
-.history-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 0.75rem;
-}
-
-.history-header h3 {
-    margin: 0;
-    font-size: 1.1rem;
-}
+/* Header and close button come from the shared .modal-header scaffold */
 
 .history-empty {
     padding: 2rem;
@@ -3322,4 +3316,100 @@ body {
 
 [data-theme="dark"] .login-card {
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+}
+
+/* ===================================
+   Publish Modal
+   =================================== */
+.publish-modal {
+    width: 520px;
+}
+
+/* "Last published ... by ..." summary line above the change list */
+.publish-last {
+    font-size: 0.82rem;
+    color: var(--text-muted);
+    margin-bottom: 0.5rem;
+}
+
+/* Scrollable color-coded list of files that would go live */
+.publish-list {
+    max-height: 45vh;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    margin-bottom: 0.75rem;
+}
+
+.publish-item {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    padding: 0.3rem 0.6rem;
+    font-size: 0.86rem;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.publish-item:last-child {
+    border-bottom: none;
+}
+
+.publish-item-badge {
+    font-family: monospace;
+    font-weight: 700;
+    flex-shrink: 0;
+    width: 1em;
+    text-align: center;
+}
+
+.publish-item--added .publish-item-badge { color: var(--success-text); }
+.publish-item--modified .publish-item-badge { color: var(--warning-text); }
+.publish-item--deleted .publish-item-badge { color: var(--danger-text); }
+
+.publish-item--deleted .publish-item-path {
+    text-decoration: line-through;
+    color: var(--text-muted);
+}
+
+.publish-item-path {
+    word-break: break-all;
+}
+
+.publish-message-wrap {
+    margin-bottom: 0.25rem;
+}
+
+/* Result view shown after a successful publish */
+.publish-result {
+    text-align: center;
+    padding: 1.5rem 0 1rem;
+}
+
+.publish-result-check {
+    font-size: 2.2rem;
+    line-height: 1;
+    color: var(--success-text);
+    margin-bottom: 0.5rem;
+}
+
+.publish-result-title {
+    font-size: 1.1rem;
+    font-weight: 600;
+    margin-bottom: 0.25rem;
+}
+
+.publish-result-summary {
+    font-size: 0.9rem;
+    color: var(--text-muted);
+    margin-bottom: 0.75rem;
+}
+
+.publish-result-link {
+    font-size: 0.9rem;
+    color: var(--primary);
+    text-decoration: none;
+}
+
+.publish-result-link:hover {
+    text-decoration: underline;
 }
