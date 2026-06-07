@@ -213,7 +213,7 @@ A short introduction to the page.
 
             <h2>Page Versions</h2>
             <p>Every time you save a page, the previous version is kept. The <strong>Versions</strong> button in the editor toolbar shows the full timeline of the open page — every save, newest first. Select a version to read it (as markdown or rendered), and <strong>Restore</strong> to bring it back. Your current version is saved first, so restoring never loses anything.</p>
-            <p>Entries marked <strong>★ Published</strong> are the exact versions that went live, with the publish message shown when you hover them.</p>
+            <p>The top entry is always the page's <strong>current</strong> version, tagged <strong>★ Published</strong> when it is what visitors see, or <strong>not published yet</strong> when it is a pending draft. Older entries marked <strong>★ Published</strong> are the exact versions that went live, with the publish message shown when you hover them.</p>
 
             <h2>Publish History</h2>
             <p>The <strong>Publishes</strong> tab in the top navigation lists every publish — when, by whom, with what message, and how many files were added, changed, or removed. Expand a publish to see the exact files; click a page or menu file to see precisely what changed in it, line by line.</p>

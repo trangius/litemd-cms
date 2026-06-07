@@ -1005,7 +1005,9 @@
     // ========================================================================
 
     let historyOverlay = null;
-    const historyState = { versions: [], selectedHash: null, viewMode: "markdown", cachedContent: "" };
+    // selectedIdx indexes into versions[] — the "current" entry can share its
+    // hash with a publish checkpoint, so a hash alone is not a unique key
+    const historyState = { versions: [], selectedIdx: null, viewMode: "markdown", cachedContent: "" };
     const formatSize = EditorUtils.formatSize;
 
     // ----------------------------------------------------------------------------
@@ -1042,8 +1044,8 @@
         historyOverlay.querySelector(".history-list").addEventListener("click", function (e) {
             const item = e.target.closest(".history-item");
             if (!item) return;
-            const hash = item.getAttribute("data-hash");
-            if (hash) viewHistoryVersion(hash);
+            const idx = parseInt(item.getAttribute("data-idx"), 10);
+            if (!isNaN(idx)) viewHistoryVersion(idx);
         });
 
         // Restore button
@@ -1067,7 +1069,7 @@
     function closeHistory() {
         if (historyOverlay) historyOverlay.hidden = true;
         historyState.versions = [];
-        historyState.selectedHash = null;
+        historyState.selectedIdx = null;
         historyState.cachedContent = "";
     }
 
@@ -1136,7 +1138,7 @@
         if (!state.currentPath) return;
         ensureHistoryModal();
 
-        historyState.selectedHash = null;
+        historyState.selectedIdx = null;
         const restoreBtn = historyOverlay.querySelector(".history-restore-btn");
         restoreBtn.disabled = true;
 
@@ -1174,26 +1176,38 @@
             return;
         }
 
-        // Published checkpoints get a star badge (with the publish message as
-        // tooltip); deletes and rollbacks get a plain tag so the timeline
-        // reads at a glance
+        // The current version leads the list, tagged with its publish state
+        // (when it equals the newest stored version, the server tags that row
+        // via v.current instead of duplicating it). Tags render in two
+        // fixed-width columns so the badges line up across rows: column 1
+        // holds the event tag (current, deleted, restored, before restore),
+        // column 2 the publish state (★ Published with the publish message
+        // as tooltip, or "not published yet" for a pending draft)
         let html = "";
         for (let i = 0; i < historyState.versions.length; i++) {
             const v = historyState.versions[i];
-            let badge = "";
-            if (v.event === "publish") {
-                badge = '<span class="history-item-tag history-item-tag--publish"'
+            let eventTag = "";
+            let publishTag = "";
+            if (v.current) {
+                eventTag = '<span class="history-item-tag history-item-tag--current">current</span>';
+                publishTag = v.published
+                    ? '<span class="history-item-tag history-item-tag--publish"'
+                        + (v.message ? ' title="' + escapeHtml(v.message) + '"' : "") + '>★ Published</span>'
+                    : '<span class="history-item-tag history-item-tag--draft">not published yet</span>';
+            } else if (v.event === "publish") {
+                publishTag = '<span class="history-item-tag history-item-tag--publish"'
                     + (v.message ? ' title="' + escapeHtml(v.message) + '"' : "") + '>★ Published</span>';
             } else if (v.event === "delete") {
-                badge = '<span class="history-item-tag">deleted</span>';
+                eventTag = '<span class="history-item-tag">deleted</span>';
             } else if (v.event === "rollback") {
-                badge = '<span class="history-item-tag">before restore</span>';
+                eventTag = '<span class="history-item-tag">before restore</span>';
             } else if (v.event === "restore") {
-                badge = '<span class="history-item-tag">restored</span>';
+                eventTag = '<span class="history-item-tag">restored</span>';
             }
-            html += '<div class="history-item" data-hash="' + escapeHtml(v.hash) + '">'
+            html += '<div class="history-item" data-idx="' + i + '">'
                 + '<span class="history-item-date">' + escapeHtml(v.date) + '</span>'
-                + badge
+                + '<span class="history-item-col">' + eventTag + '</span>'
+                + '<span class="history-item-col">' + publishTag + '</span>'
                 + '<span class="history-item-size">' + formatSize(v.size) + '</span>'
                 + '</div>';
         }
@@ -1201,20 +1215,23 @@
     }
 
     // ----------------------------------------------------------------------------
-    // Fetch and display the content of a selected stored version. Highlights
-    // the active item in the list and shows the content in a read-only preview.
+    // Fetch and display the content of a selected version by its list index.
+    // Highlights the active item and shows the content in a read-only preview.
     // ----------------------------------------------------------------------------
-    async function viewHistoryVersion(hash) {
-        historyState.selectedHash = hash;
+    async function viewHistoryVersion(idx) {
+        const version = historyState.versions[idx];
+        if (!version) return;
+        historyState.selectedIdx = idx;
 
         // Highlight the active item
         const items = historyOverlay.querySelectorAll(".history-item");
         for (let i = 0; i < items.length; i++) {
-            items[i].classList.toggle("active", items[i].getAttribute("data-hash") === hash);
+            items[i].classList.toggle("active", items[i].getAttribute("data-idx") === String(idx));
         }
 
-        // Enable restore button and show the view toggle
-        historyOverlay.querySelector(".history-restore-btn").disabled = false;
+        // Enable restore button (pointless for the current version \u2014 it is
+        // already the file) and show the view toggle
+        historyOverlay.querySelector(".history-restore-btn").disabled = !!version.current;
         historyOverlay.querySelector(".history-view-toggle").hidden = false;
 
         // Show content area with loading text
@@ -1226,9 +1243,14 @@
         iframeEl.hidden = true;
         contentWrap.hidden = false;
 
-        // Fetch content
+        // Fetch content. An unmerged current row is the live staging file
+        // (its content may not be in the blob store yet), so it loads via the
+        // normal get action; everything else — including a stored version
+        // merely tagged as current — has a blob and uses history-get.
         try {
-            const response = await apiGet({ action: "history-get", hash: hash });
+            const response = version.event === "current"
+                ? await apiGet({ action: "get", path: state.currentPath })
+                : await apiGet({ action: "history-get", hash: version.hash });
             historyState.cachedContent = response.content || "";
             contentEl.textContent = historyState.cachedContent || "(empty file)";
 
@@ -1247,7 +1269,9 @@
     // version store first, then overwrites it with the old version's content.
     // ----------------------------------------------------------------------------
     async function restoreHistoryVersion() {
-        if (!state.currentPath || !historyState.selectedHash) return;
+        const version = historyState.selectedIdx !== null ? historyState.versions[historyState.selectedIdx] : null;
+        // The current version cannot be restored onto itself
+        if (!state.currentPath || !version || version.current) return;
 
         const confirmed = window.confirm(
             "Restore this version?\n\n" +
@@ -1258,7 +1282,7 @@
         try {
             const response = await apiPost("history-restore", {
                 path: state.currentPath,
-                hash: historyState.selectedHash,
+                hash: version.hash,
                 csrf: config.csrfToken || "",
             });
 

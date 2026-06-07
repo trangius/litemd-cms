@@ -1258,6 +1258,35 @@ function handle_get_action(string $action, string $contentDir): void
             return $b['ts'] - $a['ts'];
         });
 
+        // Mark the file's current state. The journal only records pre-change
+        // snapshots, so the newest (possibly unpublished) version would
+        // otherwise never appear in the timeline. When the newest stored
+        // version already holds the current content (common right after a
+        // publish or a restore), it is tagged instead of duplicated.
+        // 'published' tells the client whether this exact content is what
+        // the last publish put live.
+        $currentRaw = file_get_contents($resolved['absolute']);
+        if ($currentRaw !== false) {
+            $currentHash = sha1($currentRaw);
+            $lastManifest = publish_last_manifest();
+            $isPublished = ($lastManifest['files'][$resolved['relative']] ?? null) === $currentHash;
+            if (!empty($versions) && $versions[0]['hash'] === $currentHash) {
+                $versions[0]['current'] = true;
+                $versions[0]['published'] = $isPublished;
+            } else {
+                $currentTs = (int) (filemtime($resolved['absolute']) ?: time());
+                array_unshift($versions, [
+                    'hash'      => $currentHash,
+                    'ts'        => $currentTs,
+                    'date'      => date('Y-m-d H:i:s', $currentTs),
+                    'size'      => strlen($currentRaw),
+                    'event'     => 'current',
+                    'current'   => true,
+                    'published' => $isPublished,
+                ]);
+            }
+        }
+
         editor_json_response([
             'ok' => true,
             'path' => $resolved['relative'],
