@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace LiteMD;
 
+require_once __DIR__ . '/Content.php';
+
 // ----------------------------------------------------------------------------
 // Theme overlay resolver. Lets downstream sites shadow any partial from the
 // core includes/ directory by dropping a same-named file under custom/includes/.
@@ -88,9 +90,13 @@ final class Theme
             $hrefs[] = $urlPrefix . '/custom/assets/css/custom.css' . $suffix;
         }
 
-        // Content-level custom.css (legacy location)
-        if (is_file($root . '/content/custom.css')) {
-            $hrefs[] = $urlPrefix . '/content/custom.css' . $suffix;
+        // Content-level custom.css (legacy location). Resolved per context:
+        // the live site links the published copy (served statically), the
+        // admin links the staged copy through the session-checked passthrough.
+        if (is_file(Content::current() . '/custom.css')) {
+            $hrefs[] = Content::isStaging()
+                ? $urlPrefix . '/admin/staging/custom.css' . $suffix
+                : $urlPrefix . '/content/public/custom.css' . $suffix;
         }
 
         // Design overrides — loads last so it wins over everything

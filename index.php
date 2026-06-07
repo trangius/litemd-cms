@@ -9,6 +9,7 @@ require_once __DIR__ . '/core/polyfills.php';
 require_once __DIR__ . '/core/ConfigLoader.php';
 require_once __DIR__ . '/core/BasePath.php';
 require_once __DIR__ . '/core/Http.php';
+require_once __DIR__ . '/core/Content.php';
 require_once __DIR__ . '/core/Menu.php';
 require_once __DIR__ . '/core/MarkdownRenderer.php';
 require_once __DIR__ . '/core/MenuRenderer.php';
@@ -34,8 +35,23 @@ $auth = Plugin::getService('auth');
 $isLoggedIn = $auth ? $auth->isLoggedIn() : false;
 $currentUser = ($auth && $isLoggedIn) ? $auth->currentUser() : null;
 
-// Configure filesystem path for the content directory
-$contentDir = __DIR__ . '/content';
+// The public site serves the published snapshot (content/public/), never the
+// staging tree the admin edits. Content only arrives here via Publish.
+$contentDir = \LiteMD\Content::publicDir();
+
+// Before the first publish the snapshot doesn't exist yet — show a plain
+// notice instead of a bare 404 so a fresh install isn't mistaken for broken.
+if (!is_dir($contentDir)) {
+    http_response_code(503);
+    header('Content-Type: text/html; charset=UTF-8');
+    echo '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Not published yet</title></head>'
+       . '<body style="font-family:sans-serif;max-width:34rem;margin:4rem auto;padding:0 1rem">'
+       . '<h1>Nothing published yet</h1>'
+       . '<p>This site has content in staging but nothing has been published. '
+       . 'Sign in to the admin and use Publish to make the site public.</p>'
+       . '</body></html>';
+    exit;
+}
 
 // Detect the base path (subdirectory) where the site is installed, so that all
 // URLs can be generated correctly whether the site lives at the web root or in

@@ -1,12 +1,12 @@
 <?php
 $pageTitle = 'Images';
-$pageDesc = 'Manage images in <code>/content/images</code>.';
+$pageDesc = 'Manage images in <code>/content/staging/images</code>.';
 $activeTab = 'images';
 $pageScripts = ['file-browser.js', 'media-editor.js', 'images-editor.js'];
 
 $pageConfigFn = function () use (&$basePath) {
     return [
-        'imagesBaseUrl' => ($basePath === '' ? '' : $basePath) . '/content/images/',
+        'imagesBaseUrl' => ($basePath === '' ? '' : $basePath) . '/admin/staging/images/',
     ];
 };
 

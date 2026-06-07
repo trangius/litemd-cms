@@ -7,9 +7,15 @@ require_once dirname(__DIR__) . '/core/polyfills.php';
 require_once dirname(__DIR__) . '/core/ConfigLoader.php';
 require_once dirname(__DIR__) . '/core/BasePath.php';
 require_once dirname(__DIR__) . '/core/Http.php';
+require_once dirname(__DIR__) . '/core/Content.php';
 require_once dirname(__DIR__) . '/core/Plugin.php';
 require_once dirname(__DIR__) . '/core/PluginLoader.php';
 require_once __DIR__ . '/history.php';
+require_once __DIR__ . '/publish.php';
+
+// The admin always works on the staging tree. Set before plugins load so any
+// plugin using Content::current() reads/writes staged data in admin context.
+\LiteMD\Content::setCurrent(\LiteMD\Content::stagingDir());
 
 // Load installed plugins so their admin pages, API actions, and assets register
 \LiteMD\PluginLoader::loadInstalled();
@@ -23,12 +29,18 @@ function editor_project_root(): string
 }
 
 // ----------------------------------------------------------------------------
-// Resolve and return the absolute path to the content/ directory, throwing
-// a RuntimeException if the directory does not exist.
+// Resolve and return the absolute path to the staging tree the admin edits
+// (content/staging/), creating it on first use. Throws a RuntimeException if
+// the directory cannot be resolved.
 // ----------------------------------------------------------------------------
 function editor_content_dir(): string
 {
-    $contentDir = realpath(editor_project_root() . '/content');
+    $stagingDir = \LiteMD\Content::stagingDir();
+    if (!is_dir($stagingDir)) {
+        @mkdir($stagingDir, 0775, true);
+    }
+
+    $contentDir = realpath($stagingDir);
     if ($contentDir === false || !is_dir($contentDir)) {
         throw new RuntimeException('Content directory is unavailable.');
     }

@@ -1,6 +1,6 @@
 <?php
 $pageTitle = 'Edit Pages';
-$pageDesc = 'Edit markdown in <code>/content</code> with preview and version history on save.';
+$pageDesc = 'Edit markdown in <code>/content/staging</code> with preview and version history on save.';
 $activeTab = 'editor';
 $pageScripts = ['vendor/codemirror-bundle.js', 'file-browser.js', 'media-picker.js', 'pages-editor.js'];
 
@@ -29,12 +29,14 @@ $pageConfigFn = function () use (&$basePath) {
 
     return [
         'previewCssHref' => $prefix . '/core/assets/css/styles.css' . $baseCssVer,
-        'previewBaseHref' => $basePath === '' ? '/' : $basePath . '/',
+        // The preview iframe resolves relative URLs (images/x.png) under
+        // /admin/staging/ so media shows the staged version, not the published one
+        'previewBaseHref' => $prefix . '/admin/staging/',
         'previewExtraCssHrefs' => $extraCssHrefs,
         'previewPluginJsSrcs' => $pluginJsSrcs,
         'previewDarkMode' => \LiteMD\Theme::isPreviewDarkMode(),
-        'imagesBaseUrl' => $prefix . '/content/images/',
-        'filesBaseUrl' => $prefix . '/content/files/',
+        'imagesBaseUrl' => $prefix . '/admin/staging/images/',
+        'filesBaseUrl' => $prefix . '/admin/staging/files/',
     ];
 };
 

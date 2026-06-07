@@ -1,12 +1,12 @@
 <?php
 $pageTitle = 'Files';
-$pageDesc = 'Manage files in <code>/content/files</code> (PDFs, documents, etc.).';
+$pageDesc = 'Manage files in <code>/content/staging/files</code> (PDFs, documents, etc.).';
 $activeTab = 'files';
 $pageScripts = ['file-browser.js', 'media-editor.js', 'files-editor.js'];
 
 $pageConfigFn = function () use (&$basePath) {
     return [
-        'filesBaseUrl' => ($basePath === '' ? '' : $basePath) . '/content/files/',
+        'filesBaseUrl' => ($basePath === '' ? '' : $basePath) . '/admin/staging/files/',
     ];
 };
 

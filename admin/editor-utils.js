@@ -552,6 +552,77 @@
         });
     }
 
+    // ----------------------------------------------------------------------------
+    // Publish button (in the topnav on every admin page). Fetches what changed
+    // since the last publish, confirms with the user, asks for a message, and
+    // runs the publish. Minimal flow for now — a full publish screen with a
+    // changed-file list and history browser comes later.
+    // ----------------------------------------------------------------------------
+    function initPublishButton() {
+        var btn = document.getElementById("topnav-publish-btn");
+        if (!btn) return;
+
+        btn.addEventListener("click", async function () {
+            btn.disabled = true;
+            try {
+                var status = await apiGet({ action: "publish-status" });
+                var c = status.changes || { added: [], modified: [], deleted: [] };
+                var total = c.added.length + c.modified.length + c.deleted.length;
+
+                if (total === 0) {
+                    var repair = window.confirm(
+                        "No changes since the last publish.\n\n" +
+                        "Re-sync the public site anyway? (Repairs the public copy if it is out of step.)"
+                    );
+                    if (!repair) return;
+                } else {
+                    // Show up to 10 changed paths so the admin sees what goes live
+                    var lines = [];
+                    c.added.forEach(function (p) { lines.push("+ " + p); });
+                    c.modified.forEach(function (p) { lines.push("~ " + p); });
+                    c.deleted.forEach(function (p) { lines.push("- " + p); });
+                    var shown = lines.slice(0, 10).join("\n");
+                    if (lines.length > 10) shown += "\n… and " + (lines.length - 10) + " more";
+
+                    var proceed = window.confirm(
+                        "Publish " + total + " change" + (total === 1 ? "" : "s") + " to the public site?\n\n" + shown
+                    );
+                    if (!proceed) return;
+                }
+
+                // Optional publish message, stored in the publish history
+                var message = window.prompt("Describe this publish (optional):", "");
+                if (message === null) return; // cancelled
+
+                var result = await apiPost("publish", {
+                    message: message,
+                    csrf: config.csrfToken || "",
+                });
+                if (result.noChanges) {
+                    window.alert("Public site verified — already in sync.");
+                } else {
+                    var rc = result.changes;
+                    window.alert(
+                        "Published.\n\n" +
+                        rc.added.length + " added, " +
+                        rc.modified.length + " modified, " +
+                        rc.deleted.length + " deleted."
+                    );
+                }
+            } catch (err) {
+                window.alert(err.message || "Publish failed.");
+            } finally {
+                btn.disabled = false;
+            }
+        });
+    }
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", initPublishButton);
+    } else {
+        initPublishButton();
+    }
+
     // Expose as globals
     window.EditorUtils = {
         escapeHtml: escapeHtml,

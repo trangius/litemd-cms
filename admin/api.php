@@ -317,14 +317,14 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         }
 
         // Read the old version's content from the blob store
-        $oldContent = history_get_blob($contentDir, $hash);
+        $oldContent = history_get_blob($hash);
         if ($oldContent === null) {
             editor_error_response('Version not found.', 404, 'restoring ' . $resolved['relative']);
             return;
         }
 
         // Record the current version before overwriting, so nothing is lost
-        if (history_record($contentDir, $resolved['absolute'], $resolved['relative']) === null) {
+        if (history_record($resolved['absolute'], $resolved['relative']) === null) {
             editor_error_response('Could not record current version before restoring.', 500, 'restoring ' . $resolved['relative']);
             return;
         }
@@ -341,6 +341,33 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             'path' => $resolved['relative'],
             'content' => $oldContent,
         ]);
+        return;
+    }
+
+    // Publish the staging tree to the public site as a whole-site snapshot,
+    // recording a manifest with the admin-supplied message
+    if ($action === 'publish') {
+        $message = trim((string) ($payload['message'] ?? ''));
+        $user = editor_current_user();
+        $author = $user['username'] ?? 'unknown';
+
+        $result = publish_run($message, $author);
+        if (!$result['ok']) {
+            editor_error_response($result['error'] ?? 'Publish failed.', 500, 'publishing');
+            return;
+        }
+
+        if ($result['noChanges']) {
+            editor_log('Publish: no changes (public site verified in sync)');
+        } else {
+            $c = $result['changes'];
+            editor_log('Published ' . $result['id'] . ': '
+                . count($c['added']) . ' added, '
+                . count($c['modified']) . ' modified, '
+                . count($c['deleted']) . ' deleted'
+                . ($message !== '' ? ' — ' . $message : ''));
+        }
+        editor_json_response($result);
         return;
     }
 
@@ -1128,7 +1155,7 @@ function handle_get_action(string $action, string $contentDir): void
         }
 
         // Journal entries are stored oldest first; reverse for newest-first display
-        $entries = array_reverse(history_journal_entries($contentDir, $resolved['relative']));
+        $entries = array_reverse(history_journal_entries($resolved['relative']));
         $versions = [];
         foreach ($entries as $entry) {
             $versions[] = [
@@ -1150,7 +1177,7 @@ function handle_get_action(string $action, string $contentDir): void
     // Get the content of a specific stored version by blob hash (read-only)
     if ($action === 'history-get') {
         $hash = (string) ($_GET['hash'] ?? '');
-        $content = history_get_blob($contentDir, $hash);
+        $content = history_get_blob($hash);
         if ($content === null) {
             editor_error_response('Version not found.', 404, 'getting version');
             return;
@@ -1159,6 +1186,25 @@ function handle_get_action(string $action, string $contentDir): void
             'ok' => true,
             'hash' => $hash,
             'content' => $content,
+        ]);
+        return;
+    }
+
+    // Report what would be published: changed files since the last publish
+    // and the last publish's summary. Used by the publish confirmation UI.
+    if ($action === 'publish-status') {
+        $last = publish_last_manifest();
+        $changes = publish_changes(publish_scan_staging(), $last);
+        editor_json_response([
+            'ok' => true,
+            'changes' => $changes,
+            'lastPublish' => $last === null ? null : [
+                'id'      => $last['id'] ?? '',
+                'ts'      => $last['ts'] ?? 0,
+                'date'    => date('Y-m-d H:i:s', (int) ($last['ts'] ?? 0)),
+                'author'  => $last['author'] ?? '',
+                'message' => $last['message'] ?? '',
+            ],
         ]);
         return;
     }
@@ -1318,7 +1364,7 @@ function save_file(array $payload, string $contentDir): void
     }
 
     // Record the previous version in the store, then atomically write the new content
-    if (history_record($contentDir, $absolutePath, $relativePath) === null) {
+    if (history_record($absolutePath, $relativePath) === null) {
         editor_error_response('Could not record previous version before saving.', 500, 'saving ' . $relativePath);
     }
 
@@ -1438,7 +1484,7 @@ function delete_file(array $payload, string $contentDir): void
     }
 
     // Record the file in the version store before deleting, so it stays recoverable
-    if (history_record($contentDir, $resolved['absolute'], $resolved['relative'], 'delete') === null) {
+    if (history_record($resolved['absolute'], $resolved['relative'], 'delete') === null) {
         editor_error_response('Could not record version before deleting.', 500, 'deleting ' . $resolved['relative']);
         return;
     }
@@ -1461,7 +1507,7 @@ function delete_file(array $payload, string $contentDir): void
 // ----------------------------------------------------------------------------
 function file_referenced_in_menu(string $relativePath): ?string
 {
-    $contentDir = editor_project_root() . '/content';
+    $contentDir = editor_content_dir();
     $menuDefs = MenuLoader::discoverMenus($contentDir);
 
     foreach ($menuDefs as $key => $def) {
@@ -1758,7 +1804,7 @@ function save_config(string $contentDir, callable $modify, string $logMessage): 
     // The file lives outside content/, but the store keys by relative path
     // string, so "config.php" is simply its key in the journal.
     if (is_file($configFile)) {
-        history_record($contentDir, $configFile, 'config.php');
+        history_record($configFile, 'config.php');
     }
 
     $export = "<?php\n\nreturn " . var_export_short($existing) . ";\n";
@@ -1775,13 +1821,14 @@ function save_config(string $contentDir, callable $modify, string $logMessage): 
 // ----------------------------------------------------------------------------
 function menu_file_path(string $menuKey): ?string
 {
-    $menus = \LiteMD\MenuLoader::discoverMenus(editor_project_root() . '/content');
+    $contentDir = editor_content_dir();
+    $menus = \LiteMD\MenuLoader::discoverMenus($contentDir);
 
     if (!isset($menus[$menuKey])) {
         return null;
     }
 
-    return editor_project_root() . '/content/' . ($menus[$menuKey]['file'] ?? '');
+    return $contentDir . '/' . ($menus[$menuKey]['file'] ?? '');
 }
 
 // ----------------------------------------------------------------------------

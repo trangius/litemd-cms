@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once dirname(__DIR__) . '/core/Content.php';
+
 // ----------------------------------------------------------------------------
 // Content version store.
 //
@@ -10,31 +12,32 @@ declare(strict_types=1);
 // content/.history/objects/<sha1> (each distinct content stored exactly once),
 // and an append-only journal (content/.history/saves.log, one JSON object per
 // line) records which path had which content at which time. The publish
-// system (staging -> public) will reuse the same blob store for its manifests.
+// system (admin/publish.php) reuses the same blob store: each publish writes
+// a manifest into content/.history/publishes/ referencing blobs by hash.
 // ----------------------------------------------------------------------------
 
 // ----------------------------------------------------------------------------
-// Return the absolute path to the .history directory inside the content dir.
+// Return the absolute path to the version store directory (content/.history).
 // ----------------------------------------------------------------------------
-function history_dir(string $contentDir): string
+function history_dir(): string
 {
-    return rtrim($contentDir, '/') . '/.history';
+    return \LiteMD\Content::historyDir();
 }
 
 // ----------------------------------------------------------------------------
 // Return the absolute path to a blob file for the given sha1 hash.
 // ----------------------------------------------------------------------------
-function history_blob_path(string $contentDir, string $hash): string
+function history_blob_path(string $hash): string
 {
-    return history_dir($contentDir) . '/objects/' . $hash;
+    return history_dir() . '/objects/' . $hash;
 }
 
 // ----------------------------------------------------------------------------
 // Return the absolute path to the saves journal file.
 // ----------------------------------------------------------------------------
-function history_journal_path(string $contentDir): string
+function history_journal_path(): string
 {
-    return history_dir($contentDir) . '/saves.log';
+    return history_dir() . '/saves.log';
 }
 
 // ----------------------------------------------------------------------------
@@ -47,25 +50,30 @@ function history_is_valid_hash(string $hash): bool
 }
 
 // ----------------------------------------------------------------------------
+// Ensure the objects directory exists. Returns false if it cannot be created.
+// ----------------------------------------------------------------------------
+function history_ensure_objects_dir(): bool
+{
+    $objectsDir = history_dir() . '/objects';
+    return is_dir($objectsDir) || (mkdir($objectsDir, 0775, true) || is_dir($objectsDir));
+}
+
+// ----------------------------------------------------------------------------
 // Store content as a blob in the object store. Content is addressed by its
 // sha1, so storing the same content twice is a no-op (free deduplication).
 // Returns the hash on success, or null on write failure.
 // ----------------------------------------------------------------------------
-function history_store_blob(string $contentDir, string $content): ?string
+function history_store_blob(string $content): ?string
 {
     $hash = sha1($content);
-    $blobPath = history_blob_path($contentDir, $hash);
+    $blobPath = history_blob_path($hash);
 
     if (is_file($blobPath)) {
         return $hash;
     }
-
-    // Create the objects directory on first use
-    $objectsDir = dirname($blobPath);
-    if (!is_dir($objectsDir) && !mkdir($objectsDir, 0775, true) && !is_dir($objectsDir)) {
+    if (!history_ensure_objects_dir()) {
         return null;
     }
-
     if (!write_atomic($blobPath, $content)) {
         return null;
     }
@@ -74,15 +82,44 @@ function history_store_blob(string $contentDir, string $content): ?string
 }
 
 // ----------------------------------------------------------------------------
+// Store a file as a blob without loading it into memory (used by publish for
+// media files). The hash must be the file's sha1 (sha1_file), computed by the
+// caller so a scan that already hashed the file doesn't hash it twice.
+// Copies to a temp name and renames so a crash never leaves a partial blob.
+// Returns true if the blob exists when done.
+// ----------------------------------------------------------------------------
+function history_store_blob_file(string $absolutePath, string $hash): bool
+{
+    $blobPath = history_blob_path($hash);
+    if (is_file($blobPath)) {
+        return true;
+    }
+    if (!history_ensure_objects_dir()) {
+        return false;
+    }
+
+    $tmpPath = $blobPath . '.tmp-' . unique_token(8);
+    if (!copy($absolutePath, $tmpPath)) {
+        return false;
+    }
+    if (!rename($tmpPath, $blobPath)) {
+        @unlink($tmpPath);
+        return false;
+    }
+
+    return true;
+}
+
+// ----------------------------------------------------------------------------
 // Read a blob's content by hash. Returns null if the hash is malformed,
 // the blob is missing, or the read fails.
 // ----------------------------------------------------------------------------
-function history_get_blob(string $contentDir, string $hash): ?string
+function history_get_blob(string $hash): ?string
 {
     if (!history_is_valid_hash($hash)) {
         return null;
     }
-    $blobPath = history_blob_path($contentDir, $hash);
+    $blobPath = history_blob_path($hash);
     if (!is_file($blobPath)) {
         return null;
     }
@@ -96,9 +133,9 @@ function history_get_blob(string $contentDir, string $hash): ?string
 // 'size' => int]. Pass a relative path to get only that file's entries.
 // Malformed lines are skipped.
 // ----------------------------------------------------------------------------
-function history_journal_entries(string $contentDir, ?string $relativePath = null): array
+function history_journal_entries(?string $relativePath = null): array
 {
-    $journalPath = history_journal_path($contentDir);
+    $journalPath = history_journal_path();
     if (!is_file($journalPath)) {
         return [];
     }
@@ -131,14 +168,14 @@ function history_journal_entries(string $contentDir, ?string $relativePath = nul
 // old versions beyond the max_backups config limit. Returns the blob hash on
 // success, or null on failure.
 // ----------------------------------------------------------------------------
-function history_record(string $contentDir, string $absolutePath, string $relativePath, string $event = 'save'): ?string
+function history_record(string $absolutePath, string $relativePath, string $event = 'save'): ?string
 {
     $content = file_get_contents($absolutePath);
     if ($content === false) {
         return null;
     }
 
-    $hash = history_store_blob($contentDir, $content);
+    $hash = history_store_blob($content);
     if ($hash === null) {
         return null;
     }
@@ -151,11 +188,11 @@ function history_record(string $contentDir, string $absolutePath, string $relati
         'hash'  => $hash,
         'size'  => strlen($content),
     ], JSON_UNESCAPED_SLASHES);
-    if (file_put_contents(history_journal_path($contentDir), $entry . "\n", FILE_APPEND | LOCK_EX) === false) {
+    if (file_put_contents(history_journal_path(), $entry . "\n", FILE_APPEND | LOCK_EX) === false) {
         return null;
     }
 
-    history_prune($contentDir, $relativePath);
+    history_prune($relativePath);
 
     return $hash;
 }
@@ -163,18 +200,17 @@ function history_record(string $contentDir, string $absolutePath, string $relati
 // ----------------------------------------------------------------------------
 // Enforce the per-file version limit (max_backups config, -1 = unlimited):
 // drop the oldest journal entries for the given path beyond the limit, then
-// delete any blobs no longer referenced by the remaining journal. Publish
-// manifests will later join this reference check so published versions can
-// never be pruned away.
+// delete any blobs no longer referenced by the remaining journal or by any
+// publish manifest — a published version must never be pruned away.
 // ----------------------------------------------------------------------------
-function history_prune(string $contentDir, string $relativePath): void
+function history_prune(string $relativePath): void
 {
     $maxVersions = (int) \LiteMD\ConfigLoader::get('max_backups', -1);
     if ($maxVersions < 0) {
         return;
     }
 
-    $entries = history_journal_entries($contentDir);
+    $entries = history_journal_entries();
 
     // Count this path's entries; nothing to do when within the limit
     $pathCount = 0;
@@ -205,19 +241,23 @@ function history_prune(string $contentDir, string $relativePath): void
     foreach ($kept as $entry) {
         $lines .= json_encode($entry, JSON_UNESCAPED_SLASHES) . "\n";
     }
-    if (!write_atomic(history_journal_path($contentDir), $lines)) {
+    if (!write_atomic(history_journal_path(), $lines)) {
         return;
     }
 
-    // Delete dropped blobs unless still referenced (the same content can be
-    // shared by other entries thanks to content addressing)
+    // Delete dropped blobs unless still referenced — by another journal entry
+    // (the same content can be shared thanks to content addressing) or by a
+    // publish manifest (published versions are permanent).
     $referenced = [];
     foreach ($kept as $entry) {
         $referenced[$entry['hash']] = true;
     }
+    foreach (publish_referenced_hashes() as $hash) {
+        $referenced[$hash] = true;
+    }
     foreach ($droppedHashes as $hash) {
         if (!isset($referenced[$hash])) {
-            @unlink(history_blob_path($contentDir, $hash));
+            @unlink(history_blob_path($hash));
         }
     }
 }

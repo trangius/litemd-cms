@@ -199,10 +199,11 @@ class Plugin
         editor_json_response(['ok' => true]);
     }
 
-    // Return the galleries folder path.
+    // Return the galleries folder path. Context-dependent: the admin reads and
+    // writes the staging tree; the live site reads the published snapshot.
     private static function galleryDir(): string
     {
-        return dirname(__DIR__, 2) . '/content/galleries';
+        return \LiteMD\Content::current() . '/galleries';
     }
 
     // Load one gallery JSON file.

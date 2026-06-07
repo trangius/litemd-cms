@@ -155,10 +155,11 @@ class Plugin
         editor_json_response(['ok' => true, 'count' => count($cleaned)]);
     }
 
-    // Return the glossary file path.
+    // Return the glossary file path. Context-dependent: the admin reads and
+    // writes the staging tree; the live site reads the published snapshot.
     private static function glossaryFile(): string
     {
-        return dirname(__DIR__, 2) . '/content/glossary.json';
+        return \LiteMD\Content::current() . '/glossary.json';
     }
 
     // ----------------------------------------------------------------------------

@@ -27,13 +27,25 @@
     # Block executable extensions in upload directories — defence in depth.
     # Uploads are validated by extension whitelist in admin/api.php, but this
     # ensures that even a misvalidated upload cannot run on the server.
-    # Matches both the public /files/ /images/ aliases and the underlying
-    # content/files/ content/images/ paths.
-    RewriteRule ^(content/)?(files|images)/.*\.(php|phtml|phar|pht|php[3-8]|cgi|pl|py|sh|exe|html?)$ - [F,NC]
+    # Matches the public /files/ /images/ aliases and the underlying
+    # content/public/ and content/staging/ paths (plus the legacy content/ form).
+    RewriteRule ^(content/((public|staging)/)?)?(files|images)/.*\.(php|phtml|phar|pht|php[3-8]|cgi|pl|py|sh|exe|html?)$ - [F,NC]
 
-    # Map images/ and files/ to content/images/ and content/files/
-    RewriteRule ^images/(.*)$ content/images/$1 [L]
-    RewriteRule ^files/(.*)$ content/files/$1 [L]
+    # Staged media and CSS for logged-in admins: routed through a PHP
+    # passthrough that checks the admin session, so drafts never leak
+    RewriteRule ^admin/staging/((images|files)/.+)$ admin/staging-media.php?p=$1 [L,QSA]
+    RewriteRule ^admin/staging/custom\.css$ admin/staging-media.php?p=custom.css [L,QSA]
+
+    # The staging tree is never served directly — only through the passthrough
+    RewriteRule ^content/staging/ - [F]
+
+    # Map images/ and files/ to the published snapshot
+    RewriteRule ^images/(.*)$ content/public/images/$1 [L]
+    RewriteRule ^files/(.*)$ content/public/files/$1 [L]
+
+    # Legacy absolute references (/content/images/...) in old page content
+    # also resolve to the published snapshot
+    RewriteRule ^content/(images|files)/(.*)$ content/public/$1/$2 [L]
 
     # Block hidden files and directories — covers .htaccess, .history/, .sessions/, .DS_Store, .git/, etc.
     RewriteRule (^|/)\. - [F]
@@ -45,7 +57,7 @@
     RewriteRule ^admin/(admins\.htpasswd|logs/) - [F]
 
     # Block gallery config JSON — read by PHP only, never fetched directly
-    RewriteRule ^content/galleries/ - [F]
+    RewriteRule ^content/((public|staging)/)?galleries/ - [F]
 
     # Serve existing files and directories directly
     RewriteCond %{REQUEST_FILENAME} -f [OR]
