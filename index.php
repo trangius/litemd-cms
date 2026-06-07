@@ -26,6 +26,41 @@ use LiteMD\BasePath;
 use LiteMD\Plugin;
 use LiteMD\PluginLoader;
 
+// Detect the base path (subdirectory) where the site is installed, so that all
+// URLs can be generated correctly whether the site lives at the web root or in
+// a subdirectory. Normalizes slashes and strips the document root prefix.
+// $siteBasePath always points at the install root and is used for static
+// assets; $basePath additionally carries the preview prefix in staging mode
+// so all content links and media stay inside the preview URL space.
+$basePath = BasePath::detect();
+$siteBasePath = $basePath;
+
+// ----------------------------------------------------------------------------
+// Staging preview: /admin/staging[/...] renders the site from the staging
+// tree for logged-in admins, so drafts can be reviewed exactly as they will
+// look before publishing. Everything below runs unchanged — only the content
+// tree and the link base differ.
+// ----------------------------------------------------------------------------
+$previewProbe = rawurldecode(parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/');
+if ($basePath !== '' && strpos($previewProbe, $basePath) === 0) {
+    $previewProbe = substr($previewProbe, strlen($basePath));
+}
+$stagingPreview = preg_match('#^/admin/staging(/|$)#', $previewProbe) === 1;
+
+if ($stagingPreview) {
+    // The admin bootstrap defines the session helpers, points
+    // Content::current() at the staging tree, and loads plugins (idempotent)
+    require_once __DIR__ . '/admin/bootstrap.php';
+    editor_start_session();
+    if (editor_current_user() === null) {
+        // Not signed in — send to the admin login, returning here afterwards
+        header('Location: ' . $siteBasePath . '/admin/login?next=' . rawurlencode($basePath . $previewProbe));
+        exit;
+    }
+    // Links, media, and the <base href> all resolve under the preview prefix
+    $basePath .= '/admin/staging';
+}
+
 // Load installed plugins — each plugin's register() runs here, populating
 // the slot, route, asset, admin page, and service registries
 PluginLoader::loadInstalled();
@@ -36,12 +71,13 @@ $isLoggedIn = $auth ? $auth->isLoggedIn() : false;
 $currentUser = ($auth && $isLoggedIn) ? $auth->currentUser() : null;
 
 // The public site serves the published snapshot (content/public/), never the
-// staging tree the admin edits. Content only arrives here via Publish.
-$contentDir = \LiteMD\Content::publicDir();
+// staging tree the admin edits — content only arrives there via Publish.
+// The staging preview serves the staging tree directly.
+$contentDir = $stagingPreview ? \LiteMD\Content::stagingDir() : \LiteMD\Content::publicDir();
 
 // Before the first publish the snapshot doesn't exist yet — show a plain
 // notice instead of a bare 404 so a fresh install isn't mistaken for broken.
-if (!is_dir($contentDir)) {
+if (!$stagingPreview && !is_dir($contentDir)) {
     http_response_code(503);
     header('Content-Type: text/html; charset=UTF-8');
     echo '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Not published yet</title></head>'
@@ -52,11 +88,6 @@ if (!is_dir($contentDir)) {
        . '</body></html>';
     exit;
 }
-
-// Detect the base path (subdirectory) where the site is installed, so that all
-// URLs can be generated correctly whether the site lives at the web root or in
-// a subdirectory. Normalizes slashes and strips the document root prefix.
-$basePath = BasePath::detect();
 
 // Discover and parse all menu files from the content directory, separating
 // the header menu (top nav) from sidebar menus (collapsible tree panels)
@@ -265,7 +296,9 @@ if ($pageTitle === null && $matchedMenuItem !== null) {
 // qualified base href for the HTML <base> tag
 $siteName = ConfigLoader::get('site_name', 'LiteMD');
 $documentTitle = $pageTitle ? $pageTitle . ' - ' . $siteName : $siteName;
-$assetPrefix = $basePath;
+// Static assets (CSS, JS, themes) live at the install root, never under the
+// staging preview prefix — so the asset prefix uses the unshifted base path
+$assetPrefix = $siteBasePath;
 $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
 $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
 $baseHref = rtrim($scheme . '://' . $host . ($basePath === '' ? '' : $basePath), '/') . '/';
@@ -317,6 +350,9 @@ if ($pageExists && $activeSlug !== null) {
     <meta name="storage-prefix" content="<?= htmlspecialchars(ConfigLoader::storagePrefix(), ENT_QUOTES, 'UTF-8') ?>">
     <title><?= htmlspecialchars($documentTitle, ENT_QUOTES, 'UTF-8') ?></title>
     <base href="<?= htmlspecialchars($baseHref, ENT_QUOTES, 'UTF-8') ?>">
+<?php if ($stagingPreview): ?>
+    <meta name="robots" content="noindex, nofollow">
+<?php endif; ?>
 <?php
     // Cache-bust the base stylesheet by its modification time so edits to
     // styles.css show up without a manual hard refresh.
@@ -515,8 +551,41 @@ if ($pageExists && $activeSlug !== null) {
     <link rel="stylesheet" href="<?= htmlspecialchars($cssUrl, ENT_QUOTES, 'UTF-8') ?>">
 <?php endforeach; ?>
 <?php Plugin::renderSlot('head-extras'); ?>
+<?php if ($stagingPreview):
+    // Banner styling is emitted inline only in preview mode — it must never
+    // ship in the public site's CSS. Placed at the END of <head> so it loads
+    // after the core/theme stylesheets and wins their equal-specificity rules
+    // (e.g. .site-header { top: 0 }). The banner is fixed above the viewport
+    // top, and everything that pins against the top of the viewport (fixed
+    // header, course sidebar, main content offset, anchor-jump margins) is
+    // shifted down by the banner height so nothing gets covered.
+?>
+    <style>
+        :root { --staging-banner-h: 2.2rem; }
+        .staging-preview-banner {
+            position: fixed; top: 0; left: 0; right: 0;
+            height: var(--staging-banner-h); box-sizing: border-box;
+            display: flex; align-items: center; justify-content: center; gap: 0.4em;
+            background: #b45309; color: #fff;
+            padding: 0 1rem; font: 600 0.8rem/1.2 sans-serif;
+            letter-spacing: 0.02em; white-space: nowrap; overflow: hidden;
+            z-index: 1040; /* above the site header, below the mobile menu drawer */
+        }
+        .staging-preview-banner a { color: #fff; text-decoration: underline; }
+        .site-header { top: var(--staging-banner-h); }
+        .course-sidebar { top: calc(var(--header-height) + var(--staging-banner-h)); }
+        .main-content { margin-top: calc(var(--header-height) + var(--staging-banner-h)); }
+        .main-content :where(h1, h2, h3, h4, h5, h6)[id] {
+            scroll-margin-top: calc(var(--header-height) + var(--staging-banner-h) + var(--spacing-sm));
+        }
+    </style>
+<?php endif; ?>
 </head>
 <body<?= $bodyClassAttr !== '' ? ' class="' . htmlspecialchars($bodyClassAttr, ENT_QUOTES, 'UTF-8') . '"' : '' ?><?= $activeSidebarKey !== null ? ' data-active-sidebar="' . htmlspecialchars($activeSidebarKey, ENT_QUOTES, 'UTF-8') . '"' : '' ?>>
+<?php if ($stagingPreview): ?>
+    <div class="staging-preview-banner">Staging preview — changes here are not public until published.
+        <a href="<?= htmlspecialchars($siteBasePath . '/', ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener">View public site</a></div>
+<?php endif; ?>
 <?php
     // Prepare shared state for included template partials and render the header,
     // mobile menu panel, and (conditionally) the sidebar

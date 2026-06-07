@@ -45,6 +45,9 @@ $userLevel = $roleLevel[$currentUserRole ?? 'editor'] ?? 0;
         <svg width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>
     </button>
 
+    <!-- Preview pinned to far right: the staged site rendered at /admin/staging -->
+    <a href="staging/" target="_blank" rel="noopener" class="topnav-btn topnav-btn--pinned" title="Preview the staged site before publishing"><svg class="topnav-icon" viewBox="0 0 20 20"><path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="10" cy="10" r="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Preview</a>
+
     <!-- Publish pinned to far right (next to Help): copies staging to the public site -->
     <button type="button" id="topnav-publish-btn" class="topnav-btn topnav-btn--pinned" title="Publish staged changes to the public site"><svg class="topnav-icon" viewBox="0 0 20 20"><path d="M10 14V5M6 8.5L10 4.5l4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 15.5h12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>Publish</button>
 

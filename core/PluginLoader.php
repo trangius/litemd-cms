@@ -12,12 +12,22 @@ final class PluginLoader
 {
     private static string $pluginsDir = '';
 
+    /** @var bool Guards against double registration when both the site front
+     *  controller and the admin bootstrap run in one request (staging preview) */
+    private static bool $loaded = false;
+
     // ----------------------------------------------------------------------------
-    // Load every installed plugin and call its register() method.
-    // Skips quietly if the plugin folder was deleted.
+    // Load every installed plugin and call its register() method. Idempotent —
+    // repeat calls in the same request are no-ops, so hooks, routes, and
+    // assets never register twice. Skips quietly if a plugin folder was deleted.
     // ----------------------------------------------------------------------------
     public static function loadInstalled(): void
     {
+        if (self::$loaded) {
+            return;
+        }
+        self::$loaded = true;
+
         self::$pluginsDir = dirname(__DIR__) . '/plugins';
         $installed = ConfigLoader::get('installed_plugins', []);
 

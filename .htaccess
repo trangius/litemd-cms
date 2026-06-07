@@ -32,8 +32,10 @@
     RewriteRule ^(content/((public|staging)/)?)?(files|images)/.*\.(php|phtml|phar|pht|php[3-8]|cgi|pl|py|sh|exe|html?)$ - [F,NC]
 
     # Staged media and CSS for logged-in admins: routed through a PHP
-    # passthrough that checks the admin session, so drafts never leak
+    # passthrough that checks the admin session, so drafts never leak.
+    # The content/... form covers legacy absolute references in old pages.
     RewriteRule ^admin/staging/((images|files)/.+)$ admin/staging-media.php?p=$1 [L,QSA]
+    RewriteRule ^admin/staging/content/((images|files)/.+)$ admin/staging-media.php?p=$1 [L,QSA]
     RewriteRule ^admin/staging/custom\.css$ admin/staging-media.php?p=custom.css [L,QSA]
 
     # The staging tree is never served directly — only through the passthrough
