@@ -427,7 +427,7 @@ function FileBrowser(config) {
         if (currentFolder !== "") {
             html += '<div class="fb-folder-item fb-parent-item">';
             html += folderSvgSmall;
-            html += '<span class="fb-folder-name"><strong>..</strong></span>';
+            html += '<span class="fb-folder-name">..</span>';
             html += '</div>';
         }
 
@@ -439,7 +439,7 @@ function FileBrowser(config) {
         contents.folders.forEach(function (name) {
             html += '<div class="fb-folder-item" data-folder="' + escapeHtml(name) + '">';
             html += folderSvgSmall;
-            html += '<span class="fb-folder-name"><strong>' + escapeHtml(name) + '</strong></span>';
+            html += '<span class="fb-folder-name">' + escapeHtml(name) + '</span>';
             html += '</div>';
         });
 
