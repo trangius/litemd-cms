@@ -125,57 +125,85 @@
     }
 
     // ----------------------------------------------------------------------------
-    // Generic delete-with-safety-check flow. Checks each path via a safety-check
-    // API action, alerts about blocked ones, confirms with the user, then deletes
-    // the safe ones. Returns the array of successfully deleted paths.
+    // Generic delete-with-safety-check flow for files and folders. Checks each
+    // item via its safety-check API action, alerts about blocked ones, confirms
+    // with the user, then deletes the safe ones. Returns the successfully
+    // deleted paths as { files: [...], folders: [...] }.
     //
-    //   checkAction:       API action for the pre-delete safety check
-    //   deleteAction:      API action for the actual delete
-    //   paths:             array of relative paths to delete
-    //   label:             human-readable noun for messages (e.g. "page", "image")
-    //   confirmNote:       text shown after the file list (e.g. "Deleted pages are kept in history.")
-    //   extraCheckPayload: optional object merged into the check payload (e.g. { subdir: "images" })
+    // opts:
+    //   checkAction:        API action for the per-file pre-delete check
+    //   deleteAction:       API action for the actual file delete
+    //   folderCheckAction:  API action for the per-folder pre-delete check
+    //   folderDeleteAction: API action for the actual folder delete
+    //   files:              array of relative file paths to delete
+    //   folders:            array of relative folder paths to delete
+    //   label:              human-readable noun for messages (e.g. "page", "image")
+    //   confirmNote:        text shown after the item list
+    //   extraCheckPayload:  optional object merged into the file-check payload
+    //                       (e.g. { subdir: "images" })
     // ----------------------------------------------------------------------------
-    async function deleteWithCheck(checkAction, deleteAction, paths, label, confirmNote, extraCheckPayload) {
-        if (!paths || paths.length === 0) return [];
+    async function deleteWithCheck(opts) {
+        var files = opts.files || [];
+        var folders = opts.folders || [];
+        if (files.length === 0 && folders.length === 0) return { files: [], folders: [] };
 
-        // Phase 1: check each path for references
+        // Phase 1: check every file and folder for references
         var blocked = [];
-        var safe = [];
-        for (var i = 0; i < paths.length; i++) {
+        var safeFiles = [];
+        var safeFolders = [];
+        for (var i = 0; i < files.length; i++) {
             try {
-                var payload = { path: paths[i], csrf: config.csrfToken || "" };
-                if (extraCheckPayload) Object.assign(payload, extraCheckPayload);
-                await apiPost(checkAction, payload);
-                safe.push(paths[i]);
+                var payload = { path: files[i], csrf: config.csrfToken || "" };
+                if (opts.extraCheckPayload) Object.assign(payload, opts.extraCheckPayload);
+                await apiPost(opts.checkAction, payload);
+                safeFiles.push(files[i]);
             } catch (err) {
-                blocked.push(paths[i].split("/").pop() + ": " + (err.message || "Cannot delete"));
+                blocked.push(files[i].split("/").pop() + ": " + (err.message || "Cannot delete"));
+            }
+        }
+        for (var f = 0; f < folders.length; f++) {
+            try {
+                await apiPost(opts.folderCheckAction, { path: folders[f], csrf: config.csrfToken || "" });
+                safeFolders.push(folders[f]);
+            } catch (err) {
+                blocked.push(folders[f].split("/").pop() + "/: " + (err.message || "Cannot delete"));
             }
         }
 
-        // Notify about blocked files
+        // Notify about blocked items
         if (blocked.length > 0) {
             window.alert("Cannot delete:\n" + blocked.join("\n"));
         }
-        if (safe.length === 0) return [];
+        var safeTotal = safeFiles.length + safeFolders.length;
+        if (safeTotal === 0) return { files: [], folders: [] };
 
-        // Phase 2: confirm deletion of safe files
-        var noun = safe.length === 1 ? label : label + "s";
-        var names = safe.map(function (p) { return p.split("/").pop(); });
-        var note = confirmNote || "This cannot be undone.";
-        var msg = safe.length === 1
+        // Phase 2: confirm deletion of the safe items. Folder names carry a
+        // trailing slash; a mixed selection is counted in "items".
+        var noun = safeFolders.length > 0 ? "item" : opts.label;
+        var names = safeFolders.map(function (p) { return p.split("/").pop() + "/"; })
+            .concat(safeFiles.map(function (p) { return p.split("/").pop(); }));
+        var note = opts.confirmNote || "This cannot be undone.";
+        var msg = safeTotal === 1
             ? "Delete \"" + names[0] + "\"? " + note
-            : "Delete " + safe.length + " " + noun + "?\n\n" + names.join("\n") + "\n\n" + note;
-        if (!window.confirm(msg)) return [];
+            : "Delete " + safeTotal + " " + noun + "s?\n\n" + names.join("\n") + "\n\n" + note;
+        if (!window.confirm(msg)) return { files: [], folders: [] };
 
-        // Phase 3: delete each safe file
-        var deleted = [];
-        for (var j = 0; j < safe.length; j++) {
+        // Phase 3: delete each safe item
+        var deleted = { files: [], folders: [] };
+        for (var j = 0; j < safeFiles.length; j++) {
             try {
-                await apiPost(deleteAction, { path: safe[j], csrf: config.csrfToken || "" });
-                deleted.push(safe[j]);
+                await apiPost(opts.deleteAction, { path: safeFiles[j], csrf: config.csrfToken || "" });
+                deleted.files.push(safeFiles[j]);
             } catch (err) {
-                window.alert("Could not delete " + safe[j] + ": " + (err.message || "Unknown error"));
+                window.alert("Could not delete " + safeFiles[j] + ": " + (err.message || "Unknown error"));
+            }
+        }
+        for (var k = 0; k < safeFolders.length; k++) {
+            try {
+                await apiPost(opts.folderDeleteAction, { path: safeFolders[k], csrf: config.csrfToken || "" });
+                deleted.folders.push(safeFolders[k]);
+            } catch (err) {
+                window.alert("Could not delete " + safeFolders[k] + "/: " + (err.message || "Unknown error"));
             }
         }
 
@@ -183,10 +211,21 @@
     }
 
     // ----------------------------------------------------------------------------
-    // Convenience wrapper for media files (images and generic files).
+    // Convenience wrapper for media items (images and generic files), deriving
+    // the four API action names from the singular noun.
     // ----------------------------------------------------------------------------
-    function deleteMediaWithCheck(subdir, deleteAction, paths, label) {
-        return deleteWithCheck("media-delete-check", deleteAction, paths, label, "This cannot be undone.", { subdir: subdir });
+    function deleteMediaWithCheck(subdir, singular, files, folders) {
+        return deleteWithCheck({
+            checkAction: "media-delete-check",
+            deleteAction: singular + "-delete",
+            folderCheckAction: singular + "-folder-delete-check",
+            folderDeleteAction: singular + "-delete-folder",
+            files: files,
+            folders: folders,
+            label: singular,
+            confirmNote: "Deleted files are kept in history.",
+            extraCheckPayload: { subdir: subdir },
+        });
     }
 
     // ----------------------------------------------------------------------------

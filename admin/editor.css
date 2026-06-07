@@ -1712,6 +1712,11 @@ body {
     background: var(--bg-hover);
 }
 
+.fb-folder-item.selected {
+    background: var(--primary-bg);
+    color: var(--primary-text);
+}
+
 .fb-file-item {
     display: flex;
     align-items: center;

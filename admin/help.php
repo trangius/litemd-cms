@@ -112,7 +112,7 @@ submenu: course
             <table class="help-table">
                 <tr><td><strong>Menu titles</strong></td><td>The title in the menu is separate from the page's own title — keep menu titles short</td></tr>
                 <tr><td><strong>One menu per page</strong></td><td>The add dialog hides pages that are already in a menu. Tick "Show pages already in menus" to add a page in more than one place</td></tr>
-                <tr><td><strong>Protected pages</strong></td><td>A page that is in a menu cannot be deleted or moved to another folder — remove it from the menu first</td></tr>
+                <tr><td><strong>Protected pages</strong></td><td>A page that is in a menu cannot be deleted — remove it from the menu first. Moving or renaming it is fine: menus update automatically</td></tr>
                 <tr><td><strong>Deleting a sub menu</strong></td><td>The <strong>&#x22EE;</strong> button also has <strong>Delete sub menu</strong>. The main menu cannot be deleted</td></tr>
                 <tr><td><strong>On phones</strong></td><td>All menus move into the &#9776; panel; a sub menu slides in as its own view there</td></tr>
             </table>
@@ -223,7 +223,7 @@ A short introduction to the page.
             <p>Each publish has a <strong>Restore this version to staging</strong> button. It rewrites the staging area to match that published state — the public site is not touched. Review the result in the Preview, then press Publish to make it live. Your current staging versions are kept in each page's history, so a restore is never destructive.</p>
 
             <h2>Deleted Files</h2>
-            <p>Deleting a page (or an image or file) removes it from the site, but its content is kept. The <strong>Deleted files</strong> button at the bottom of the page list opens the trash: everything deleted, newest first, each with a <strong>Restore</strong> button that puts the file back where it was.</p>
+            <p>Deleting a page (or an image, a file, or a whole folder) removes it from the site, but the content is kept. The <strong>Deleted files</strong> button at the bottom of the page list opens the trash: everything deleted, newest first, each with a <strong>Restore</strong> button that puts the file back where it was.</p>
 
             <h2>How Many Versions Are Kept?</h2>
             <p>Every version is kept unless a limit is set under Advanced → Max Versions (the limit is per file; -1 means unlimited). Published versions are never thrown away, no matter how old.</p>

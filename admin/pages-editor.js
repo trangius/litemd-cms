@@ -398,6 +398,7 @@
         primaryAction: "new",
         primaryLabel: "Page",
         moveAction: "page-move",
+        moveFolderAction: "page-move-folder",
         createFolderAction: "page-create-folder",
         deleteFolderAction: "page-delete-folder",
         sortStorageKey: config.storagePrefix + ".editor.pagesSort",
@@ -420,8 +421,8 @@
         },
         onSelectionChange: function () {},
         onFolderChange: function () {},
-        onDelete: function (paths) {
-            deleteSelectedPages(paths).catch(handleError);
+        onDelete: function (files, folders) {
+            deleteSelectedPages(files, folders).catch(handleError);
         },
         onRename: function (path) {
             renameSelectedPage(path).catch(handleError);
@@ -433,6 +434,14 @@
                 state.currentPath = toPath;
                 elements.currentFile.textContent = toPath;
                 fileBrowser.setActivePath(toPath);
+            }
+        },
+        onFolderMoved: function (fromFolder, toFolder) {
+            // Remap the open file's path if it lived inside the moved folder
+            if (state.currentPath && state.currentPath.indexOf(fromFolder + "/") === 0) {
+                state.currentPath = toFolder + state.currentPath.substring(fromFolder.length);
+                elements.currentFile.textContent = state.currentPath;
+                fileBrowser.setActivePath(state.currentPath);
             }
         },
         onRefresh: function () {
@@ -763,18 +772,29 @@
     }
 
     // ----------------------------------------------------------------------------
-    // Delete one or more selected pages from the file browser. Uses the shared
-    // deleteWithCheck flow, then clears the editor if the open file was deleted.
+    // Delete the selected pages and folders from the file browser. Uses the
+    // shared deleteWithCheck flow, then clears the editor if the open file was
+    // deleted — directly or as part of a deleted folder.
     // ----------------------------------------------------------------------------
-    async function deleteSelectedPages(paths) {
-        var deleted = await EditorUtils.deleteWithCheck(
-            "delete-check", "delete", paths, "page",
-            "Deleted pages are kept in history."
-        );
-        if (deleted.length === 0) return;
+    async function deleteSelectedPages(files, folders) {
+        var deleted = await EditorUtils.deleteWithCheck({
+            checkAction: "delete-check",
+            deleteAction: "delete",
+            folderCheckAction: "page-folder-delete-check",
+            folderDeleteAction: "page-delete-folder",
+            files: files,
+            folders: folders,
+            label: "page",
+            confirmNote: "Deleted pages are kept in history.",
+        });
+        if (deleted.files.length === 0 && deleted.folders.length === 0) return;
 
         // If the currently open file was deleted, clear the editor
-        if (state.currentPath && deleted.indexOf(state.currentPath) !== -1) {
+        var openFileGone = state.currentPath && (
+            deleted.files.indexOf(state.currentPath) !== -1
+            || deleted.folders.some(function (f) { return state.currentPath.indexOf(f + "/") === 0; })
+        );
+        if (openFileGone) {
             state.currentPath = null;
             elements.currentFile.textContent = "No file selected";
             elements.editorText.value = "";
@@ -919,6 +939,7 @@
                         showWidth: true,
                         defaultWidth: "250px",
                         moveAction: "image-move",
+                        moveFolderAction: "image-move-folder",
                         createFolderAction: "image-create-folder",
                         deleteFolderAction: "image-delete-folder",
                         buttons: [
@@ -966,6 +987,7 @@
                         baseUrl: config.filesBaseUrl,
                         showThumbnails: false,
                         moveAction: "file-move",
+                        moveFolderAction: "file-move-folder",
                         createFolderAction: "file-create-folder",
                         deleteFolderAction: "file-delete-folder",
                         buttons: [

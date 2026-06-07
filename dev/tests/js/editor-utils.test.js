@@ -192,9 +192,9 @@ describe("EditorUtils.deleteMediaWithCheck", () => {
             json: () => Promise.resolve({ ok: true }),
         });
         const deleted = await window.EditorUtils.deleteMediaWithCheck(
-            "images", "image-delete", ["a.jpg", "b.jpg"], "image"
+            "images", "image", ["a.jpg", "b.jpg"], []
         );
-        expect(deleted).toEqual(["a.jpg", "b.jpg"]);
+        expect(deleted).toEqual({ files: ["a.jpg", "b.jpg"], folders: [] });
         // 2 checks + 2 deletes = 4 fetch calls
         expect(global.fetch).toHaveBeenCalledTimes(4);
     });
@@ -218,15 +218,15 @@ describe("EditorUtils.deleteMediaWithCheck", () => {
         });
 
         const deleted = await window.EditorUtils.deleteMediaWithCheck(
-            "images", "image-delete", ["a.jpg", "b.jpg"], "image"
+            "images", "image", ["a.jpg", "b.jpg"], []
         );
-        expect(deleted).toEqual(["b.jpg"]);
+        expect(deleted).toEqual({ files: ["b.jpg"], folders: [] });
         expect(window.alert).toHaveBeenCalledWith(
             expect.stringContaining("a.jpg")
         );
     });
 
-    test("returns empty array when user cancels confirmation", async () => {
+    test("returns nothing deleted when user cancels confirmation", async () => {
         global.fetch = jest.fn().mockResolvedValue({
             ok: true, status: 200,
             json: () => Promise.resolve({ ok: true }),
@@ -234,16 +234,16 @@ describe("EditorUtils.deleteMediaWithCheck", () => {
         window.confirm = jest.fn().mockReturnValue(false);
 
         const deleted = await window.EditorUtils.deleteMediaWithCheck(
-            "files", "file-delete", ["doc.pdf"], "file"
+            "files", "file", ["doc.pdf"], []
         );
-        expect(deleted).toEqual([]);
+        expect(deleted).toEqual({ files: [], folders: [] });
     });
 
-    test("returns empty array for empty paths", async () => {
+    test("returns nothing deleted for empty paths", async () => {
         const deleted = await window.EditorUtils.deleteMediaWithCheck(
-            "images", "image-delete", [], "image"
+            "images", "image", [], []
         );
-        expect(deleted).toEqual([]);
+        expect(deleted).toEqual({ files: [], folders: [] });
     });
 
     test("confirmation message includes individual filename for single file", async () => {
@@ -254,7 +254,7 @@ describe("EditorUtils.deleteMediaWithCheck", () => {
         window.confirm = jest.fn().mockReturnValue(true);
 
         await window.EditorUtils.deleteMediaWithCheck(
-            "images", "image-delete", ["photos/hero.jpg"], "image"
+            "images", "image", ["photos/hero.jpg"], []
         );
 
         // Confirm was called with a message containing the filename
@@ -271,7 +271,7 @@ describe("EditorUtils.deleteMediaWithCheck", () => {
         window.confirm = jest.fn().mockReturnValue(true);
 
         await window.EditorUtils.deleteMediaWithCheck(
-            "images", "image-delete", ["a.jpg", "b.png", "c.gif"], "image"
+            "images", "image", ["a.jpg", "b.png", "c.gif"], []
         );
 
         // Confirm message should contain all three filenames

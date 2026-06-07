@@ -10,6 +10,9 @@ require_once dirname(__DIR__) . '/core/Theme.php';
 use LiteMD\MarkdownRenderer;
 use LiteMD\MenuLoader;
 
+// Image extensions the Images browser shows and the image uploader accepts
+const EDITOR_IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'];
+
 // Logout must be handled before the auth gate — POST + CSRF is required so a
 // third-party page cannot force-logout an admin via a cross-origin request
 // like <img src="...?action=logout">. We clear the user from the session and
@@ -52,7 +55,7 @@ if ($method === 'POST') {
     // Handle file uploads separately (multipart form, not JSON)
     if ($action === 'image-upload') {
         editor_require_csrf((string) ($_POST['csrf'] ?? ''));
-        handle_media_upload($contentDir, 'images', ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg']);
+        handle_media_upload($contentDir, 'images', EDITOR_IMAGE_EXTENSIONS);
     }
     if ($action === 'file-upload') {
         editor_require_csrf((string) ($_POST['csrf'] ?? ''));
@@ -162,12 +165,6 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             editor_error_response('Cannot move the home page (index.md).', 400, 'moving page ' . $from);
             return;
         }
-        // Block moving files that are referenced in a menu
-        $menuRef = file_referenced_in_menu($from);
-        if ($menuRef !== null) {
-            editor_error_response(basename($from) . ' is in the ' . $menuRef . ' menu, so it cannot be moved. Remove it from the menu first.', 400, 'moving page ' . $from);
-            return;
-        }
         $destDir = $to !== '' ? $contentDir . '/' . $to : $contentDir;
         if (!is_dir($destDir) && !mkdir($destDir, 0775, true)) {
             editor_error_response('Could not create destination folder.', 500, 'moving page ' . $from);
@@ -184,8 +181,15 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             return;
         }
         $newRelative = $to !== '' ? $to . '/' . $fileName : $fileName;
+
+        // Update menu references to the moved page (same as page-rename)
+        $updatedMenus = editor_update_menu_references($contentDir, $from, $newRelative);
+
         editor_log('Moved page ' . $from . ' to ' . $newRelative);
-        editor_json_response(['ok' => true, 'from' => $from, 'to' => $newRelative]);
+        if (!empty($updatedMenus)) {
+            editor_log('Updated menu references in: ' . implode(', ', $updatedMenus));
+        }
+        editor_json_response(['ok' => true, 'from' => $from, 'to' => $newRelative, 'updatedMenus' => $updatedMenus]);
         return;
     }
 
@@ -255,9 +259,46 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         return;
     }
 
-    // Delete an empty subfolder under content/ (delegates to shared helper with empty subdir)
+    // Check whether a page folder (and everything inside it) can be deleted
+    if ($action === 'page-folder-delete-check') {
+        editor_folder_delete_check($contentDir, '', (string) ($payload['path'] ?? ''), ['md'], editor_page_folder_file_blocker());
+        return;
+    }
+
+    // Delete a page folder and everything inside it (every page is recorded
+    // in the version store first). Blocked while any page inside is a system
+    // file or referenced in a menu, or the folder holds files the page
+    // browser doesn't show.
     if ($action === 'page-delete-folder') {
-        editor_delete_media_folder($contentDir, '', (string) ($payload['path'] ?? ''));
+        editor_delete_folder($contentDir, '', (string) ($payload['path'] ?? ''), ['md'], editor_page_folder_file_blocker());
+        return;
+    }
+
+    // Move a whole folder of pages into another folder. Menu references to
+    // every page inside are updated to the new location, like page-rename
+    // does for single files.
+    if ($action === 'page-move-folder') {
+        $from = normalize_slashes(trim((string) ($payload['from'] ?? ''), '/'));
+        $to = normalize_slashes(trim((string) ($payload['to'] ?? ''), '/'));
+
+        // The media roots live inside content/ but belong to the Images and
+        // Files editors — they can neither be moved nor receive page folders
+        foreach (['images', 'files'] as $mediaRoot) {
+            if ($from === $mediaRoot || strpos($from, $mediaRoot . '/') === 0
+                || $to === $mediaRoot || strpos($to, $mediaRoot . '/') === 0) {
+                editor_error_response('The media folders cannot be moved or receive pages.', 400, 'moving folder ' . $from);
+                return;
+            }
+        }
+
+        $result = editor_move_folder($contentDir, '', $from, $to);
+        $updatedMenus = editor_update_menu_path_prefix($contentDir, $result['from'], $result['to']);
+
+        editor_log('Moved page folder ' . $result['from'] . ' to ' . $result['to']);
+        if (!empty($updatedMenus)) {
+            editor_log('Updated menu references in: ' . implode(', ', $updatedMenus));
+        }
+        editor_json_response(['ok' => true, 'from' => $result['from'], 'to' => $result['to'], 'updatedMenus' => $updatedMenus]);
         return;
     }
 
@@ -440,13 +481,31 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         return;
     }
 
-    // Media folder/file actions — images and files share the same logic
+    // Media folder/file actions — images and files share the same logic.
+    // Folder deletes are recursive with safety checks; the images browser
+    // only "sees" image files, so anything else inside blocks the delete.
     foreach (['image' => 'images', 'file' => 'files'] as $prefix => $subdir) {
+        $visibleExts = $prefix === 'image' ? EDITOR_IMAGE_EXTENSIONS : null;
         if ($action === $prefix . '-create-folder') { editor_create_media_folder($contentDir, $subdir, (string) ($payload['path'] ?? '')); return; }
-        if ($action === $prefix . '-delete-folder') { editor_delete_media_folder($contentDir, $subdir, (string) ($payload['path'] ?? '')); return; }
+        if ($action === $prefix . '-folder-delete-check') { editor_folder_delete_check($contentDir, $subdir, (string) ($payload['path'] ?? ''), $visibleExts, editor_media_folder_file_blocker($contentDir, $subdir)); return; }
+        if ($action === $prefix . '-delete-folder') { editor_delete_folder($contentDir, $subdir, (string) ($payload['path'] ?? ''), $visibleExts, editor_media_folder_file_blocker($contentDir, $subdir)); return; }
         if ($action === $prefix . '-move')          { editor_move_media_file($contentDir, $subdir, (string) ($payload['from'] ?? ''), (string) ($payload['to'] ?? '')); return; }
         if ($action === $prefix . '-delete')        { editor_delete_media_file($contentDir, $subdir, (string) ($payload['path'] ?? '')); return; }
         if ($action === $prefix . '-rename')        { editor_rename_media_file($contentDir, $subdir, (string) ($payload['path'] ?? ''), (string) ($payload['newName'] ?? '')); return; }
+
+        // Move a whole media folder; references in pages are rewritten to the
+        // new location, like single-file moves do.
+        if ($action === $prefix . '-move-folder') {
+            $result = editor_move_folder($contentDir, $subdir, (string) ($payload['from'] ?? ''), (string) ($payload['to'] ?? ''));
+            $updatedPages = editor_update_media_reference_prefix($contentDir, $subdir, $result['from'], $result['to']);
+
+            editor_log('Moved ' . $subdir . ' folder ' . $result['from'] . ' to ' . $result['to']);
+            if (!empty($updatedPages)) {
+                editor_log('Updated references in: ' . implode(', ', $updatedPages));
+            }
+            editor_json_response(['ok' => true, 'from' => $result['from'], 'to' => $result['to'], 'updatedPages' => $updatedPages]);
+            return;
+        }
     }
 
     // Check if a media file (image or generic file) can be safely deleted
@@ -1096,11 +1155,16 @@ function handle_get_action(string $action, string $contentDir): void
             $abs = normalize_slashes($item->getPathname());
             if (strpos($abs, '/.') !== false) continue;
             $rel = substr($abs, $prefixLen);
-            if ($rel !== false && $rel !== '' && $rel !== 'images' && strpos($rel, 'images/') !== 0) {
-                $pageFolders[] = $rel;
-                if (editor_folder_has_hidden_contents($abs)) {
-                    $nonEmptyFolders[] = $rel;
-                }
+            if ($rel === false || $rel === '') continue;
+            // The media roots belong to the Images and Files tabs, not the
+            // page browser
+            if ($rel === 'images' || strpos($rel, 'images/') === 0
+                || $rel === 'files' || strpos($rel, 'files/') === 0) {
+                continue;
+            }
+            $pageFolders[] = $rel;
+            if (editor_folder_has_hidden_contents($abs)) {
+                $nonEmptyFolders[] = $rel;
             }
         }
         sort($pageFolders, SORT_NATURAL | SORT_FLAG_CASE);
@@ -1206,7 +1270,7 @@ function handle_get_action(string $action, string $contentDir): void
     // List all image files in content/images/
     // List images or files using shared helper
     if ($action === 'images-list') {
-        $result = editor_list_media_dir($contentDir, 'images', ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg']);
+        $result = editor_list_media_dir($contentDir, 'images', EDITOR_IMAGE_EXTENSIONS);
         editor_json_response(['ok' => true, 'images' => $result['files'], 'folders' => $result['folders']]);
         return;
     }
@@ -1759,6 +1823,43 @@ function file_referenced_in_menu(string $relativePath): ?string
 }
 
 // ----------------------------------------------------------------------------
+// Per-file blocker for page folder deletes: system files and pages referenced
+// in a menu prevent deleting the folder they live in. Receives content-root
+// relative paths from editor_folder_delete_blockers.
+// ----------------------------------------------------------------------------
+function editor_page_folder_file_blocker(): callable
+{
+    return function (string $relative): ?string {
+        $base = basename($relative);
+        if (strpos($base, '_') === 0) {
+            return $base . ' is a system file';
+        }
+        $menuRef = file_referenced_in_menu($relative);
+        if ($menuRef !== null) {
+            return $base . ' is in the ' . $menuRef . ' menu';
+        }
+        return null;
+    };
+}
+
+// ----------------------------------------------------------------------------
+// Per-file blocker for media folder deletes: a file referenced in any page
+// prevents deleting the folder it lives in. Receives content-root relative
+// paths and strips the subdir prefix for the reference check.
+// ----------------------------------------------------------------------------
+function editor_media_folder_file_blocker(string $contentDir, string $subdir): callable
+{
+    return function (string $relative) use ($contentDir, $subdir): ?string {
+        $within = substr($relative, strlen($subdir) + 1);
+        $refs = editor_check_media_references($contentDir, $subdir, $within);
+        if (!empty($refs)) {
+            return basename($relative) . ' is used in ' . implode(', ', array_slice($refs, 0, 3));
+        }
+        return null;
+    };
+}
+
+// ----------------------------------------------------------------------------
 // Normalize a raw menu item path to a content-relative .md path: strip any
 // leading slash and ensure a .md extension. Shared by menu membership checks
 // and menu-order building so both interpret menu paths identically.
@@ -1865,6 +1966,58 @@ function editor_update_menu_references(string $contentDir, string $oldRelative, 
     }
 
     return $updatedMenus;
+}
+
+// ----------------------------------------------------------------------------
+// Scan all .menu files and rewrite page paths under a moved folder to its new
+// location — the folder-level companion of editor_update_menu_references.
+// Returns the menu filenames that were updated.
+// ----------------------------------------------------------------------------
+function editor_update_menu_path_prefix(string $contentDir, string $oldFolder, string $newFolder): array
+{
+    $menuDefs = MenuLoader::discoverMenus($contentDir);
+    $updatedMenus = [];
+
+    foreach ($menuDefs as $key => $def) {
+        $menuFile = $contentDir . '/' . ($def['file'] ?? '');
+        if (!is_file($menuFile)) {
+            continue;
+        }
+
+        $items = MenuLoader::parseRaw($menuFile);
+        $changed = false;
+        $items = editor_replace_menu_path_prefix($items, $oldFolder, $newFolder, $changed);
+
+        if ($changed) {
+            file_put_contents($menuFile, serialize_menu_items($items), LOCK_EX);
+            $updatedMenus[] = $def['file'] ?? $key;
+        }
+    }
+
+    return $updatedMenus;
+}
+
+// ----------------------------------------------------------------------------
+// Recursively walk a menu item tree and rewrite any path under the old folder
+// prefix to the new folder (case-insensitive, keeping the rest of the path).
+// Sets $changed to true if any replacement was made.
+// ----------------------------------------------------------------------------
+function editor_replace_menu_path_prefix(array $items, string $oldFolder, string $newFolder, bool &$changed): array
+{
+    $oldPrefix = rtrim($oldFolder, '/') . '/';
+
+    foreach ($items as &$item) {
+        $itemPath = ltrim(trim((string) ($item['path'] ?? '')), '/');
+        if (strncasecmp($itemPath, $oldPrefix, strlen($oldPrefix)) === 0) {
+            $item['path'] = rtrim($newFolder, '/') . '/' . substr($itemPath, strlen($oldPrefix));
+            $changed = true;
+        }
+        if (!empty($item['children'])) {
+            $item['children'] = editor_replace_menu_path_prefix($item['children'], $oldFolder, $newFolder, $changed);
+        }
+    }
+
+    return $items;
 }
 
 // ----------------------------------------------------------------------------

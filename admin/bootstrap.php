@@ -843,37 +843,237 @@ function editor_create_media_folder(string $contentDir, string $subdir, string $
 }
 
 // ----------------------------------------------------------------------------
-// Delete an empty subfolder within a media subdirectory (or directly under
-// content/ when $subdir is empty, e.g. for page folders).
+// Resolve a user-supplied folder path inside a media subdirectory (or directly
+// under content/ when $subdir is empty). Returns the absolute path, or null
+// when the path is invalid, escapes the base directory, or is the base itself.
 // ----------------------------------------------------------------------------
-function editor_delete_media_folder(string $contentDir, string $subdir, string $path): void
+function editor_resolve_folder(string $contentDir, string $subdir, string $path): ?string
+{
+    $path = normalize_slashes(trim($path, '/'));
+    if ($path === '' || strpos($path, '..') !== false) {
+        return null;
+    }
+    $baseDir = $subdir !== '' ? $contentDir . '/' . $subdir : $contentDir;
+    $baseReal = realpath($baseDir);
+    $target = realpath($baseDir . '/' . $path);
+    if ($baseReal === false || $target === false || !is_dir($target)
+        || strpos(normalize_slashes($target), normalize_slashes($baseReal) . '/') !== 0) {
+        return null;
+    }
+    return normalize_slashes($target);
+}
+
+// ----------------------------------------------------------------------------
+// Collect the reasons a folder cannot be deleted. Walks the folder tree and
+// reports hidden entries (dotfiles), files the current browser does not show
+// ($visibleExts whitelist, null = every file is visible), and whatever the
+// per-context $fileBlocker objects to (menu references for pages, page
+// references for media). An empty result means the folder and everything
+// inside it is safe to delete. $fileBlocker receives the path relative to
+// the content root and returns an error string or null.
+// ----------------------------------------------------------------------------
+function editor_folder_delete_blockers(string $contentDir, string $subdir, string $absFolder, ?array $visibleExts, callable $fileBlocker): array
+{
+    $blockers = [];
+    $prefixLen = strlen(rtrim($contentDir, '/')) + 1;
+    $iterator = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($absFolder, FilesystemIterator::SKIP_DOTS),
+        RecursiveIteratorIterator::SELF_FIRST
+    );
+    foreach ($iterator as $item) {
+        $name = $item->getBasename();
+        if ($name[0] === '.') {
+            $blockers[] = $name . ' is a hidden file';
+            continue;
+        }
+        if (!$item->isFile()) {
+            continue;
+        }
+        if ($visibleExts !== null && !in_array(strtolower($item->getExtension()), $visibleExts, true)) {
+            $blockers[] = $name . ' is not shown in this editor (a plugin may manage it)';
+            continue;
+        }
+        $relative = substr(normalize_slashes($item->getPathname()), $prefixLen);
+        $reason = $fileBlocker($relative);
+        if ($reason !== null) {
+            $blockers[] = $reason;
+        }
+    }
+    return $blockers;
+}
+
+// ----------------------------------------------------------------------------
+// Delete a folder and everything inside it, after the safety checks: hidden
+// or non-visible files block the delete (editor_folder_delete_blockers), and
+// every visible file must pass the per-context $fileBlocker. Each deleted
+// file is recorded in the version store first, so the contents stay
+// recoverable from the trash. An empty folder passes trivially, which keeps
+// the toolbar's delete-this-folder button working.
+// ----------------------------------------------------------------------------
+function editor_delete_folder(string $contentDir, string $subdir, string $path, ?array $visibleExts, callable $fileBlocker): void
 {
     $path = normalize_slashes(trim($path, '/'));
     $ctx = 'deleting folder ' . ($subdir !== '' ? $subdir . '/' : '') . $path;
-    if ($path === '' || strpos($path, '..') !== false) {
-        editor_error_response('Invalid folder path.', 400, $ctx);
-    }
-    $baseDir = $subdir !== '' ? $contentDir . '/' . $subdir : $contentDir;
-    $targetDir = realpath($baseDir . '/' . $path);
-    if ($targetDir === false || !is_dir($targetDir) || strpos($targetDir, realpath($baseDir)) !== 0 || $targetDir === realpath($baseDir)) {
+    $absFolder = editor_resolve_folder($contentDir, $subdir, $path);
+    if ($absFolder === null) {
         editor_error_response('Folder not found.', 404, $ctx);
     }
-    $entries = array_diff(scandir($targetDir) ?: [], ['.', '..']);
-    if (!empty($entries)) {
-        // The page browser hides the delete button for folders flagged as
-        // non-empty by the list endpoint, but keep this server-side check as
-        // a defense in depth and give a hint about what's actually inside.
-        $sample = array_slice(array_values($entries), 0, 3);
-        $msg = 'Folder contains files not shown in the editor (e.g. ' . implode(', ', $sample) . ').'
-            . ' If these belong to a plugin, remove them via that plugin first.';
-        editor_error_response($msg, 400, $ctx);
+
+    $blockers = editor_folder_delete_blockers($contentDir, $subdir, $absFolder, $visibleExts, $fileBlocker);
+    if (!empty($blockers)) {
+        editor_error_response(editor_folder_blocker_message($blockers), 400, $ctx);
     }
-    if (!rmdir($targetDir)) {
+
+    // Record and delete every file, then remove the emptied directories
+    // bottom-up (CHILD_FIRST so subdirectories are empty before their parents)
+    $prefixLen = strlen(rtrim($contentDir, '/')) + 1;
+    $iterator = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($absFolder, FilesystemIterator::SKIP_DOTS),
+        RecursiveIteratorIterator::CHILD_FIRST
+    );
+    foreach ($iterator as $item) {
+        $absolute = normalize_slashes($item->getPathname());
+        if ($item->isDir()) {
+            if (!rmdir($absolute)) {
+                editor_error_response('Could not delete folder ' . substr($absolute, $prefixLen) . '.', 500, $ctx);
+            }
+            continue;
+        }
+        $relative = substr($absolute, $prefixLen);
+        if (history_record($absolute, $relative, 'delete') === null) {
+            editor_error_response('Could not record version of ' . $relative . ' before deleting.', 500, $ctx);
+        }
+        if (!unlink($absolute)) {
+            editor_error_response('Could not delete ' . $relative . '.', 500, $ctx);
+        }
+    }
+    if (!rmdir($absFolder)) {
         editor_error_response('Could not delete folder.', 500, $ctx);
     }
+
     $logLabel = $subdir !== '' ? $subdir . ' folder' : 'page folder';
-    editor_log('Deleted ' . $logLabel . ' ' . $path);
+    editor_log('Deleted ' . $logLabel . ' ' . $path . ' (files kept in history)');
     editor_json_response(['ok' => true, 'path' => $path]);
+}
+
+// ----------------------------------------------------------------------------
+// Format a folder-delete blocker list into one user-facing error message
+// (first three reasons, then a count). Shared by the check and delete paths.
+// ----------------------------------------------------------------------------
+function editor_folder_blocker_message(array $blockers): string
+{
+    return 'Cannot delete folder: ' . implode('; ', array_slice($blockers, 0, 3))
+        . (count($blockers) > 3 ? '; and ' . (count($blockers) - 3) . ' more' : '') . '.';
+}
+
+// ----------------------------------------------------------------------------
+// Run the folder-delete safety checks without deleting anything — the folder
+// counterpart of the per-file delete-check actions. Responds ok when the
+// folder could be deleted, or with the blocker message when it could not.
+// ----------------------------------------------------------------------------
+function editor_folder_delete_check(string $contentDir, string $subdir, string $path, ?array $visibleExts, callable $fileBlocker): void
+{
+    $path = normalize_slashes(trim($path, '/'));
+    $ctx = 'checking folder delete for ' . ($subdir !== '' ? $subdir . '/' : '') . $path;
+    $absFolder = editor_resolve_folder($contentDir, $subdir, $path);
+    if ($absFolder === null) {
+        editor_error_response('Folder not found.', 404, $ctx);
+    }
+    $blockers = editor_folder_delete_blockers($contentDir, $subdir, $absFolder, $visibleExts, $fileBlocker);
+    if (!empty($blockers)) {
+        editor_error_response(editor_folder_blocker_message($blockers), 400, $ctx);
+    }
+    editor_json_response(['ok' => true]);
+}
+
+// ----------------------------------------------------------------------------
+// Move a folder (with everything inside it) into another folder via a single
+// directory rename. Validates both ends, refuses to move a folder into itself
+// or its own subtree, and auto-numbers on a name collision like file moves.
+// Returns the base-relative old and new folder paths; the caller updates
+// menu / page references and sends the response. A drop onto the folder's
+// current parent responds as an unchanged no-op directly.
+// ----------------------------------------------------------------------------
+function editor_move_folder(string $contentDir, string $subdir, string $from, string $to): array
+{
+    $from = normalize_slashes(trim($from, '/'));
+    $to = normalize_slashes(trim($to, '/'));
+    $ctx = 'moving folder ' . ($subdir !== '' ? $subdir . '/' : '') . $from;
+
+    if ($to !== '' && (strpos($to, '..') !== false || preg_match('#[^a-zA-Z0-9_/-]#', $to))) {
+        editor_error_response('Invalid destination folder.', 400, $ctx);
+    }
+    $srcAbs = editor_resolve_folder($contentDir, $subdir, $from);
+    if ($srcAbs === null) {
+        editor_error_response('Folder not found.', 404, $ctx);
+    }
+    if ($to === $from || strpos($to . '/', $from . '/') === 0) {
+        editor_error_response('Cannot move a folder into itself.', 400, $ctx);
+    }
+    $baseDir = $subdir !== '' ? $contentDir . '/' . $subdir : $contentDir;
+    $destDir = $to !== '' ? $baseDir . '/' . $to : $baseDir;
+    if (!is_dir($destDir)) {
+        editor_error_response('Destination folder not found.', 404, $ctx);
+    }
+
+    // Dropping a folder onto the folder it already lives in is a no-op
+    $parent = strpos($from, '/') !== false ? substr($from, 0, strrpos($from, '/')) : '';
+    if ($parent === $to) {
+        editor_json_response(['ok' => true, 'from' => $from, 'to' => $from, 'unchanged' => true]);
+    }
+
+    $name = basename($from);
+    $target = $destDir . '/' . $name;
+    $counter = 1;
+    while (file_exists($target)) {
+        $target = $destDir . '/' . $name . '-' . $counter;
+        $counter++;
+    }
+    if (!rename($srcAbs, $target)) {
+        editor_error_response('Could not move folder.', 500, $ctx);
+    }
+
+    return [
+        'from' => $from,
+        'to'   => ($to !== '' ? $to . '/' : '') . basename($target),
+    ];
+}
+
+// ----------------------------------------------------------------------------
+// Scan all .md files and rewrite references under a moved media folder to its
+// new location — the folder-level companion of editor_update_media_references.
+// Replaces both relative ("images/old/...") and absolute
+// ("/content/images/old/...") path variants. Returns the updated pages.
+// ----------------------------------------------------------------------------
+function editor_update_media_reference_prefix(string $contentDir, string $subdir, string $oldFolder, string $newFolder): array
+{
+    $mdFiles = editor_list_md_files($contentDir);
+    $updatedPages = [];
+
+    $oldPathRelative = $subdir . '/' . $oldFolder . '/';
+    $newPathRelative = $subdir . '/' . $newFolder . '/';
+    $oldPathAbsolute = '/content/' . $oldPathRelative;
+    $newPathAbsolute = '/content/' . $newPathRelative;
+
+    foreach ($mdFiles as $mdRelative) {
+        $mdAbsolute = $contentDir . '/' . $mdRelative;
+        $content = file_get_contents($mdAbsolute);
+        if ($content === false) {
+            continue;
+        }
+        // Absolute variant first so the relative pass doesn't double-rewrite it
+        $updated = str_replace(
+            [$oldPathAbsolute, $oldPathRelative],
+            [$newPathAbsolute, $newPathRelative],
+            $content
+        );
+        if ($updated !== $content) {
+            file_put_contents($mdAbsolute, $updated, LOCK_EX);
+            $updatedPages[] = $mdRelative;
+        }
+    }
+
+    return $updatedPages;
 }
 
 // ----------------------------------------------------------------------------

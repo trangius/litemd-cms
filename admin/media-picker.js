@@ -192,6 +192,7 @@
             fileAccept: showThumbnails ? "image/*" : "*/*",
             showViewToggle: showThumbnails,
             moveAction: config.moveAction || null,
+            moveFolderAction: config.moveFolderAction || null,
             createFolderAction: config.createFolderAction || null,
             deleteFolderAction: config.deleteFolderAction || null,
             renderFileItem: function (file, isSelected, viewMode, isActive) {

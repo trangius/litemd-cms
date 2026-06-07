@@ -151,7 +151,7 @@ describe("FileBrowser delete button", () => {
         browser.render();
         const btn = container.querySelector(".fb-delete-btn");
         btn.click();
-        expect(onDelete).toHaveBeenCalledWith(["a.md"]);
+        expect(onDelete).toHaveBeenCalledWith(["a.md"], []);
     });
 });
 

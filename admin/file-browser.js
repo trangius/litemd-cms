@@ -44,6 +44,9 @@ function FileBrowser(config) {
     let nonEmptyFolders = [];
     let currentFolder = "";
     let selectedPaths = [];
+    // Folders added to the selection via Ctrl/Cmd-click (full paths relative
+    // to the browser root) — moved and deleted together with selected files
+    let selectedFolders = [];
     let lastClickedPath = null;
     let activePath = null;
     let viewMode = "list";
@@ -61,8 +64,10 @@ function FileBrowser(config) {
     const sortStorageKey = config.sortStorageKey || null;
     const folderStorageKey = config.folderStorageKey || null;
     const moveAction = config.moveAction || null;
+    const moveFolderAction = config.moveFolderAction || null;
     const createFolderAction = config.createFolderAction || null;
     const deleteFolderAction = config.deleteFolderAction || null;
+    const onFolderMoved = config.onFolderMoved || function () {};
     const renderFileItem = config.renderFileItem || defaultRenderFileItem;
     const onFileClick = config.onFileClick || function () {};
     const onPrimaryAction = config.onPrimaryAction || function () {};
@@ -260,7 +265,7 @@ function FileBrowser(config) {
         });
 
         deleteBtnEl.addEventListener('click', function () {
-            onDelete(selectedPaths.slice());
+            onDelete(selectedPaths.slice(), selectedFolders.slice());
         });
 
         if (renameBtnEl) {
@@ -404,16 +409,16 @@ function FileBrowser(config) {
         var visiblePaths = contents.files.map(function (f) { return f.path; });
         var visibleSelected = selectedPaths.filter(function (p) { return visiblePaths.indexOf(p) !== -1; });
 
-        // Hide delete/rename when the folder has no files at all; otherwise
-        // enable only when there's a visible selection
+        // Hide delete/rename when the folder is completely empty; otherwise
+        // enable only when there's a visible selection (files or folders)
         if (deleteBtnEl) {
-            deleteBtnEl.hidden = contents.files.length === 0;
-            deleteBtnEl.disabled = visibleSelected.length === 0;
+            deleteBtnEl.hidden = contents.files.length === 0 && contents.folders.length === 0;
+            deleteBtnEl.disabled = visibleSelected.length === 0 && selectedFolders.length === 0;
         }
 
         if (renameBtnEl) {
             renameBtnEl.hidden = contents.files.length === 0;
-            renameBtnEl.disabled = visibleSelected.length !== 1;
+            renameBtnEl.disabled = visibleSelected.length !== 1 || selectedFolders.length !== 0;
         }
 
         // Set grid class for view mode
@@ -435,9 +440,11 @@ function FileBrowser(config) {
             html += '<p class="fb-empty">This folder is empty.</p>';
         }
 
-        // Subfolders
+        // Subfolders (highlighted when part of the selection)
         contents.folders.forEach(function (name) {
-            html += '<div class="fb-folder-item" data-folder="' + escapeHtml(name) + '">';
+            const full = currentFolder ? currentFolder + "/" + name : name;
+            const cls = "fb-folder-item" + (selectedFolders.indexOf(full) !== -1 ? " selected" : "");
+            html += '<div class="' + cls + '" data-folder="' + escapeHtml(name) + '">';
             html += folderSvgSmall;
             html += '<span class="fb-folder-name">' + escapeHtml(name) + '</span>';
             html += '</div>';
@@ -457,10 +464,21 @@ function FileBrowser(config) {
             el.addEventListener("click", goUp);
         });
 
-        // Bind folder clicks
+        // Bind folder clicks: a plain click enters the folder; Ctrl/Cmd (or
+        // Shift) toggles it into the selection instead, so folders can be
+        // moved and deleted together with files
         gridEl.querySelectorAll(".fb-folder-item[data-folder]").forEach(function (el) {
-            el.addEventListener("click", function () {
-                goInto(el.getAttribute("data-folder"));
+            el.addEventListener("click", function (e) {
+                const name = el.getAttribute("data-folder");
+                if (e.ctrlKey || e.metaKey || e.shiftKey) {
+                    const full = currentFolder ? currentFolder + "/" + name : name;
+                    const idx = selectedFolders.indexOf(full);
+                    if (idx !== -1) { selectedFolders.splice(idx, 1); } else { selectedFolders.push(full); }
+                    onSelectionChange(selectedPaths.slice(), selectedFolders.slice());
+                    renderGrid();
+                    return;
+                }
+                goInto(name);
             });
         });
 
@@ -478,7 +496,7 @@ function FileBrowser(config) {
                     const idx = selectedPaths.indexOf(path);
                     if (idx !== -1) { selectedPaths.splice(idx, 1); } else { selectedPaths.push(path); }
                     lastClickedPath = path;
-                    onSelectionChange(selectedPaths);
+                    onSelectionChange(selectedPaths.slice(), selectedFolders.slice());
                     renderGrid();
                 } else if (e.shiftKey && lastClickedPath) {
                     const filePaths = contents.files.map(function (f) { return f.path; });
@@ -487,46 +505,34 @@ function FileBrowser(config) {
                     if (si !== -1 && ei !== -1) {
                         selectedPaths = filePaths.slice(Math.min(si, ei), Math.max(si, ei) + 1);
                     }
-                    onSelectionChange(selectedPaths);
+                    onSelectionChange(selectedPaths.slice(), selectedFolders.slice());
                     renderGrid();
                 } else {
+                    // A plain click starts a fresh single-file selection
                     selectedPaths = [path];
+                    selectedFolders = [];
                     lastClickedPath = path;
-                    onSelectionChange(selectedPaths);
+                    onSelectionChange(selectedPaths.slice(), selectedFolders.slice());
                     onFileClick(file);
                     renderGrid();
                 }
             });
         });
 
-        // Drag & drop
+        // Drag & drop. A drag carries {files, folders}: dragging a selected
+        // item takes the whole selection along; dragging an unselected item
+        // takes just that item. Folders are draggable directly — no selection
+        // needed — when a folder-move action is configured.
         if (moveAction) {
             fileElements.forEach(function (el) {
-                el.setAttribute("draggable", "true");
-                el.addEventListener("dragstart", function (e) {
-                    const path = el.getAttribute("data-path");
-                    const paths = (selectedPaths.indexOf(path) !== -1 && selectedPaths.length > 1) ? selectedPaths : [path];
-                    e.dataTransfer.setData("text/plain", JSON.stringify(paths));
-                    // Multi-selection drags get a custom ghost listing every
-                    // dragged file, and fade all selected rows — not just the
-                    // one under the cursor
-                    if (paths.length > 1) {
-                        setMultiDragImage(e, paths);
-                        fileElements.forEach(function (other) {
-                            if (paths.indexOf(other.getAttribute("data-path")) !== -1) {
-                                other.classList.add("dragging");
-                            }
-                        });
-                    } else {
-                        el.classList.add("dragging");
-                    }
-                });
-                el.addEventListener("dragend", function () {
-                    gridEl.querySelectorAll(".dragging").forEach(function (other) {
-                        other.classList.remove("dragging");
-                    });
-                });
+                bindDragStart(el, el.getAttribute("data-path"), false);
             });
+            if (moveFolderAction) {
+                gridEl.querySelectorAll(".fb-folder-item[data-folder]").forEach(function (el) {
+                    const name = el.getAttribute("data-folder");
+                    bindDragStart(el, currentFolder ? currentFolder + "/" + name : name, true);
+                });
+            }
 
             gridEl.querySelectorAll(".fb-folder-item, .fb-parent-item").forEach(function (el) {
                 el.addEventListener("dragover", function (e) { e.preventDefault(); el.classList.add("drop-target"); });
@@ -536,9 +542,14 @@ function FileBrowser(config) {
                     el.classList.remove("drop-target");
                     const raw = e.dataTransfer.getData("text/plain");
                     if (!raw) return;
-                    let paths;
-                    try { paths = JSON.parse(raw); } catch (_) { paths = [raw]; }
-                    if (!Array.isArray(paths) || paths.length === 0) return;
+                    let payload;
+                    try { payload = JSON.parse(raw); } catch (_) { payload = null; }
+                    // Plain arrays (or anything else dropped from outside) are
+                    // treated as file lists; objects carry files and folders
+                    const dropFiles = Array.isArray(payload) ? payload
+                        : (payload && Array.isArray(payload.files) ? payload.files : []);
+                    const dropFolders = (payload && !Array.isArray(payload) && Array.isArray(payload.folders)) ? payload.folders : [];
+                    if (dropFiles.length === 0 && dropFolders.length === 0) return;
 
                     let dest;
                     if (el.classList.contains("fb-parent-item")) {
@@ -549,29 +560,91 @@ function FileBrowser(config) {
                         const fn = el.getAttribute("data-folder");
                         dest = currentFolder ? currentFolder + "/" + fn : fn;
                     }
-                    moveFiles(paths, dest);
+
+                    // A folder can never move into itself or its own subtree
+                    const validFolders = dropFolders.filter(function (f) {
+                        return dest !== f && dest.indexOf(f + "/") !== 0;
+                    });
+                    if (validFolders.length < dropFolders.length) {
+                        window.alert("A folder cannot be moved into itself.");
+                    }
+                    if (dropFiles.length === 0 && validFolders.length === 0) return;
+                    moveItems(dropFiles, validFolders, dest);
                 });
             });
         }
     }
 
     // ----------------------------------------------------------------------------
-    // Build a temporary drag image listing the dragged file names (first five,
-    // then "… and N more"), so a multi-selection drag shows everything being
-    // moved instead of just the row under the cursor. setDragImage needs the
-    // element rendered in the DOM, so it is parked off-screen and removed on
-    // the next tick (the browser snapshots it synchronously).
+    // Build the drag payload for one file or folder: dragging a selected item
+    // takes the whole selection (files and folders) along, dragging an
+    // unselected one takes just that item.
     // ----------------------------------------------------------------------------
-    function setMultiDragImage(e, paths) {
+    function dragPayload(itemPath, isFolder) {
+        const inSelection = isFolder
+            ? selectedFolders.indexOf(itemPath) !== -1
+            : selectedPaths.indexOf(itemPath) !== -1;
+        if (inSelection && selectedPaths.length + selectedFolders.length > 1) {
+            return { files: selectedPaths.slice(), folders: selectedFolders.slice() };
+        }
+        return isFolder ? { files: [], folders: [itemPath] } : { files: [itemPath], folders: [] };
+    }
+
+    // ----------------------------------------------------------------------------
+    // Wire dragstart/dragend on a row: set the payload, show the multi-item
+    // ghost when more than one item is dragged, and fade every dragged row —
+    // not just the one under the cursor.
+    // ----------------------------------------------------------------------------
+    function bindDragStart(el, itemPath, isFolder) {
+        el.setAttribute("draggable", "true");
+        el.addEventListener("dragstart", function (e) {
+            const payload = dragPayload(itemPath, isFolder);
+            e.dataTransfer.setData("text/plain", JSON.stringify(payload));
+
+            const names = payload.files.map(function (p) { return p.split("/").pop(); })
+                .concat(payload.folders.map(function (p) { return p.split("/").pop() + "/"; }));
+            if (names.length > 1) {
+                setMultiDragImage(e, names);
+            }
+
+            gridEl.querySelectorAll("[data-path]").forEach(function (other) {
+                if (payload.files.indexOf(other.getAttribute("data-path")) !== -1) {
+                    other.classList.add("dragging");
+                }
+            });
+            gridEl.querySelectorAll(".fb-folder-item[data-folder]").forEach(function (other) {
+                const name = other.getAttribute("data-folder");
+                const full = currentFolder ? currentFolder + "/" + name : name;
+                if (payload.folders.indexOf(full) !== -1) {
+                    other.classList.add("dragging");
+                }
+            });
+        });
+        el.addEventListener("dragend", function () {
+            gridEl.querySelectorAll(".dragging").forEach(function (other) {
+                other.classList.remove("dragging");
+            });
+        });
+    }
+
+    // ----------------------------------------------------------------------------
+    // Build a temporary drag image listing the dragged item names (first five,
+    // then "… and N more"; folders carry a trailing slash), so a multi-item
+    // drag shows everything being moved instead of just the row under the
+    // cursor. setDragImage needs the element rendered in the DOM, so it is
+    // parked off-screen and removed on the next tick (the browser snapshots
+    // it synchronously).
+    // ----------------------------------------------------------------------------
+    function setMultiDragImage(e, names) {
         if (!e.dataTransfer || typeof e.dataTransfer.setDragImage !== "function") return;
 
         const maxNames = 5;
         let html = "";
-        paths.slice(0, maxNames).forEach(function (p) {
-            html += '<div class="fb-drag-ghost-row">' + escapeHtml(p.split("/").pop()) + '</div>';
+        names.slice(0, maxNames).forEach(function (name) {
+            html += '<div class="fb-drag-ghost-row">' + escapeHtml(name) + '</div>';
         });
-        if (paths.length > maxNames) {
-            html += '<div class="fb-drag-ghost-row fb-drag-ghost-more">… and ' + (paths.length - maxNames) + ' more</div>';
+        if (names.length > maxNames) {
+            html += '<div class="fb-drag-ghost-row fb-drag-ghost-more">… and ' + (names.length - maxNames) + ' more</div>';
         }
 
         const ghost = document.createElement("div");
@@ -582,50 +655,59 @@ function FileBrowser(config) {
         setTimeout(function () { ghost.remove(); }, 0);
     }
 
-    async function moveFiles(paths, destFolder) {
-        // Track menu-blocked files grouped by menu name, other errors, and pages updated by reference rewriting
-        const menuBlocked = {};
-        const otherErrors = [];
+    // ----------------------------------------------------------------------------
+    // Move files and folders into a destination folder, one API call per item.
+    // Collects errors plus any page/menu references the server rewrote, and
+    // reports them in combined alerts after the batch.
+    // ----------------------------------------------------------------------------
+    async function moveItems(filePaths, folderPaths, destFolder) {
+        const errors = [];
         const allUpdatedPages = [];
-        for (let i = 0; i < paths.length; i++) {
+        const allUpdatedMenus = [];
+        const csrf = (window.EDITOR_CONFIG || {}).csrfToken || "";
+
+        function collect(target, values) {
+            (values || []).forEach(function (v) {
+                if (target.indexOf(v) === -1) target.push(v);
+            });
+        }
+
+        for (let i = 0; i < filePaths.length; i++) {
             try {
-                const result = await apiPost(moveAction, { from: paths[i], to: destFolder, csrf: (window.EDITOR_CONFIG || {}).csrfToken || "" });
+                const result = await apiPost(moveAction, { from: filePaths[i], to: destFolder, csrf: csrf });
                 onFileMoved(result.from, result.to);
-                // Collect pages whose references were updated
-                if (result.updatedPages && result.updatedPages.length > 0) {
-                    for (let p = 0; p < result.updatedPages.length; p++) {
-                        if (allUpdatedPages.indexOf(result.updatedPages[p]) === -1) {
-                            allUpdatedPages.push(result.updatedPages[p]);
-                        }
-                    }
-                }
+                collect(allUpdatedPages, result.updatedPages);
+                collect(allUpdatedMenus, result.updatedMenus);
             } catch (err) {
-                const msg = err.message || "";
-                const menuMatch = msg.match(/is in the (.+?) menu/);
-                if (menuMatch) {
-                    const menu = menuMatch[1];
-                    if (!menuBlocked[menu]) menuBlocked[menu] = [];
-                    menuBlocked[menu].push(paths[i].split("/").pop());
-                } else {
-                    otherErrors.push(msg || "Could not move " + paths[i]);
-                }
+                errors.push(err.message || "Could not move " + filePaths[i]);
             }
         }
 
-        // Build a combined alert from menu-blocked files and other errors
-        let messages = [];
-        const menus = Object.keys(menuBlocked);
-        for (let m = 0; m < menus.length; m++) {
-            messages.push(menuBlocked[menus[m]].join(", ") + " is in the " + menus[m] + " menu, so cannot be moved. Remove from the menu first.");
-        }
-        messages = messages.concat(otherErrors);
-        if (messages.length > 0) {
-            window.alert(messages.join("\n"));
+        for (let j = 0; j < folderPaths.length; j++) {
+            try {
+                const result = await apiPost(moveFolderAction, { from: folderPaths[j], to: destFolder, csrf: csrf });
+                if (!result.unchanged) onFolderMoved(result.from, result.to);
+                collect(allUpdatedPages, result.updatedPages);
+                collect(allUpdatedMenus, result.updatedMenus);
+            } catch (err) {
+                errors.push(err.message || "Could not move " + folderPaths[j]);
+            }
         }
 
-        // Show notification about updated page references
+        if (errors.length > 0) {
+            window.alert(errors.join("\n"));
+        }
+
+        // Report rewritten references after the batch
+        const notes = [];
         if (allUpdatedPages.length > 0) {
-            window.alert("Updated references in " + allUpdatedPages.length + " page(s):\n" + allUpdatedPages.join("\n"));
+            notes.push("Updated references in " + allUpdatedPages.length + " page(s):\n" + allUpdatedPages.join("\n"));
+        }
+        if (allUpdatedMenus.length > 0) {
+            notes.push("Updated menu references in: " + allUpdatedMenus.join(", "));
+        }
+        if (notes.length > 0) {
+            window.alert(notes.join("\n\n"));
         }
 
         self.clearSelection();
@@ -693,11 +775,13 @@ function FileBrowser(config) {
 
     self.clearSelection = function () {
         selectedPaths = [];
+        selectedFolders = [];
         lastClickedPath = null;
-        onSelectionChange([]);
+        onSelectionChange([], []);
     };
 
     self.getSelectedPaths = function () { return selectedPaths.slice(); };
+    self.getSelectedFolders = function () { return selectedFolders.slice(); };
     self.getCurrentFolder = function () { return currentFolder; };
 
     self.setActivePath = function (path) {
@@ -710,6 +794,7 @@ function FileBrowser(config) {
 
     self.setSelectedPaths = function (paths) {
         selectedPaths = Array.isArray(paths) ? paths.slice() : [];
+        selectedFolders = [];
         lastClickedPath = selectedPaths.length ? selectedPaths[selectedPaths.length - 1] : null;
     };
     self.getViewMode = function () { return viewMode; };

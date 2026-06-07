@@ -46,6 +46,7 @@ window.initMediaEditor = function (opts) {
         fileAccept: opts.fileAccept,
         showViewToggle: opts.showViewToggle,
         moveAction: singular + "-move",
+        moveFolderAction: singular + "-move-folder",
         createFolderAction: singular + "-create-folder",
         deleteFolderAction: singular + "-delete-folder",
         renderFileItem: opts.renderFileItem,
@@ -68,8 +69,8 @@ window.initMediaEditor = function (opts) {
                 }
             }
         },
-        onDelete: function (paths) {
-            deleteSelected(paths).catch(function (err) { window.alert(err.message || "Delete failed."); });
+        onDelete: function (paths, folders) {
+            deleteSelected(paths, folders).catch(function (err) { window.alert(err.message || "Delete failed."); });
         },
         onRename: function (path) {
             renameItem(path).catch(function (err) { window.alert(err.message || "Rename failed."); });
@@ -117,11 +118,12 @@ window.initMediaEditor = function (opts) {
     }
 
     // ----------------------------------------------------------------------------
-    // Delete selected items using the shared media-delete-with-check flow.
+    // Delete the selected files and folders using the shared
+    // media-delete-with-check flow.
     // ----------------------------------------------------------------------------
-    async function deleteSelected(paths) {
-        var deleted = await EditorUtils.deleteMediaWithCheck(mediaType, singular + "-delete", paths, singular);
-        if (deleted.length > 0) {
+    async function deleteSelected(paths, folders) {
+        var deleted = await EditorUtils.deleteMediaWithCheck(mediaType, singular, paths, folders);
+        if (deleted.files.length > 0 || deleted.folders.length > 0) {
             browser.clearSelection();
             clearPreview();
             await loadItems();
