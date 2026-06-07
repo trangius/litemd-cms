@@ -156,6 +156,12 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             editor_error_response('File not found.', 404, 'moving page ' . $from);
             return;
         }
+        // The root index.md is the homepage — it must stay at the content
+        // root, so it can never be moved (mirrors the delete guard)
+        if (ltrim(normalize_slashes($from), '/') === 'index.md') {
+            editor_error_response('Cannot move the home page (index.md).', 400, 'moving page ' . $from);
+            return;
+        }
         // Block moving files that are referenced in a menu
         $menuRef = file_referenced_in_menu($from);
         if ($menuRef !== null) {
@@ -191,6 +197,13 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         $resolved = editor_resolve_existing_md_path($path, $contentDir);
         if ($resolved === null) {
             editor_error_response('File not found.', 404, 'renaming page ' . $path);
+            return;
+        }
+
+        // The root index.md is the homepage — renaming it would leave the
+        // site without a front page, so it is blocked (mirrors the delete guard)
+        if ($resolved['relative'] === 'index.md') {
+            editor_error_response('Cannot rename the home page (index.md).', 400, 'renaming page ' . $resolved['relative']);
             return;
         }
 
