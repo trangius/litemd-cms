@@ -52,6 +52,8 @@ function FileBrowser(config) {
     let viewMode = "list";
     let uploading = false;
     let sortMode = "name";
+    // Right-click context menu element, created lazily and reused
+    let contextMenuEl = null;
 
     // Config
     const containerEl = config.containerEl;
@@ -339,6 +341,22 @@ function FileBrowser(config) {
             self.clearSelection();
             renderGrid();
         });
+
+        // Right-click a file, folder, or empty space to open a context menu
+        // with the same actions as the toolbar (rename, move, delete, new…).
+        gridEl.addEventListener('contextmenu', onGridContextMenu);
+
+        // Dismiss the menu on an outside mousedown, Escape, list scroll, or resize
+        document.addEventListener('mousedown', function (e) {
+            if (contextMenuEl && !contextMenuEl.hidden && !contextMenuEl.contains(e.target)) {
+                hideContextMenu();
+            }
+        });
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') hideContextMenu();
+        });
+        gridEl.addEventListener('scroll', hideContextMenu);
+        window.addEventListener('resize', hideContextMenu);
 
         // Enable edge auto-scroll so drags can reach off-screen drop targets
         setupDragAutoScroll();
@@ -998,6 +1016,152 @@ function FileBrowser(config) {
         } catch (err) {
             window.alert(err.message || "Could not delete folder.");
         }
+    }
+
+    // ========================================================================
+    // Right-click context menu — mirrors the toolbar actions for the item (or
+    // selection) under the cursor: rename / move / delete; or new page / new
+    // folder on empty space. Built lazily, reused, positioned at the cursor and
+    // clamped to stay inside the viewport. The menu items call the very same
+    // functions the toolbar buttons do.
+    // ========================================================================
+    function ensureContextMenu() {
+        if (contextMenuEl) return;
+        contextMenuEl = document.createElement('div');
+        contextMenuEl.className = 'fb-context-menu';
+        contextMenuEl.hidden = true;
+        document.body.appendChild(contextMenuEl);
+    }
+
+    function hideContextMenu() {
+        if (contextMenuEl) contextMenuEl.hidden = true;
+    }
+
+    // Trigger the primary "new" action (prompt for a new page, or open the
+    // upload picker) — used by the empty-space context menu.
+    function primaryTrigger() {
+        if (primaryAction === "upload") {
+            if (uploadInput) uploadInput.click();
+        } else {
+            onPrimaryAction(currentFolder);
+        }
+    }
+
+    // ----------------------------------------------------------------------------
+    // Build the menu item list for the current selection. items are
+    // [{label, danger, onClick} | {separator:true}]. isEmptySpace true means the
+    // right-click landed on no item, so only creation actions are offered.
+    // ----------------------------------------------------------------------------
+    function buildContextItems(isEmptySpace) {
+        const items = [];
+        const fileCount = selectedPaths.length;
+        const folderCount = selectedFolders.length;
+        const total = fileCount + folderCount;
+
+        if (isEmptySpace || total === 0) {
+            items.push({
+                label: primaryAction === "upload" ? "Upload…" : "New " + primaryLabel,
+                onClick: primaryTrigger,
+            });
+            if (createFolderAction) {
+                items.push({ label: "New folder", onClick: createFolder });
+            }
+            return items;
+        }
+
+        // Rename only applies to a single file (onRename) or single folder
+        if (fileCount === 1 && folderCount === 0 && onRename) {
+            items.push({ label: "Rename", onClick: function () { onRename(selectedPaths[0]); } });
+        } else if (folderCount === 1 && fileCount === 0 && renameFolderAction) {
+            items.push({ label: "Rename", onClick: function () { renameFolder(selectedFolders[0]); } });
+        }
+
+        // Move the whole selection (files need moveAction, folders moveFolderAction)
+        const canMove = moveAction && (folderCount === 0 || moveFolderAction);
+        if (canMove) {
+            items.push({ label: total > 1 ? "Move " + total + " items…" : "Move…", onClick: openMovePicker });
+        }
+
+        if (items.length > 0) items.push({ separator: true });
+        items.push({
+            label: total > 1 ? "Delete " + total + " items" : "Delete",
+            danger: true,
+            onClick: function () { onDelete(selectedPaths.slice(), selectedFolders.slice()); },
+        });
+        return items;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Render items into the menu and show it at (x, y), nudged to stay on screen.
+    // ----------------------------------------------------------------------------
+    function showContextMenu(x, y, items) {
+        ensureContextMenu();
+        contextMenuEl.innerHTML = "";
+        items.forEach(function (item) {
+            if (item.separator) {
+                const sep = document.createElement('div');
+                sep.className = 'fb-context-sep';
+                contextMenuEl.appendChild(sep);
+                return;
+            }
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'fb-context-item' + (item.danger ? ' fb-context-item--danger' : '');
+            btn.textContent = item.label;
+            btn.addEventListener('click', function () {
+                hideContextMenu();
+                item.onClick();
+            });
+            contextMenuEl.appendChild(btn);
+        });
+
+        // Reveal at the origin to measure, then clamp into the viewport
+        contextMenuEl.style.left = '0';
+        contextMenuEl.style.top = '0';
+        contextMenuEl.hidden = false;
+        const rect = contextMenuEl.getBoundingClientRect();
+        const left = Math.max(4, Math.min(x, window.innerWidth - rect.width - 4));
+        const top = Math.max(4, Math.min(y, window.innerHeight - rect.height - 4));
+        contextMenuEl.style.left = left + 'px';
+        contextMenuEl.style.top = top + 'px';
+    }
+
+    // ----------------------------------------------------------------------------
+    // Handle a right-click in the grid: make the pointed-at item the selection
+    // (unless it is already part of a multi-selection, which is kept so the menu
+    // can act on the group), then build and show the menu. The ".." row and any
+    // empty selection with nothing to offer fall through to the native menu.
+    // ----------------------------------------------------------------------------
+    function onGridContextMenu(e) {
+        if (e.target.closest('.fb-parent-item')) { hideContextMenu(); return; }
+
+        const fileEl = e.target.closest('[data-path]');
+        const folderEl = e.target.closest('.fb-folder-item[data-folder]');
+
+        if (fileEl) {
+            const path = fileEl.getAttribute('data-path');
+            if (selectedPaths.indexOf(path) === -1) {
+                selectedPaths = [path];
+                selectedFolders = [];
+                lastClickedPath = path;
+                onSelectionChange(selectedPaths.slice(), selectedFolders.slice());
+                renderGrid();
+            }
+        } else if (folderEl) {
+            const name = folderEl.getAttribute('data-folder');
+            const full = currentFolder ? currentFolder + "/" + name : name;
+            if (selectedFolders.indexOf(full) === -1) {
+                selectedFolders = [full];
+                selectedPaths = [];
+                onSelectionChange(selectedPaths.slice(), selectedFolders.slice());
+                renderGrid();
+            }
+        }
+
+        const items = buildContextItems(!fileEl && !folderEl);
+        if (items.length === 0) { hideContextMenu(); return; }
+        e.preventDefault();
+        showContextMenu(e.clientX, e.clientY, items);
     }
 
     // ---- Build the UI on construction ----

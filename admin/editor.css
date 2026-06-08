@@ -1811,6 +1811,46 @@ body {
     white-space: nowrap;
 }
 
+/* Right-click context menu for the file browsers */
+.fb-context-menu {
+    position: fixed;
+    z-index: 2000;
+    min-width: 160px;
+    padding: 0.25rem;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+    font-size: 0.85rem;
+}
+
+.fb-context-item {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 0.4rem 0.6rem;
+    background: none;
+    border: none;
+    border-radius: 4px;
+    color: var(--text);
+    cursor: pointer;
+    font: inherit;
+}
+
+.fb-context-item:hover {
+    background: var(--bg-hover);
+}
+
+.fb-context-item--danger {
+    color: var(--danger-text);
+}
+
+.fb-context-sep {
+    height: 1px;
+    margin: 0.25rem 0;
+    background: var(--border-subtle);
+}
+
 /* Muted menu-lines sign on pages that appear in a menu (Pages browser only).
    Uses currentColor + opacity so it stays subtle and adapts to selected rows. */
 .fb-menu-sign {
