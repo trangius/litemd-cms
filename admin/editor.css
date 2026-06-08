@@ -1777,12 +1777,14 @@ body {
     color: var(--primary-text);
 }
 
+/* The file currently open in the editor: italic. Bold is reserved for folders
+   and the blue highlight for the selection, so italic is the one cue left that
+   reads differently from both and composes with the selection highlight. */
 .fb-file-item.active {
-    font-weight: 600;
+    font-style: italic;
 }
 
 .image-thumb-item.active {
-    font-weight: 600;
     border-color: var(--primary);
     box-shadow: 0 0 0 2px var(--primary);
 }
@@ -1809,6 +1811,9 @@ body {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    /* Folders read as structure: bold, alongside the folder icon. The open
+       file uses the accent color instead, so the two never look alike. */
+    font-weight: 600;
 }
 
 /* Search box: empty = browse the folder, non-empty = search the whole tree */
