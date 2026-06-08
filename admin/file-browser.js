@@ -68,6 +68,7 @@ function FileBrowser(config) {
     const showMoveButton = config.moveButton || false;
     const createFolderAction = config.createFolderAction || null;
     const deleteFolderAction = config.deleteFolderAction || null;
+    const renameFolderAction = config.renameFolderAction || null;
     const onFolderMoved = config.onFolderMoved || function () {};
     const renderFileItem = config.renderFileItem || defaultRenderFileItem;
     const onFileClick = config.onFileClick || function () {};
@@ -154,8 +155,10 @@ function FileBrowser(config) {
         html += '<svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M5 6h10l-1 11H6L5 6z" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="3" y1="6" x2="17" y2="6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M8 6V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
         html += '</button>';
 
-        // Rename button (only if onRename callback is provided, disabled until exactly 1 file selected)
-        if (onRename) {
+        // Rename button: renames a single selected file (onRename) or a single
+        // selected folder (renameFolderAction). Shown if either is configured;
+        // enabled per-selection in renderGrid.
+        if (onRename || renameFolderAction) {
             html += '<button type="button" class="sidebar-action-btn fb-rename-btn" data-hint="Rename" disabled>';
             html += '<svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M13.586 3.586a2 2 0 1 1 2.828 2.828l-9.5 9.5-3.5 1 1-3.5 9.172-9.172z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
             html += '</button>';
@@ -282,7 +285,11 @@ function FileBrowser(config) {
 
         if (renameBtnEl) {
             renameBtnEl.addEventListener('click', function () {
-                if (selectedPaths.length === 1) {
+                // renderGrid only enables this for exactly one file (no folders)
+                // or exactly one folder (no files), so just dispatch on which.
+                if (selectedFolders.length === 1 && selectedPaths.length === 0 && renameFolderAction) {
+                    renameFolder(selectedFolders[0]);
+                } else if (selectedPaths.length === 1 && onRename) {
                     onRename(selectedPaths[0]);
                 }
             });
@@ -318,6 +325,20 @@ function FileBrowser(config) {
             // Default to list view
             viewMode = "list";
         }
+
+        // Clicking anywhere that isn't a file, folder, or the ".." row clears
+        // the current selection — inside the grid's empty space or anywhere
+        // else on the page. Those items have their own click handlers (which
+        // run first, during bubbling), so the closest() guard skips them; the
+        // selection-using toolbar buttons read the selection synchronously
+        // before this fires, so they still act on it. Bound at the document
+        // level so a click outside the file explorer deselects too.
+        document.addEventListener('click', function (e) {
+            if (e.target.closest('[data-path], .fb-folder-item, .fb-parent-item')) return;
+            if (selectedPaths.length === 0 && selectedFolders.length === 0) return;
+            self.clearSelection();
+            renderGrid();
+        });
 
         // Enable edge auto-scroll so drags can reach off-screen drop targets
         setupDragAutoScroll();
@@ -438,8 +459,12 @@ function FileBrowser(config) {
         }
 
         if (renameBtnEl) {
-            renameBtnEl.hidden = contents.files.length === 0;
-            renameBtnEl.disabled = visibleSelected.length !== 1 || selectedFolders.length !== 0;
+            // Visible whenever the folder has any entries; enabled for a single
+            // selected file (rename file) or a single selected folder (rename folder)
+            renameBtnEl.hidden = contents.files.length === 0 && contents.folders.length === 0;
+            var canRenameFile = onRename && visibleSelected.length === 1 && selectedFolders.length === 0;
+            var canRenameFolder = renameFolderAction && selectedFolders.length === 1 && visibleSelected.length === 0;
+            renameBtnEl.disabled = !(canRenameFile || canRenameFolder);
         }
 
         // Move-selected mirrors delete: shown unless the folder is empty,
@@ -921,6 +946,43 @@ function FileBrowser(config) {
             onRefresh();
         } catch (err) {
             window.alert(err.message || "Could not create folder.");
+        }
+    }
+
+    // ----------------------------------------------------------------------------
+    // Rename a selected folder in place. Prompts for a new leaf name, sanitizes
+    // it the same way as folder creation, calls the rename API, then reports any
+    // page/menu references the server rewrote. The selection is cleared and the
+    // list reloaded so the renamed folder shows under its new name.
+    // ----------------------------------------------------------------------------
+    async function renameFolder(folderPath) {
+        if (!renameFolderAction) return;
+        var current = folderPath.split("/").pop();
+        var input = window.prompt("Rename folder:", current);
+        if (input === null) return;
+        var newName = input.trim().replace(/[^a-zA-Z0-9_-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
+        if (newName === "" || newName === current) return;
+
+        try {
+            var result = await apiPost(renameFolderAction, {
+                from: folderPath,
+                newName: newName,
+                csrf: (window.EDITOR_CONFIG || {}).csrfToken || "",
+            });
+            self.clearSelection();
+            onRefresh();
+
+            // Report any page/menu references the server rewrote
+            var notes = [];
+            if (result.updatedPages && result.updatedPages.length > 0) {
+                notes.push("Updated references in " + result.updatedPages.length + " page(s):\n" + result.updatedPages.join("\n"));
+            }
+            if (result.updatedMenus && result.updatedMenus.length > 0) {
+                notes.push("Updated menu references in: " + result.updatedMenus.join(", "));
+            }
+            if (notes.length > 0) window.alert(notes.join("\n\n"));
+        } catch (err) {
+            window.alert(err.message || "Could not rename folder.");
         }
     }
 

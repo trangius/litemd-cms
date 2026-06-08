@@ -302,6 +302,31 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         return;
     }
 
+    // Rename a page folder in place. Menu references to every page inside are
+    // rewritten to the new folder, like page-move-folder does for moves.
+    if ($action === 'page-rename-folder') {
+        $from = normalize_slashes(trim((string) ($payload['from'] ?? ''), '/'));
+
+        // The media roots belong to the Images and Files editors — they cannot
+        // be renamed through the page browser (mirrors the page-move-folder guard)
+        foreach (['images', 'files'] as $mediaRoot) {
+            if ($from === $mediaRoot || strpos($from, $mediaRoot . '/') === 0) {
+                editor_error_response('The media folders cannot be renamed here.', 400, 'renaming folder ' . $from);
+                return;
+            }
+        }
+
+        $result = editor_rename_folder($contentDir, '', $from, (string) ($payload['newName'] ?? ''));
+        $updatedMenus = editor_update_menu_path_prefix($contentDir, $result['from'], $result['to']);
+
+        editor_log('Renamed page folder ' . $result['from'] . ' to ' . $result['to']);
+        if (!empty($updatedMenus)) {
+            editor_log('Updated menu references in: ' . implode(', ', $updatedMenus));
+        }
+        editor_json_response(['ok' => true, 'from' => $result['from'], 'to' => $result['to'], 'updatedMenus' => $updatedMenus]);
+        return;
+    }
+
     if ($action === 'preview') {
         render_preview($payload);
         return;
@@ -500,6 +525,20 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             $updatedPages = editor_update_media_reference_prefix($contentDir, $subdir, $result['from'], $result['to']);
 
             editor_log('Moved ' . $subdir . ' folder ' . $result['from'] . ' to ' . $result['to']);
+            if (!empty($updatedPages)) {
+                editor_log('Updated references in: ' . implode(', ', $updatedPages));
+            }
+            editor_json_response(['ok' => true, 'from' => $result['from'], 'to' => $result['to'], 'updatedPages' => $updatedPages]);
+            return;
+        }
+
+        // Rename a media folder in place; page references to files inside it are
+        // rewritten to the new folder, like move-folder does.
+        if ($action === $prefix . '-rename-folder') {
+            $result = editor_rename_folder($contentDir, $subdir, (string) ($payload['from'] ?? ''), (string) ($payload['newName'] ?? ''));
+            $updatedPages = editor_update_media_reference_prefix($contentDir, $subdir, $result['from'], $result['to']);
+
+            editor_log('Renamed ' . $subdir . ' folder ' . $result['from'] . ' to ' . $result['to']);
             if (!empty($updatedPages)) {
                 editor_log('Updated references in: ' . implode(', ', $updatedPages));
             }

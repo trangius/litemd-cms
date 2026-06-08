@@ -50,6 +50,7 @@ window.initMediaEditor = function (opts) {
         moveButton: true,
         createFolderAction: singular + "-create-folder",
         deleteFolderAction: singular + "-delete-folder",
+        renameFolderAction: singular + "-rename-folder",
         renderFileItem: opts.renderFileItem,
         onFileClick: function (file) {
             selectItem(file);

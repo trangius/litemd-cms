@@ -402,6 +402,7 @@
         moveButton: true,
         createFolderAction: "page-create-folder",
         deleteFolderAction: "page-delete-folder",
+        renameFolderAction: "page-rename-folder",
         sortStorageKey: config.storagePrefix + ".editor.pagesSort",
         folderStorageKey: config.storagePrefix + ".editor.pagesFolder",
         renderFileItem: function (file, isSelected, viewMode, isActive) {

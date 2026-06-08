@@ -1040,6 +1040,56 @@ function editor_move_folder(string $contentDir, string $subdir, string $from, st
 }
 
 // ----------------------------------------------------------------------------
+// Rename a folder in place: change its leaf name while keeping it under the
+// same parent — the folder-level companion of editor_rename_media_file.
+// Returns the base-relative old and new folder paths; the caller rewrites menu
+// / page references and sends the response. A rename to the same name responds
+// as an unchanged no-op directly. A case-only rename is allowed: a destination
+// that resolves back to the source folder is not treated as a clash (so "foo"
+// can become "Foo" on a case-insensitive filesystem).
+// ----------------------------------------------------------------------------
+function editor_rename_folder(string $contentDir, string $subdir, string $from, string $newName): array
+{
+    $from = normalize_slashes(trim($from, '/'));
+    $ctx = 'renaming folder ' . ($subdir !== '' ? $subdir . '/' : '') . $from;
+
+    // A new folder name is a single path segment — no slashes or traversal,
+    // same safe charset as folder creation.
+    $newName = trim($newName);
+    if ($newName === '' || strpos($newName, '/') !== false || strpos($newName, '..') !== false
+        || preg_match('#[^a-zA-Z0-9_-]#', $newName)) {
+        editor_error_response('Invalid folder name.', 400, $ctx);
+    }
+
+    $srcAbs = editor_resolve_folder($contentDir, $subdir, $from);
+    if ($srcAbs === null) {
+        editor_error_response('Folder not found.', 404, $ctx);
+    }
+
+    // Keep the same parent; swap only the leaf name
+    $parent = strpos($from, '/') !== false ? substr($from, 0, strrpos($from, '/')) : '';
+    $newRelative = ($parent !== '' ? $parent . '/' : '') . $newName;
+
+    // Renaming to the same name is a no-op
+    if ($newRelative === $from) {
+        editor_json_response(['ok' => true, 'from' => $from, 'to' => $from, 'unchanged' => true]);
+    }
+
+    $baseDir = $subdir !== '' ? $contentDir . '/' . $subdir : $contentDir;
+    $destAbs = $baseDir . '/' . $newRelative;
+    // Block name clashes, but allow a case-only rename where the destination
+    // resolves back to the same folder (case-insensitive filesystems).
+    if (file_exists($destAbs) && normalize_slashes((string) realpath($destAbs)) !== $srcAbs) {
+        editor_error_response('A folder with that name already exists.', 400, $ctx);
+    }
+    if (!rename($srcAbs, $destAbs)) {
+        editor_error_response('Could not rename folder.', 500, $ctx);
+    }
+
+    return ['from' => $from, 'to' => $newRelative];
+}
+
+// ----------------------------------------------------------------------------
 // Scan all .md files and rewrite references under a moved media folder to its
 // new location — the folder-level companion of editor_update_media_references.
 // Replaces both relative ("images/old/...") and absolute
