@@ -1811,6 +1811,20 @@ body {
     white-space: nowrap;
 }
 
+/* Search box: empty = browse the folder, non-empty = search the whole tree */
+.fb-search {
+    display: block;
+    box-sizing: border-box;
+    width: calc(100% - 1rem);
+    margin: 0 0.5rem 0.4rem;
+    padding: 0.35rem 0.5rem;
+    border: 1px solid var(--border-input);
+    border-radius: 4px;
+    background: var(--bg-surface);
+    color: var(--text);
+    font-size: 0.82rem;
+}
+
 /* Right-click context menu for the file browsers */
 .fb-context-menu {
     position: fixed;

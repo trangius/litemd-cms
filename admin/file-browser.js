@@ -52,6 +52,8 @@ function FileBrowser(config) {
     let viewMode = "list";
     let uploading = false;
     let sortMode = "name";
+    // Case-insensitive search query; when set, results come from the whole tree
+    let searchQuery = "";
     // Right-click context menu element, created lazily and reused
     let contextMenuEl = null;
 
@@ -105,7 +107,7 @@ function FileBrowser(config) {
     }
 
     // DOM references (created in buildUI)
-    let breadcrumbEl, gridEl, deleteFolderBtn, deleteBtnEl, renameBtnEl, moveBtnEl, uploadInput, hintEl;
+    let breadcrumbEl, gridEl, deleteFolderBtn, deleteBtnEl, renameBtnEl, moveBtnEl, uploadInput, hintEl, searchInput;
 
     const folderSvgSmall = '<svg width="14" height="14" viewBox="0 0 20 20"><path d="M2 5a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
 
@@ -201,6 +203,10 @@ function FileBrowser(config) {
         }
         html += '</div>';
 
+        // Search input: empty = browse the current folder; non-empty = search
+        // every file in the whole tree by path
+        html += '<input type="text" class="fb-search" placeholder="Search files…" aria-label="Search files">';
+
         // Grid
         html += '<div class="fb-grid editor-file-list"></div>';
 
@@ -215,6 +221,25 @@ function FileBrowser(config) {
         moveBtnEl = containerEl.querySelector('.fb-move-btn');
         uploadInput = containerEl.querySelector('.fb-upload-input');
         hintEl = containerEl.querySelector('.fb-toolbar-hint');
+        searchInput = containerEl.querySelector('.fb-search');
+
+        // Search the whole tree as the user types; Escape clears it
+        if (searchInput) {
+            searchInput.addEventListener('input', function () {
+                searchQuery = searchInput.value;
+                renderGrid();
+            });
+            searchInput.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape' && searchInput.value !== '') {
+                    // Stop the document Escape handler (it closes the context
+                    // menu) from also acting; here Escape just clears the filter
+                    e.stopPropagation();
+                    searchInput.value = '';
+                    searchQuery = '';
+                    renderGrid();
+                }
+            });
+        }
 
         // Show data-hint text on hover for toolbar buttons (suppressed during uploads)
         containerEl.querySelector('.fb-toolbar').addEventListener('mouseover', function (e) {
@@ -436,6 +461,9 @@ function FileBrowser(config) {
     // Navigate to a folder, re-render, and notify via callback
     function navigateToFolder(folder) {
         currentFolder = folder;
+        // Leaving for a folder means we're browsing again — clear any search
+        searchQuery = "";
+        if (searchInput) searchInput.value = "";
         self.clearSelection();
         self.render();
         if (typeof config.onFolderChange === "function") {
@@ -453,16 +481,45 @@ function FileBrowser(config) {
         navigateToFolder(currentFolder ? currentFolder + "/" + folderName : folderName);
     }
 
+    // ----------------------------------------------------------------------------
+    // Every file whose path matches the query (case-insensitive), across the
+    // whole tree, sorted by path. Matching the full path means both a bare name
+    // ("intro") and a folder-qualified query ("course/intro") work. Used when
+    // the search box is non-empty so a file can be found without knowing which
+    // folder holds it.
+    // ----------------------------------------------------------------------------
+    function getSearchResults(q) {
+        return files
+            .filter(function (f) { return f.path.toLowerCase().indexOf(q) !== -1; })
+            .sort(function (a, b) {
+                return a.path.localeCompare(b.path, undefined, { sensitivity: "base" });
+            });
+    }
+
     function renderGrid() {
+        const q = searchQuery.trim().toLowerCase();
+        const searching = q !== "";
+
+        // Browse mode = the current folder's own contents. Search mode = a flat
+        // list of matches from the whole tree (no folders / no ".." row).
         const contents = getCurrentContents();
+        // The current folder's real (pre-search) emptiness drives the
+        // delete-this-folder button, independent of any active search.
+        const realEmpty = contents.folders.length === 0 && contents.files.length === 0;
+
+        if (searching) {
+            contents.folders = [];
+            contents.files = getSearchResults(q);
+        }
         const isEmpty = contents.folders.length === 0 && contents.files.length === 0;
 
-        // Show delete-folder button only inside a completely empty subfolder.
-        // Also hide when the server flagged the folder as containing entries
-        // we don't list (e.g. plugin data files) — rmdir would fail anyway.
+        // Show delete-folder button only inside a truly empty subfolder, and
+        // never while searching (the list isn't this folder's contents then).
+        // Also hide when the server flagged the folder as containing entries we
+        // don't list (e.g. plugin data files) — rmdir would fail anyway.
         if (deleteFolderBtn) {
             const hasHiddenContent = nonEmptyFolders.indexOf(currentFolder) !== -1;
-            deleteFolderBtn.hidden = currentFolder === "" || !isEmpty || hasHiddenContent;
+            deleteFolderBtn.hidden = searching || currentFolder === "" || !realEmpty || hasHiddenContent;
         }
 
         // Count how many selected files are actually visible in this folder
@@ -499,16 +556,20 @@ function FileBrowser(config) {
 
         let html = "";
 
-        // Parent (..)
-        if (currentFolder !== "") {
+        // Parent (..) — only while browsing; search results span all folders
+        if (!searching && currentFolder !== "") {
             html += '<div class="fb-folder-item fb-parent-item">';
             html += folderSvgSmall;
             html += '<span class="fb-folder-name">..</span>';
             html += '</div>';
         }
 
-        if (isEmpty && currentFolder !== "") {
-            html += '<p class="fb-empty">This folder is empty.</p>';
+        if (isEmpty) {
+            if (searching) {
+                html += '<p class="fb-empty">No matches.</p>';
+            } else if (currentFolder !== "") {
+                html += '<p class="fb-empty">This folder is empty.</p>';
+            }
         }
 
         // Subfolders (highlighted when part of the selection)
@@ -521,11 +582,14 @@ function FileBrowser(config) {
             html += '</div>';
         });
 
-        // Files
+        // Files. While searching, show the full path as the label (the result
+        // may be in any folder) — data-path stays the real path so click,
+        // select, rename, move and delete all keep working.
         contents.files.forEach(function (file) {
             const isSelected = selectedPaths.indexOf(file.path) !== -1;
             const isActive = file.path === activePath;
-            html += renderFileItem(file, isSelected, viewMode, isActive);
+            const shown = searching ? Object.assign({}, file, { name: file.path }) : file;
+            html += renderFileItem(shown, isSelected, viewMode, isActive);
         });
 
         gridEl.innerHTML = html;
