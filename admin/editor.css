@@ -252,6 +252,11 @@ body {
     display: flex;
     flex-direction: column;
     gap: 0.6rem;
+    /* Bound the sidebar to the grid row (like .editor-main) so its inner file
+       list scrolls instead of pushing the "Deleted files" button off-screen
+       when the page list is taller than the viewport. */
+    min-height: 0;
+    overflow: hidden;
 }
 
 .editor-sidebar input {

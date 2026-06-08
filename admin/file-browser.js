@@ -318,6 +318,9 @@ function FileBrowser(config) {
             // Default to list view
             viewMode = "list";
         }
+
+        // Enable edge auto-scroll so drags can reach off-screen drop targets
+        setupDragAutoScroll();
     }
 
     // ----------------------------------------------------------------------------
@@ -678,6 +681,52 @@ function FileBrowser(config) {
         document.body.appendChild(ghost);
         e.dataTransfer.setDragImage(ghost, 12, 12);
         setTimeout(function () { ghost.remove(); }, 0);
+    }
+
+    // ----------------------------------------------------------------------------
+    // Auto-scroll the grid while dragging near its top or bottom edge, so a
+    // selection can be dropped onto a folder that is scrolled out of view (the
+    // grid is the scroll container). A requestAnimationFrame loop reads the last
+    // drag pointer position and nudges scrollTop while the pointer sits in an
+    // edge zone, speeding up the closer it gets to the edge. The pointer is
+    // tracked at the document level so moving off the grid stops the scroll
+    // instead of running away on a stale position; the loop ends on drop/dragend.
+    // Bound once in buildUI — gridEl is replaced by innerHTML, never reassigned.
+    // ----------------------------------------------------------------------------
+    function setupDragAutoScroll() {
+        const EDGE = 48;   // px-from-edge zone that triggers scrolling
+        const MAX = 16;    // max px/frame at the very edge
+        let pointerX = null, pointerY = null, rafId = null;
+
+        function step() {
+            const rect = gridEl.getBoundingClientRect();
+            let speed = 0;
+            const inside = pointerX !== null
+                && pointerX >= rect.left && pointerX <= rect.right
+                && pointerY >= rect.top && pointerY <= rect.bottom;
+            if (inside) {
+                if (pointerY < rect.top + EDGE) {
+                    speed = -Math.ceil(MAX * Math.min(1, (rect.top + EDGE - pointerY) / EDGE));
+                } else if (pointerY > rect.bottom - EDGE) {
+                    speed = Math.ceil(MAX * Math.min(1, (pointerY - (rect.bottom - EDGE)) / EDGE));
+                }
+            }
+            if (speed !== 0) gridEl.scrollTop += speed;
+            rafId = requestAnimationFrame(step);
+        }
+
+        function stop() {
+            pointerX = pointerY = null;
+            if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+        }
+
+        document.addEventListener("dragover", function (e) {
+            pointerX = e.clientX;
+            pointerY = e.clientY;
+            if (rafId === null) rafId = requestAnimationFrame(step);
+        });
+        document.addEventListener("drop", stop);
+        document.addEventListener("dragend", stop);
     }
 
     // ----------------------------------------------------------------------------
