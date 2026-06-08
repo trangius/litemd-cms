@@ -1492,9 +1492,26 @@ function handle_get_action(string $action, string $contentDir): void
     if ($action === 'publish-status') {
         $last = publish_last_manifest();
         $changes = publish_changes(publish_scan_staging(), $last);
+
+        // For each changed markdown page, list the menu(s) it appears in (an
+        // empty array means it is in no menu). The publish dialog shows this so
+        // the editor can see where each page is reachable before going live.
+        // Only .md files can be referenced by menus, so others are skipped.
+        $membership = editor_build_menu_membership($contentDir);
+        $menus = [];
+        foreach (['added', 'modified', 'deleted'] as $kind) {
+            foreach ($changes[$kind] as $path) {
+                if (substr(strtolower($path), -3) !== '.md') {
+                    continue;
+                }
+                $menus[$path] = $membership[strtolower(editor_normalize_menu_item_path($path))] ?? [];
+            }
+        }
+
         editor_json_response([
             'ok' => true,
             'changes' => $changes,
+            'menus' => $menus,
             'lastPublish' => $last === null ? null : [
                 'id'      => $last['id'] ?? '',
                 'ts'      => $last['ts'] ?? 0,
@@ -1933,6 +1950,54 @@ function editor_collect_menu_order(array $items, array &$order, int &$rank): voi
         }
         if (!empty($item['children'])) {
             editor_collect_menu_order($item['children'], $order, $rank);
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Build a map of content-relative .md path => list of menu labels the page
+// appears in, across all menus. Keys are normalized (lowercased, .md ensured)
+// the same way as editor_build_menu_order so lookups match regardless of how
+// the menu line wrote the path. Pages in no menu simply get no entry. Used by
+// the publish dialog to show each changed page's menu membership.
+// ----------------------------------------------------------------------------
+function editor_build_menu_membership(string $contentDir): array
+{
+    $membership = [];
+    $menuDefs = MenuLoader::discoverMenus($contentDir);
+    foreach ($menuDefs as $key => $def) {
+        $menuFile = rtrim($contentDir, '/') . '/' . ($def['file'] ?? '');
+        if (!is_file($menuFile)) {
+            continue;
+        }
+        $label = $def['label'] ?? $key;
+        $items = MenuLoader::parseRaw($menuFile);
+        editor_collect_menu_membership($items, $membership, $label);
+    }
+    return $membership;
+}
+
+// ----------------------------------------------------------------------------
+// Depth-first walk a raw menu tree, recording $label under each referenced .md
+// path. Skips placeholders (#) and external links since they reference no .md
+// file. Mutates $membership (lowercased path => list of distinct menu labels).
+// ----------------------------------------------------------------------------
+function editor_collect_menu_membership(array $items, array &$membership, string $label): void
+{
+    foreach ($items as $item) {
+        $path = (string) ($item['path'] ?? '');
+        // Only internal markdown links can be in a menu — skip "#" and external URLs
+        if ($path !== '' && $path !== '#' && preg_match('/^[a-z][a-z0-9+\-.]*:\/\//i', $path) !== 1) {
+            $key = strtolower(editor_normalize_menu_item_path($path));
+            if (!isset($membership[$key])) {
+                $membership[$key] = [];
+            }
+            if (!in_array($label, $membership[$key], true)) {
+                $membership[$key][] = $label;
+            }
+        }
+        if (!empty($item['children'])) {
+            editor_collect_menu_membership($item['children'], $membership, $label);
         }
     }
 }

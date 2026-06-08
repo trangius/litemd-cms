@@ -689,15 +689,24 @@
     // Render one changed-file line. kind is "added", "modified", or "deleted" —
     // it picks the badge character and color class. With clickable=true the
     // line carries data attributes and a hover style so a page can attach a
-    // click handler (the publish history page opens diffs this way). Used by
-    // the publish modal and the publish history page.
+    // click handler (the publish history page opens diffs this way). When menus
+    // is an array, a trailing tag shows which menu(s) the page is in (or "No
+    // menu" when empty); pass undefined to omit it (non-page files, history
+    // page). Used by the publish modal and the publish history page.
     // ----------------------------------------------------------------------------
-    function renderChangeLine(kind, path, clickable) {
+    function renderChangeLine(kind, path, clickable, menus) {
         var badge = { added: "+", modified: "~", deleted: "−" }[kind];
+        var menuHtml = "";
+        if (Array.isArray(menus)) {
+            menuHtml = menus.length
+                ? '<span class="publish-item-menu" title="In menu: ' + escapeHtml(menus.join(", ")) + '">' + escapeHtml(menus.join(", ")) + '</span>'
+                : '<span class="publish-item-menu publish-item-menu--none" title="Not in any menu">No menu</span>';
+        }
         return '<div class="publish-item publish-item--' + kind + (clickable ? ' publish-item--clickable' : '') + '"'
             + (clickable ? ' data-kind="' + escapeHtml(kind) + '" data-path="' + escapeHtml(path) + '"' : '') + '>'
             + '<span class="publish-item-badge">' + badge + '</span>'
             + '<span class="publish-item-path">' + escapeHtml(path) + '</span>'
+            + menuHtml
             + '</div>';
     }
 
@@ -760,10 +769,13 @@
             return;
         }
 
+        // menus maps each changed .md page to the menu(s) it appears in; non-md
+        // files (and pages in no menu) are handled inside renderChangeLine.
+        var menus = status.menus || {};
         var html = "";
-        c.added.forEach(function (p) { html += renderChangeLine("added", p); });
-        c.modified.forEach(function (p) { html += renderChangeLine("modified", p); });
-        c.deleted.forEach(function (p) { html += renderChangeLine("deleted", p); });
+        c.added.forEach(function (p) { html += renderChangeLine("added", p, false, menus[p]); });
+        c.modified.forEach(function (p) { html += renderChangeLine("modified", p, false, menus[p]); });
+        c.deleted.forEach(function (p) { html += renderChangeLine("deleted", p, false, menus[p]); });
         listEl.innerHTML = html;
 
         confirmBtn.textContent = "Publish " + total + " change" + (total === 1 ? "" : "s");

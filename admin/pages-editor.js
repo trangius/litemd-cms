@@ -408,9 +408,16 @@
             let cls = "fb-file-item";
             if (isSelected) cls += " selected";
             if (isActive) cls += " active";
+            // Small menu-lines sign on pages that appear in at least one menu.
+            // menuRank is a number for pages in a menu, null otherwise (set in
+            // refreshFileList from the list API's per-file menuRank).
+            const inMenu = typeof file.menuRank === "number"
+                ? '<svg class="fb-menu-sign" width="12" height="12" viewBox="0 0 20 20" aria-hidden="true"><title>In a menu</title><line x1="4" y1="6" x2="16" y2="6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><line x1="4" y1="10" x2="16" y2="10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><line x1="4" y1="14" x2="16" y2="14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>'
+                : '';
             return '<div class="' + cls + '" data-path="' + escapeHtml(file.path) + '">'
                 + '<svg class="fb-file-icon" width="14" height="14" viewBox="0 0 20 20"><path d="M4 3h8l4 4v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 3v4h4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>'
                 + '<span class="fb-file-name">' + escapeHtml(file.name) + '</span>'
+                + inMenu
                 + EditorUtils.unpublishedDot(file)
                 + '</div>';
         },

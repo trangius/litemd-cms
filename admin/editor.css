@@ -1806,6 +1806,13 @@ body {
     white-space: nowrap;
 }
 
+/* Muted menu-lines sign on pages that appear in a menu (Pages browser only).
+   Uses currentColor + opacity so it stays subtle and adapts to selected rows. */
+.fb-menu-sign {
+    flex-shrink: 0;
+    opacity: 0.5;
+}
+
 /* Amber dot on files whose staging content is not yet published */
 .fb-unpub-dot {
     width: 8px;
@@ -3472,6 +3479,24 @@ body {
 
 .publish-item-path {
     word-break: break-all;
+}
+
+/* Menu membership tag, pushed to the right of each changed page line */
+.publish-item-menu {
+    margin-left: auto;
+    flex-shrink: 0;
+    padding: 0.05rem 0.4rem;
+    border-radius: 0.75rem;
+    font-size: 0.72rem;
+    background: var(--primary-bg);
+    color: var(--primary-text);
+    white-space: nowrap;
+}
+
+.publish-item-menu--none {
+    background: transparent;
+    color: var(--text-faint);
+    font-style: italic;
 }
 
 .publish-message-wrap {
