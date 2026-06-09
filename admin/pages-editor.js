@@ -1888,16 +1888,13 @@
             saveCurrent().catch(handleError);
         });
 
-        window.addEventListener("beforeunload", function (event) {
+        window.addEventListener("beforeunload", function () {
             // Flush the active tab's latest content to its draft (the others were
             // already flushed when switched away) so nothing in the debounce
-            // window is lost, then warn if any open tab has unsaved changes.
+            // window is lost. No "leave site?" prompt: unsaved edits are kept as
+            // local drafts and silently restored on return, so leaving costs
+            // nothing — the dirty dot already signals what isn't saved to the server.
             flushDraft(getActiveTab(), elements.editorText.value);
-            if (!state.tabs.some(function (t) { return t.dirty; })) {
-                return;
-            }
-            event.preventDefault();
-            event.returnValue = "";
         });
 
         bindSplitterEvents();
