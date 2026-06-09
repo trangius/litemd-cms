@@ -111,6 +111,7 @@ function FileBrowser(config) {
     let breadcrumbEl, gridEl, deleteFolderBtn, deleteBtnEl, renameBtnEl, moveBtnEl, uploadInput, hintEl, searchInput;
 
     const folderSvgSmall = '<svg width="14" height="14" viewBox="0 0 20 20"><path d="M2 5a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
+    const fileSvgSmall = '<svg class="fb-file-icon" width="14" height="14" viewBox="0 0 20 20"><path d="M4 3h8l4 4v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 3v4h4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
 
     const escapeHtml = window.EditorUtils.escapeHtml;
 
@@ -497,6 +498,29 @@ function FileBrowser(config) {
             });
     }
 
+    // ----------------------------------------------------------------------------
+    // Render a search result row: filename on top, its folder beneath in a muted
+    // line, so a long full path stays readable in the narrow sidebar (each line
+    // ellipsises on its own). The full path is the hover title and stays in
+    // data-path for click/select. Files at the root show no folder line.
+    // ----------------------------------------------------------------------------
+    function renderSearchResult(file, isSelected, isActive) {
+        const slash = file.path.lastIndexOf("/");
+        const dir = slash === -1 ? "" : file.path.slice(0, slash);
+        const name = file.path.slice(slash + 1);
+        let cls = "fb-file-item fb-search-item";
+        if (isSelected) cls += " selected";
+        if (isActive) cls += " active";
+        return '<div class="' + cls + '" data-path="' + escapeHtml(file.path) + '" title="' + escapeHtml(file.path) + '">'
+            + fileSvgSmall
+            + '<span class="fb-search-text">'
+            +     '<span class="fb-search-name">' + escapeHtml(name) + '</span>'
+            +     (dir ? '<span class="fb-search-dir">' + escapeHtml(dir) + '</span>' : '')
+            + '</span>'
+            + window.EditorUtils.unpublishedDot(file)
+            + '</div>';
+    }
+
     function renderGrid() {
         const q = searchQuery.trim().toLowerCase();
         const searching = q !== "";
@@ -583,14 +607,16 @@ function FileBrowser(config) {
             html += '</div>';
         });
 
-        // Files. While searching, show the full path as the label (the result
-        // may be in any folder) — data-path stays the real path so click,
+        // Files. While searching, render a two-line result (filename + folder)
+        // so long full paths stay readable; otherwise use the browser's own
+        // item renderer. Either way data-path is the real path, so click,
         // select, rename, move and delete all keep working.
         contents.files.forEach(function (file) {
             const isSelected = selectedPaths.indexOf(file.path) !== -1;
             const isActive = file.path === activePath;
-            const shown = searching ? Object.assign({}, file, { name: file.path }) : file;
-            html += renderFileItem(shown, isSelected, viewMode, isActive);
+            html += searching
+                ? renderSearchResult(file, isSelected, isActive)
+                : renderFileItem(file, isSelected, viewMode, isActive);
         });
 
         gridEl.innerHTML = html;
