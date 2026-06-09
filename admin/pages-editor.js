@@ -17,6 +17,7 @@
         previewDebounceTimer: null,
         previewRequestSeq: 0,
         previewAppliedSeq: 0,
+        draftDebounceTimer: null,
     };
 
     // Cached references to frequently-accessed DOM elements
@@ -59,6 +60,7 @@
                             setDirty(true);
                             updateEditorButtons();
                             scheduleAutoPreview();
+                            scheduleDraftSave();
                         }
                     }),
                     CM.keymap.of([{
@@ -612,10 +614,29 @@
 
         // Loading file silently — no status message needed
         const response = await apiGet({ action: "get", path: path });
+        const serverContent = response.content || "";
         state.currentPath = response.path;
         elements.currentFile.textContent = response.path;
-        elements.editorText.value = response.content || "";
+        elements.editorText.value = serverContent;
         setDirty(false);
+
+        // Offer to restore a locally-stored draft if one exists for this file
+        // and it differs from what is on the server. Declining discards it.
+        const draft = loadDraft(state.currentPath);
+        if (draft && draft.content !== serverContent) {
+            const restore = window.confirm(
+                "You have unsaved local changes to this file from " +
+                describeDraftAge(draft.savedAt) +
+                ".\n\nRestore them? (Cancel discards the local draft.)"
+            );
+            if (restore) {
+                elements.editorText.value = draft.content;
+                setDirty(true);
+            } else {
+                clearDraft(state.currentPath);
+            }
+        }
+
         updateEditorButtons();
         fileBrowser.setActivePath(state.currentPath);
         fileBrowser.setSelectedPaths([state.currentPath]);
@@ -640,6 +661,8 @@
         });
         setDirty(false);
         updateEditorButtons();
+        // The content is now safely on the server, so drop the local draft.
+        clearDraft(state.currentPath);
         if (response.unchanged) {
             return;
         }
@@ -701,6 +724,79 @@
         } catch (e) {
             return null;
         }
+    }
+
+    // ----------------------------------------------------------------------------
+    // localStorage key for a per-file unsaved draft. Drafts are kept in the
+    // browser only (never sent to the server) so accidentally closing the tab
+    // does not lose edits; they are offered back when the file is reopened.
+    // ----------------------------------------------------------------------------
+    function draftKey(path) {
+        return config.storagePrefix + ".editor.draft." + path;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Persist the current editor content as a local draft for the open file,
+    // debounced so we are not hitting localStorage on every keystroke. Only
+    // writes while there are genuine unsaved changes.
+    // ----------------------------------------------------------------------------
+    function scheduleDraftSave() {
+        if (state.draftDebounceTimer) {
+            clearTimeout(state.draftDebounceTimer);
+        }
+        state.draftDebounceTimer = setTimeout(function () {
+            state.draftDebounceTimer = null;
+            if (!state.currentPath || !state.dirty) {
+                return;
+            }
+            // Store the content alongside a timestamp so the restore prompt can
+            // tell the user how recent the recovered draft is.
+            try {
+                localStorage.setItem(draftKey(state.currentPath), JSON.stringify({
+                    content: elements.editorText.value,
+                    savedAt: Date.now(),
+                }));
+            } catch (e) {}
+        }, 500);
+    }
+
+    // ----------------------------------------------------------------------------
+    // Read a stored draft for the given path, or null if none/invalid.
+    // ----------------------------------------------------------------------------
+    function loadDraft(path) {
+        try {
+            const raw = localStorage.getItem(draftKey(path));
+            if (!raw) return null;
+            const draft = JSON.parse(raw);
+            return (draft && typeof draft.content === "string") ? draft : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    // ----------------------------------------------------------------------------
+    // Remove the stored draft for the given path (called once it is saved to
+    // the server or the user chooses to discard it).
+    // ----------------------------------------------------------------------------
+    function clearDraft(path) {
+        try {
+            localStorage.removeItem(draftKey(path));
+        } catch (e) {}
+    }
+
+    // ----------------------------------------------------------------------------
+    // Format a draft's age into a short human label for the restore prompt.
+    // ----------------------------------------------------------------------------
+    function describeDraftAge(savedAt) {
+        if (!savedAt) return "earlier";
+        const secs = Math.max(0, Math.round((Date.now() - savedAt) / 1000));
+        if (secs < 60) return "less than a minute ago";
+        const mins = Math.round(secs / 60);
+        if (mins < 60) return mins + (mins === 1 ? " minute ago" : " minutes ago");
+        const hours = Math.round(mins / 60);
+        if (hours < 24) return hours + (hours === 1 ? " hour ago" : " hours ago");
+        const days = Math.round(hours / 24);
+        return days + (days === 1 ? " day ago" : " days ago");
     }
 
     // ----------------------------------------------------------------------------
