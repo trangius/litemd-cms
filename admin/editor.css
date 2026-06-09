@@ -359,10 +359,90 @@ body {
 
 .editor-main {
     display: grid;
-    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
     min-width: 0;
     min-height: 0;
     overflow: hidden;
+}
+
+/* Open-file tab strip, sitting above the toolbar */
+.editor-tabs {
+    display: flex;
+    align-items: center;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-surface);
+    min-width: 0;
+}
+
+/* The tab strip itself is a generic .scroll-track (see the shared scrollable-nav
+   rules above); only the tab-specific bits live here. */
+.editor-tab {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    max-width: 16rem;
+    padding: 0.45rem 0.6rem;
+    border-right: 1px solid var(--border);
+    background: transparent;
+    cursor: pointer;
+    font-size: 0.88rem;
+    color: var(--text-muted);
+    user-select: none;
+}
+
+.editor-tab:hover {
+    background: var(--bg-hover);
+}
+
+.editor-tab.active {
+    background: var(--bg-raised);
+    color: var(--text);
+    box-shadow: inset 0 -2px 0 var(--primary);
+}
+
+.tab-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Unsaved-changes dot, shown only on dirty tabs. A dot here is distinct from the
+   amber up-arrow (.fb-unpub-arrow) used in the file browser for "not published",
+   so the two indicators don't read as the same thing. */
+.tab-dirty-dot {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: var(--warning-text);
+    flex-shrink: 0;
+    visibility: hidden;
+}
+
+.editor-tab.dirty .tab-dirty-dot {
+    visibility: visible;
+}
+
+.tab-close {
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    font-size: 1.1rem;
+    line-height: 1;
+    padding: 0 0.15rem;
+    border-radius: 3px;
+    opacity: 0.6;
+    flex-shrink: 0;
+}
+
+.tab-close:hover {
+    opacity: 1;
+    background: var(--bg-hover);
+}
+
+/* Nudge the shared circular scroll arrows off the tab edges */
+.editor-tabs .scroll-arrow {
+    margin: 0 0.25rem;
 }
 
 .editor-toolbar {
@@ -1901,21 +1981,20 @@ body {
 }
 
 /* Amber dot on files whose staging content is not yet published */
-.fb-unpub-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 999px;
-    background: var(--warning-text);
+.fb-unpub-arrow {
+    color: var(--warning-text);
     flex-shrink: 0;
     display: inline-block;
+    vertical-align: middle;
 }
 
-/* In thumbnail view the dot floats over the image's top-right corner */
-.image-thumb-item .fb-unpub-dot {
+/* In thumbnail view the arrow floats over the image's top-right corner, with a
+   halo so it stays legible over any image */
+.image-thumb-item .fb-unpub-arrow {
     position: absolute;
-    top: 5px;
-    right: 5px;
-    box-shadow: 0 0 0 2px var(--bg-surface);
+    top: 3px;
+    right: 3px;
+    filter: drop-shadow(0 0 1px var(--bg-surface)) drop-shadow(0 0 1px var(--bg-surface));
 }
 
 .editor-file-list {

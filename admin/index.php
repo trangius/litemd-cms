@@ -50,6 +50,19 @@ $pageContent = function () {
             </aside>
 
             <section class="editor-main">
+                <!-- Open-file tabs. Uses the shared scrollable-nav mechanism
+                     (.scroll-arrow / .scroll-track + EditorUtils.initScrollableNav):
+                     the arrows appear only when the tabs overflow the row. -->
+                <div class="editor-tabs" id="editor-tabs">
+                    <button type="button" class="scroll-arrow scroll-arrow--left" aria-label="Scroll tabs left" hidden>
+                        <svg width="12" height="12" viewBox="0 0 12 12"><path d="M8 2L4 6l4 4" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>
+                    </button>
+                    <div class="scroll-track" id="tab-strip"></div>
+                    <button type="button" class="scroll-arrow scroll-arrow--right" aria-label="Scroll tabs right" hidden>
+                        <svg width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>
+                    </button>
+                </div>
+
                 <div class="editor-toolbar">
                     <div class="toolbar-left">
                         <strong id="current-file">No file selected</strong>
@@ -58,7 +71,6 @@ $pageContent = function () {
                     <div class="toolbar-actions">
                         <button id="toggle-preview-btn" type="button" disabled><svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M1 10s3.5-7 9-7 9 7 9 7-3.5 7-9 7-9-7-9-7z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="10" r="3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span class="toggle-label">Hide Preview</span></button>
                         <button id="history-btn" type="button" disabled><svg class="toolbar-icon" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 6v4l3 2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Versions</button>
-                        <button id="reload-btn" type="button" disabled><svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M3 10a7 7 0 0 1 13-3.5M17 10a7 7 0 0 1-13 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M16 3v4h-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 17v-4h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Reload</button>
                         <button id="save-btn" type="button" disabled><svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M15 17H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8l4 4v8a2 2 0 0 1-2 2z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6 3v4h7V3" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="6" y="11" width="8" height="4" rx="0.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Save</button>
                     </div>
                 </div>

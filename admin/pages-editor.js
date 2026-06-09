@@ -7,8 +7,17 @@
     const config = window.EDITOR_CONFIG || {};
 
     // Centralised mutable state for the editor session
+    //
+    // Multiple files can be open at once, each shown as a tab. Every tab keeps
+    // its own CodeMirror EditorState (so doc, cursor, scroll and undo history
+    // are preserved when switching), plus the server `baseline` (for draft
+    // comparison) and a `dirty` flag. `currentPath` and `dirty` below are
+    // kept as mirrors of the active tab so the rest of the editor code, which
+    // reads them, keeps working unchanged.
     const state = {
         files: [],
+        tabs: [],          // [{ path, baseline, cmState, dirty }]
+        activeTab: null,   // path of the active tab, or null when none open
         currentPath: null,
         dirty: false,
         previewVisible: true,
@@ -19,6 +28,10 @@
         previewAppliedSeq: 0,
         draftDebounceTimer: null,
     };
+
+    // Re-evaluates the tab strip's shared scroll arrows; set by initScrollableNav
+    // in bindEvents. No-op until then so early renderTabs calls are harmless.
+    let tabScrollUpdate = function () {};
 
     // Cached references to frequently-accessed DOM elements
     const elements = {
@@ -32,7 +45,6 @@
         previewFrame: document.getElementById("preview-frame"),
         togglePreviewButton: document.getElementById("toggle-preview-btn"),
         historyButton: document.getElementById("history-btn"),
-        reloadButton: document.getElementById("reload-btn"),
         saveButton: document.getElementById("save-btn"),
     };
 
@@ -40,39 +52,50 @@
     // Initialize CodeMirror 6 in place of the textarea. Creates a wrapper object
     // on elements.editorText that mimics the textarea API so existing code works.
     // ----------------------------------------------------------------------------
+    // ----------------------------------------------------------------------------
+    // Build a fresh CodeMirror EditorState for a document. Each open tab owns one
+    // of these, so the single shared view can swap between them (preserving each
+    // tab's cursor, scroll and undo history). The extension list is defined here
+    // once and reused for the initial empty state and every opened file.
+    // ----------------------------------------------------------------------------
+    function makeEditorState(doc) {
+        const CM = window.CM;
+        return CM.EditorState.create({
+            doc: doc || "",
+            extensions: [
+                CM.basicSetup,
+                CM.markdown({ base: { parser: CM.mdParserNoHTML }, completeHTMLTags: false }),
+                CM.syntaxHighlighting(CM.mdHighlight),
+                CM.createCustomTagPlugin(config.customTagNames || []),
+                CM.frontMatterPlugin,
+                CM.EditorView.lineWrapping,
+                CM.EditorView.updateListener.of(function (update) {
+                    if (update.docChanged && state.currentPath) {
+                        setDirty(true);
+                        updateEditorButtons();
+                        scheduleAutoPreview();
+                        scheduleDraftSave();
+                    }
+                }),
+                CM.keymap.of([{
+                    key: "Mod-s",
+                    run: function () {
+                        clearPreviewDebounce();
+                        saveCurrent().catch(handleError);
+                        return true;
+                    }
+                }]),
+            ],
+        });
+    }
+
     (function initCodeMirror() {
         const textarea = document.getElementById("editor-text");
         const container = textarea.parentNode;
         const CM = window.CM;
 
         const cmView = new CM.EditorView({
-            state: CM.EditorState.create({
-                doc: "",
-                extensions: [
-                    CM.basicSetup,
-                    CM.markdown({ base: { parser: CM.mdParserNoHTML }, completeHTMLTags: false }),
-                    CM.syntaxHighlighting(CM.mdHighlight),
-                    CM.createCustomTagPlugin(config.customTagNames || []),
-                    CM.frontMatterPlugin,
-                    CM.EditorView.lineWrapping,
-                    CM.EditorView.updateListener.of(function (update) {
-                        if (update.docChanged && state.currentPath) {
-                            setDirty(true);
-                            updateEditorButtons();
-                            scheduleAutoPreview();
-                            scheduleDraftSave();
-                        }
-                    }),
-                    CM.keymap.of([{
-                        key: "Mod-s",
-                        run: function () {
-                            clearPreviewDebounce();
-                            saveCurrent().catch(handleError);
-                            return true;
-                        }
-                    }]),
-                ],
-            }),
+            state: makeEditorState(""),
             parent: container,
         });
 
@@ -152,20 +175,30 @@
     // ----------------------------------------------------------------------------
     function setDirty(isDirty) {
         state.dirty = isDirty;
+        // Mirror the flag onto the active tab and re-render the tab strip only
+        // when the dirty state actually flips (so we don't rebuild it on every
+        // keystroke while it stays dirty).
+        const tab = getActiveTab();
+        const changed = tab && tab.dirty !== isDirty;
+        if (tab) {
+            tab.dirty = isDirty;
+        }
         elements.dirtyIndicator.textContent = isDirty ? "Unsaved changes" : "";
         elements.saveButton.disabled = !state.currentPath || !isDirty;
+        if (changed) {
+            renderTabs();
+        }
     }
 
     // ----------------------------------------------------------------------------
     // Synchronise the enabled/disabled state and labels of the toolbar buttons
-    // (toggle preview, reload, save) with the current editor state.
+    // (toggle preview, history, save) with the current editor state.
     // ----------------------------------------------------------------------------
     function updateEditorButtons() {
         const hasFile = !!state.currentPath;
         elements.togglePreviewButton.disabled = !hasFile;
         elements.togglePreviewButton.querySelector(".toggle-label").textContent = state.previewVisible ? "Hide Preview" : "Show Preview";
         elements.historyButton.disabled = !hasFile;
-        elements.reloadButton.disabled = !hasFile;
         elements.saveButton.disabled = !hasFile || !state.dirty;
     }
 
@@ -443,21 +476,19 @@
             EditorUtils.duplicateFile("page-duplicate", path, fileBrowser, refreshFileList);
         },
         onFileMoved: function (fromPath, toPath) {
-            // Update the editor path if the currently open file was moved,
-            // preserving any unsaved content in the editor
-            if (state.currentPath === fromPath) {
-                state.currentPath = toPath;
-                elements.currentFile.textContent = toPath;
-                fileBrowser.setActivePath(toPath);
-            }
+            // Re-point the open tab (and its draft) if the moved file was open,
+            // preserving its unsaved content.
+            rekeyTab(fromPath, toPath);
         },
         onFolderMoved: function (fromFolder, toFolder) {
-            // Remap the open file's path if it lived inside the moved folder
-            if (state.currentPath && state.currentPath.indexOf(fromFolder + "/") === 0) {
-                state.currentPath = toFolder + state.currentPath.substring(fromFolder.length);
-                elements.currentFile.textContent = state.currentPath;
-                fileBrowser.setActivePath(state.currentPath);
-            }
+            // Remap every open tab that lived inside the moved folder. Snapshot
+            // the paths first since rekeyTab mutates state.tabs.
+            const affected = state.tabs
+                .filter(function (t) { return t.path.indexOf(fromFolder + "/") === 0; })
+                .map(function (t) { return t.path; });
+            affected.forEach(function (from) {
+                rekeyTab(from, toFolder + from.substring(fromFolder.length));
+            });
         },
         onRefresh: function () {
             loadFiles().catch(handleError);
@@ -568,81 +599,301 @@
     }
 
     // ----------------------------------------------------------------------------
-    // Fetch the list of available files from the API, render the file tree,
-    // and open the specified path (or a sensible default).
+    // Refresh the file tree, drop any open tabs whose file no longer exists, and
+    // optionally open a specific file. When asked to select nothing and there are
+    // no tabs open, fall back to opening a sensible default file.
     // ----------------------------------------------------------------------------
     async function loadFiles(selectPath) {
         await refreshFileList();
+        reconcileTabs();
 
-        // If the editor has unsaved changes and no specific file was requested,
-        // just refresh the sidebar without reloading the file content
-        if (!selectPath && state.dirty && state.currentPath) {
+        if (selectPath && state.files.indexOf(selectPath) !== -1) {
+            await openFile(selectPath);
             return;
         }
-
-        // Pick the file to open. A remembered last-file (or stale URL param /
-        // currentPath) can point at a file that was since renamed or deleted, so
-        // fall back to the default whenever the requested target is not in the
-        // current file list — otherwise the get request fails on load.
-        let target = selectPath || state.currentPath || preferredDefaultFile(state.files);
-        if (target && state.files.indexOf(target) === -1) {
-            target = preferredDefaultFile(state.files);
+        if (state.tabs.length === 0) {
+            const def = preferredDefaultFile(state.files);
+            if (def) {
+                await openFile(def);
+            } else {
+                showEmptyEditor();
+                elements.currentFile.textContent = "No markdown files found";
+            }
         }
-        if (target) {
-            await openFile(target, true);
-            return;
-        }
-        elements.currentFile.textContent = "No markdown files found";
-        alert("No markdown files in /content.");
     }
 
     // ----------------------------------------------------------------------------
-    // Open a file by path: fetch its content from the API, populate the
-    // editor textarea, update highlighting, and render the preview. Prompts
-    // the user to discard unsaved changes unless `force` is true.
+    // Close any open tabs whose underlying file has disappeared from the file
+    // list (e.g. deleted elsewhere). Drafts are left untouched here — explicit
+    // deletes clear their own drafts.
     // ----------------------------------------------------------------------------
-    async function openFile(path, force) {
+    function reconcileTabs() {
+        const gone = state.tabs
+            .filter(function (t) { return state.files.indexOf(t.path) === -1; })
+            .map(function (t) { return t.path; });
+        gone.forEach(function (p) { removeTab(p); });
+    }
+
+    // ----------------------------------------------------------------------------
+    // Find an open tab by path, or its index, or the active tab. Path is the
+    // unique key for a tab (a file can only be open once).
+    // ----------------------------------------------------------------------------
+    function findTab(path) {
+        for (let i = 0; i < state.tabs.length; i++) {
+            if (state.tabs[i].path === path) {
+                return state.tabs[i];
+            }
+        }
+        return null;
+    }
+    function indexOfTab(path) {
+        for (let i = 0; i < state.tabs.length; i++) {
+            if (state.tabs[i].path === path) {
+                return i;
+            }
+        }
+        return -1;
+    }
+    function getActiveTab() {
+        return findTab(state.activeTab);
+    }
+
+    // ----------------------------------------------------------------------------
+    // Build a tab object for a path. `serverContent` is kept as the baseline (the
+    // published/saved version, for later diffing). If a local draft exists and
+    // differs from it, the draft is silently restored into the tab's editor state
+    // and the tab starts dirty — so a restored tab shows its unsaved dot right
+    // away, without waiting to be clicked. A stale draft equal to the server is
+    // cleaned up.
+    // ----------------------------------------------------------------------------
+    function buildTab(path, serverContent) {
+        let content = serverContent;
+        let dirty = false;
+        const draft = loadDraft(path);
+        if (draft && draft.content !== serverContent) {
+            content = draft.content;
+            dirty = true;
+        } else if (draft) {
+            clearDraft(path);
+        }
+        return {
+            path: path,
+            baseline: serverContent,
+            cmState: makeEditorState(content),
+            dirty: dirty,
+        };
+    }
+
+    // ----------------------------------------------------------------------------
+    // Open a file in a tab: if it is already open just activate that tab.
+    // Otherwise fetch the file, create a new tab, and activate it. Switching
+    // between already-open tabs never discards anything.
+    // ----------------------------------------------------------------------------
+    async function openFile(path) {
         if (!path) {
             return;
         }
-        if (!force && state.dirty) {
-            const shouldContinue = window.confirm("Discard unsaved changes and open another file?");
-            if (!shouldContinue) {
-                return;
-            }
+        const existing = findTab(path);
+        if (existing) {
+            activateTab(existing.path);
+            return;
         }
 
         // Loading file silently — no status message needed
         const response = await apiGet({ action: "get", path: path });
-        const serverContent = response.content || "";
-        state.currentPath = response.path;
-        elements.currentFile.textContent = response.path;
-        elements.editorText.value = serverContent;
-        setDirty(false);
+        const tab = buildTab(response.path, response.content || "");
+        state.tabs.push(tab);
+        activateTab(tab.path);
+    }
 
-        // Offer to restore a locally-stored draft if one exists for this file
-        // and it differs from what is on the server. Declining discards it.
-        const draft = loadDraft(state.currentPath);
-        if (draft && draft.content !== serverContent) {
-            const restore = window.confirm(
-                "You have unsaved local changes to this file from " +
-                describeDraftAge(draft.savedAt) +
-                ".\n\nRestore them? (Cancel discards the local draft.)"
-            );
-            if (restore) {
-                elements.editorText.value = draft.content;
-                setDirty(true);
-            } else {
-                clearDraft(state.currentPath);
-            }
+    // ----------------------------------------------------------------------------
+    // Make a tab the active one: stash the outgoing tab's live editor state,
+    // swap the shared view to the target's state, sync the mirror fields and UI
+    // (toolbar path, dirty indicator, sidebar highlight), render the strip, and
+    // refresh the preview. Finally offer to restore a draft the first time a tab
+    // is activated.
+    // ----------------------------------------------------------------------------
+    function activateTab(path) {
+        // Re-activating the current tab is a no-op. Crucially, it must NOT run
+        // the setState below, which would replace the live editor with the tab's
+        // last-stashed state and discard unsaved edits made since.
+        if (state.activeTab === path) {
+            return;
+        }
+        const target = findTab(path);
+        if (!target) {
+            return;
+        }
+        const cm = elements.editorText._cm;
+
+        // Save the live state back into the tab we are leaving (if it still
+        // exists — a closed/removed active tab clears state.activeTab first) and
+        // flush its draft so edits within the debounce window are not lost.
+        const outgoing = getActiveTab();
+        if (outgoing && outgoing.path !== path) {
+            outgoing.cmState = cm.state;
+            flushDraft(outgoing, cm.state.doc.toString());
         }
 
-        updateEditorButtons();
-        fileBrowser.setActivePath(state.currentPath);
-        fileBrowser.setSelectedPaths([state.currentPath]);
+        state.activeTab = path;
+        cm.setState(target.cmState);
+        state.currentPath = path;
+        state.dirty = target.dirty;
+        elements.currentFile.textContent = path;
+        elements.dirtyIndicator.textContent = target.dirty ? "Unsaved changes" : "";
+        fileBrowser.setActivePath(path);
+        fileBrowser.setSelectedPaths([path]);
         renderFileList();
-        await previewCurrent();
-        saveEditorSession();
+        updateEditorButtons();
+        renderTabs();
+        scrollActiveTabIntoView();
+        saveOpenTabs();
+        previewCurrent().catch(handleError);
+    }
+
+    // ----------------------------------------------------------------------------
+    // Close a tab. If it has unsaved changes, confirm first. Closing a tab is a
+    // deliberate action, so we throw the local draft away — drafts are only a
+    // safety net for accidental loss (browser/tab killed), not deliberate closes.
+    // ----------------------------------------------------------------------------
+    function closeTab(path) {
+        const tab = findTab(path);
+        if (!tab) {
+            return;
+        }
+        if (tab.dirty && !window.confirm("Discard unsaved changes to \"" + path + "\"?")) {
+            return;
+        }
+        clearDraft(path);
+        removeTab(path);
+    }
+
+    // ----------------------------------------------------------------------------
+    // Remove a tab without prompting (used by closeTab after confirmation, and
+    // when the underlying file is deleted/renamed away). Activates the left
+    // neighbour if the active tab was removed, or shows the empty editor when no
+    // tabs remain.
+    // ----------------------------------------------------------------------------
+    function removeTab(path) {
+        const idx = indexOfTab(path);
+        if (idx === -1) {
+            return;
+        }
+        const wasActive = state.activeTab === path;
+        state.tabs.splice(idx, 1);
+        if (wasActive) {
+            // Clear activeTab so activateTab does not try to stash into the
+            // tab we just removed.
+            state.activeTab = null;
+            if (state.tabs.length) {
+                activateTab(state.tabs[Math.max(0, idx - 1)].path);
+            } else {
+                showEmptyEditor();
+            }
+        } else {
+            renderTabs();
+            saveOpenTabs();
+        }
+    }
+
+    // ----------------------------------------------------------------------------
+    // Reset the editor to the "nothing open" state (no tabs left).
+    // ----------------------------------------------------------------------------
+    function showEmptyEditor() {
+        state.activeTab = null;
+        state.currentPath = null;
+        state.dirty = false;
+        elements.editorText._cm.setState(makeEditorState(""));
+        elements.currentFile.textContent = "No file selected";
+        elements.dirtyIndicator.textContent = "";
+        fileBrowser.setActivePath(null);
+        renderFileList();
+        updateEditorButtons();
+        renderTabs();
+        elements.previewFrame.srcdoc = "";
+        saveOpenTabs();
+    }
+
+    // ----------------------------------------------------------------------------
+    // Re-point an open tab (and its stored draft) at a new path after a rename
+    // or move, keeping the active-tab mirror fields in sync.
+    // ----------------------------------------------------------------------------
+    function rekeyTab(fromPath, toPath) {
+        const tab = findTab(fromPath);
+        if (!tab) {
+            return;
+        }
+        tab.path = toPath;
+        // Carry any unsaved draft over to the new path.
+        const draft = loadDraft(fromPath);
+        if (draft) {
+            try {
+                localStorage.setItem(draftKey(toPath), JSON.stringify(draft));
+            } catch (e) {}
+            clearDraft(fromPath);
+        }
+        if (state.activeTab === fromPath) {
+            state.activeTab = toPath;
+            state.currentPath = toPath;
+            elements.currentFile.textContent = toPath;
+            fileBrowser.setActivePath(toPath);
+        }
+        renderTabs();
+        saveOpenTabs();
+    }
+
+    // ----------------------------------------------------------------------------
+    // Render the tab strip from state.tabs, marking the active and dirty tabs.
+    // ----------------------------------------------------------------------------
+    function renderTabs() {
+        const strip = document.getElementById("tab-strip");
+        if (!strip) {
+            return;
+        }
+        let html = "";
+        for (let i = 0; i < state.tabs.length; i++) {
+            const t = state.tabs[i];
+            const name = t.path.split("/").pop();
+            let cls = "editor-tab";
+            if (t.path === state.activeTab) cls += " active";
+            if (t.dirty) cls += " dirty";
+            html += '<div class="' + cls + '" data-path="' + escapeHtml(t.path) + '" title="' + escapeHtml(t.path) + '">'
+                + '<span class="tab-dirty-dot" aria-hidden="true"></span>'
+                + '<span class="tab-name">' + escapeHtml(name) + '</span>'
+                + '<button type="button" class="tab-close" aria-label="Close ' + escapeHtml(name) + '">&times;</button>'
+                + '</div>';
+        }
+        strip.innerHTML = html;
+        // Re-evaluate the shared scroll arrows now the tab set changed.
+        tabScrollUpdate();
+    }
+
+    // ----------------------------------------------------------------------------
+    // Scroll the active tab into view within the strip (e.g. after switching to
+    // a tab that is currently scrolled off-screen).
+    // ----------------------------------------------------------------------------
+    function scrollActiveTabIntoView() {
+        const strip = document.getElementById("tab-strip");
+        if (!strip) {
+            return;
+        }
+        const el = strip.querySelector(".editor-tab.active");
+        if (el && el.scrollIntoView) {
+            el.scrollIntoView({ inline: "nearest", block: "nearest" });
+        }
+    }
+
+    // ----------------------------------------------------------------------------
+    // Create a tab for a path by fetching its server content, WITHOUT activating
+    // it. Used when restoring the saved set of open tabs on load.
+    // ----------------------------------------------------------------------------
+    async function createTabFromServer(path) {
+        if (findTab(path)) {
+            return;
+        }
+        const response = await apiGet({ action: "get", path: path });
+        state.tabs.push(buildTab(response.path, response.content || ""));
+        renderTabs();
     }
 
     // ----------------------------------------------------------------------------
@@ -654,15 +905,21 @@
             return;
         }
         // Saving in progress
+        const savedContent = elements.editorText.value;
         const response = await apiPost("save", {
             path: state.currentPath,
-            content: elements.editorText.value,
+            content: savedContent,
             csrf: config.csrfToken || "",
         });
         setDirty(false);
         updateEditorButtons();
-        // The content is now safely on the server, so drop the local draft.
+        // The content is now safely on the server, so drop the local draft and
+        // update the tab's baseline (used by draft comparison).
         clearDraft(state.currentPath);
+        const tab = getActiveTab();
+        if (tab) {
+            tab.baseline = savedContent;
+        }
         if (response.unchanged) {
             return;
         }
@@ -704,26 +961,74 @@
     }
 
     // ----------------------------------------------------------------------------
-    // Save the current file path and expanded folders to localStorage so the
-    // editor can restore them on the next visit.
+    // Persist the set of open tab paths and the active tab to localStorage so the
+    // whole working set is reopened on the next visit (surviving tab close and
+    // logout/login). The per-file draft store keeps the unsaved content itself.
     // ----------------------------------------------------------------------------
-    function saveEditorSession() {
+    function saveOpenTabs() {
         try {
-            if (state.currentPath) {
-                localStorage.setItem(config.storagePrefix + ".editor.lastFile", state.currentPath);
+            const paths = state.tabs.map(function (t) { return t.path; });
+            localStorage.setItem(config.storagePrefix + ".editor.openTabs", JSON.stringify(paths));
+            if (state.activeTab) {
+                localStorage.setItem(config.storagePrefix + ".editor.activeTab", state.activeTab);
+            } else {
+                localStorage.removeItem(config.storagePrefix + ".editor.activeTab");
             }
         } catch (e) {}
     }
 
     // ----------------------------------------------------------------------------
-    // Restore the last open file path from localStorage, or null if none saved.
+    // Read the saved open-tab paths and active path from localStorage.
     // ----------------------------------------------------------------------------
-    function restoreEditorSession() {
+    function readSavedTabs() {
         try {
-            return localStorage.getItem(config.storagePrefix + ".editor.lastFile") || null;
+            const raw = localStorage.getItem(config.storagePrefix + ".editor.openTabs");
+            let paths = raw ? JSON.parse(raw) : [];
+            if (!Array.isArray(paths)) {
+                paths = [];
+            }
+            const active = localStorage.getItem(config.storagePrefix + ".editor.activeTab") || null;
+            return { paths: paths, active: active };
         } catch (e) {
-            return null;
+            return { paths: [], active: null };
         }
+    }
+
+    // ----------------------------------------------------------------------------
+    // Reopen the saved set of tabs (filtered to files that still exist), then
+    // activate the saved active tab. A `?file=` URL param forces that file open
+    // and active. Falls back to a sensible default file when nothing is saved.
+    // ----------------------------------------------------------------------------
+    async function restoreOpenTabs(urlFile) {
+        const saved = readSavedTabs();
+        let paths = saved.paths.filter(function (p) { return state.files.indexOf(p) !== -1; });
+        if (urlFile && state.files.indexOf(urlFile) !== -1 && paths.indexOf(urlFile) === -1) {
+            paths.push(urlFile);
+        }
+
+        // Nothing remembered (or none of it still exists): open a default file.
+        if (paths.length === 0) {
+            const def = (urlFile && state.files.indexOf(urlFile) !== -1) ? urlFile : preferredDefaultFile(state.files);
+            if (def) {
+                paths = [def];
+                saved.active = def;
+            }
+        }
+        if (paths.length === 0) {
+            elements.currentFile.textContent = "No markdown files found";
+            showEmptyEditor();
+            return;
+        }
+
+        // Build a tab per path without activating, then activate one of them.
+        for (let i = 0; i < paths.length; i++) {
+            await createTabFromServer(paths[i]);
+        }
+        let activePath = (urlFile && findTab(urlFile)) ? urlFile
+            : (saved.active && findTab(saved.active)) ? saved.active
+            : state.tabs[0].path;
+        state.activeTab = null;
+        activateTab(activePath);
     }
 
     // ----------------------------------------------------------------------------
@@ -736,9 +1041,22 @@
     }
 
     // ----------------------------------------------------------------------------
-    // Persist the current editor content as a local draft for the open file,
-    // debounced so we are not hitting localStorage on every keystroke. Only
-    // writes while there are genuine unsaved changes.
+    // Write a draft for a path immediately. The timestamp lets the restore prompt
+    // tell the user how recent the recovered draft is.
+    // ----------------------------------------------------------------------------
+    function writeDraft(path, content) {
+        try {
+            localStorage.setItem(draftKey(path), JSON.stringify({
+                content: content,
+                savedAt: Date.now(),
+            }));
+        } catch (e) {}
+    }
+
+    // ----------------------------------------------------------------------------
+    // Persist the active tab's content as a local draft, debounced so we are not
+    // hitting localStorage on every keystroke. Only writes while there are
+    // genuine unsaved changes.
     // ----------------------------------------------------------------------------
     function scheduleDraftSave() {
         if (state.draftDebounceTimer) {
@@ -749,15 +1067,19 @@
             if (!state.currentPath || !state.dirty) {
                 return;
             }
-            // Store the content alongside a timestamp so the restore prompt can
-            // tell the user how recent the recovered draft is.
-            try {
-                localStorage.setItem(draftKey(state.currentPath), JSON.stringify({
-                    content: elements.editorText.value,
-                    savedAt: Date.now(),
-                }));
-            } catch (e) {}
+            writeDraft(state.currentPath, elements.editorText.value);
         }, 500);
+    }
+
+    // ----------------------------------------------------------------------------
+    // Immediately flush a dirty tab's current content to its draft, bypassing the
+    // debounce. Used when switching away from a tab or before the page unloads so
+    // the last few hundred ms of edits cannot be lost.
+    // ----------------------------------------------------------------------------
+    function flushDraft(tab, content) {
+        if (tab && tab.dirty) {
+            writeDraft(tab.path, content);
+        }
     }
 
     // ----------------------------------------------------------------------------
@@ -782,21 +1104,6 @@
         try {
             localStorage.removeItem(draftKey(path));
         } catch (e) {}
-    }
-
-    // ----------------------------------------------------------------------------
-    // Format a draft's age into a short human label for the restore prompt.
-    // ----------------------------------------------------------------------------
-    function describeDraftAge(savedAt) {
-        if (!savedAt) return "earlier";
-        const secs = Math.max(0, Math.round((Date.now() - savedAt) / 1000));
-        if (secs < 60) return "less than a minute ago";
-        const mins = Math.round(secs / 60);
-        if (mins < 60) return mins + (mins === 1 ? " minute ago" : " minutes ago");
-        const hours = Math.round(mins / 60);
-        if (hours < 24) return hours + (hours === 1 ? " hour ago" : " hours ago");
-        const days = Math.round(hours / 24);
-        return days + (days === 1 ? " day ago" : " days ago");
     }
 
     // ----------------------------------------------------------------------------
@@ -871,13 +1178,12 @@
         }
         loadLogTail();
 
-        state.currentPath = null;
-        elements.currentFile.textContent = "No file selected";
-        elements.editorText.value = "";
-        setDirty(false);
-        updateEditorButtons();
-        elements.previewFrame.srcdoc = "";
-        await loadFiles();
+        // Drop the local draft and close the tab for the now-deleted file, then
+        // refresh the list (removeTab activates a neighbour or empties the editor).
+        const deletedPath = state.currentPath;
+        clearDraft(deletedPath);
+        removeTab(deletedPath);
+        await refreshFileList();
     }
 
     // ----------------------------------------------------------------------------
@@ -898,22 +1204,21 @@
         });
         if (deleted.files.length === 0 && deleted.folders.length === 0) return;
 
-        // If the currently open file was deleted, clear the editor
-        var openFileGone = state.currentPath && (
-            deleted.files.indexOf(state.currentPath) !== -1
-            || deleted.folders.some(function (f) { return state.currentPath.indexOf(f + "/") === 0; })
-        );
-        if (openFileGone) {
-            state.currentPath = null;
-            elements.currentFile.textContent = "No file selected";
-            elements.editorText.value = "";
-            setDirty(false);
-            updateEditorButtons();
-            elements.previewFrame.srcdoc = "";
-        }
+        // Close (and clear the draft of) every open tab whose file was deleted —
+        // either directly or as part of a deleted folder.
+        const gonePaths = state.tabs
+            .filter(function (t) {
+                return deleted.files.indexOf(t.path) !== -1
+                    || deleted.folders.some(function (f) { return t.path.indexOf(f + "/") === 0; });
+            })
+            .map(function (t) { return t.path; });
+        gonePaths.forEach(function (p) {
+            clearDraft(p);
+            removeTab(p);
+        });
 
         fileBrowser.clearSelection();
-        await loadFiles();
+        await refreshFileList();
         if (typeof loadLogTail === "function") loadLogTail();
     }
 
@@ -946,11 +1251,9 @@
             csrf: config.csrfToken || ""
         });
 
-        // If the currently open file was renamed, update editor state
-        if (state.currentPath === path && result.to) {
-            state.currentPath = result.to;
-            elements.currentFile.textContent = result.to;
-            fileBrowser.setActivePath(result.to);
+        // If the renamed file was open in a tab, re-point it (and its draft).
+        if (result.to) {
+            rekeyTab(path, result.to);
         }
 
         var msg = "Renamed to " + (result.to || newName);
@@ -958,7 +1261,7 @@
             msg += " (updated " + result.updatedMenus.length + " menu" + (result.updatedMenus.length > 1 ? "s" : "") + ")";
         }
         fileBrowser.clearSelection();
-        await loadFiles();
+        await refreshFileList();
         if (typeof loadLogTail === "function") loadLogTail();
     }
 
@@ -1553,13 +1856,25 @@
             });
         }
 
-        elements.reloadButton.addEventListener("click", function () {
-            if (!state.currentPath) {
-                return;
-            }
-            clearPreviewDebounce();
-            openFile(state.currentPath, false).catch(handleError);
-        });
+        // Tab strip: click a tab to activate it, click its × to close it.
+        const tabStrip = document.getElementById("tab-strip");
+        if (tabStrip) {
+            tabStrip.addEventListener("click", function (e) {
+                const tabEl = e.target.closest(".editor-tab");
+                if (!tabEl) return;
+                const path = tabEl.getAttribute("data-path");
+                if (e.target.closest(".tab-close")) {
+                    closeTab(path);
+                } else if (path !== state.activeTab) {
+                    activateTab(path);
+                }
+            });
+        }
+
+        // The overflow arrows (and their scroll/resize handling) are the shared
+        // scrollable-nav mechanism; keep the returned updater so renderTabs can
+        // re-evaluate arrow visibility when the tab set changes.
+        tabScrollUpdate = EditorUtils.initScrollableNav(document.getElementById("editor-tabs"));
 
         elements.togglePreviewButton.addEventListener("click", function () {
             if (!state.currentPath) {
@@ -1574,7 +1889,11 @@
         });
 
         window.addEventListener("beforeunload", function (event) {
-            if (!state.dirty) {
+            // Flush the active tab's latest content to its draft (the others were
+            // already flushed when switched away) so nothing in the debounce
+            // window is lost, then warn if any open tab has unsaved changes.
+            flushDraft(getActiveTab(), elements.editorText.value);
+            if (!state.tabs.some(function (t) { return t.dirty; })) {
                 return;
             }
             event.preventDefault();
@@ -1588,7 +1907,7 @@
 
     // ----------------------------------------------------------------------------
     // Initialise the page editor: restore saved pane ratio, bind events, set
-    // default UI state, and load the file list.
+    // default UI state, load the file list, and reopen the saved set of tabs.
     // ----------------------------------------------------------------------------
     async function init() {
         loadPaneRatio();
@@ -1596,9 +1915,9 @@
         bindFormatToolbar();
         setPreviewVisibility(true);
         updateEditorButtons();
-        const lastFile = restoreEditorSession();
         try {
-            await loadFiles(parseInitialFileFromUrl() || lastFile);
+            await refreshFileList();
+            await restoreOpenTabs(parseInitialFileFromUrl());
         } catch (error) {
             handleError(error);
         }

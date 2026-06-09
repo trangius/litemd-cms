@@ -432,13 +432,16 @@
     // Takes a container element that must contain .scroll-track, .scroll-arrow--left,
     // and .scroll-arrow--right. Shows/hides arrow buttons based on the track's
     // scroll position. Attaches listeners for scroll, resize, and click events.
-    // Used by the top nav, advanced sub-tabs, and theme sub-sub-tabs.
+    // Used by the top nav, advanced sub-tabs, theme sub-sub-tabs, and the editor
+    // file tabs. Returns its updateArrows function so callers that change the
+    // track's contents dynamically (e.g. opening/closing editor tabs) can
+    // re-evaluate arrow visibility without a scroll/resize event.
     // ----------------------------------------------------------------------------
     function initScrollableNav(container) {
-        if (!container) return;
+        if (!container) return function () {};
 
         var track = container.querySelector(".scroll-track");
-        if (!track) return;
+        if (!track) return function () {};
 
         var leftBtn = container.querySelector(".scroll-arrow--left");
         var rightBtn = container.querySelector(".scroll-arrow--right");
@@ -472,6 +475,7 @@
         });
 
         updateArrows();
+        return updateArrows;
     }
 
     // ----------------------------------------------------------------------------
@@ -576,13 +580,15 @@
     }
 
     // ----------------------------------------------------------------------------
-    // Small amber dot marking a file whose staging content is not what the
-    // last publish put live. Returns "" for published files (and for listings
-    // that carry no publish state at all).
+    // Small amber up-arrow marking a file whose staging content is not what the
+    // last publish put live (i.e. it still needs publishing). The arrow shape
+    // keeps it distinct from the neutral "unsaved changes" dot on editor tabs.
+    // Returns "" for published files (and for listings that carry no publish
+    // state at all).
     // ----------------------------------------------------------------------------
     function unpublishedDot(file) {
         return file.published === false
-            ? '<span class="fb-unpub-dot" title="Not published yet"></span>'
+            ? '<svg class="fb-unpub-arrow" width="12" height="12" viewBox="0 0 20 20" aria-hidden="true"><title>Not published yet</title><path d="M10 16V5M5 10l5-5 5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
             : "";
     }
 
