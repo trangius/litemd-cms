@@ -1090,6 +1090,55 @@ function editor_rename_folder(string $contentDir, string $subdir, string $from, 
 }
 
 // ----------------------------------------------------------------------------
+// Duplicate a file within its own folder: copy it to a "<name>-copy.<ext>"
+// sibling, auto-numbering ("-copy-2", "-copy-3", …) on a collision. The copy is
+// a brand-new file, so nothing references it and no history is recorded (its
+// future edits get versioned like any page); its own internal links are copied
+// verbatim and still resolve. Returns the base-relative source and new paths.
+// $subdir is "" for pages, or "images" / "files" for media.
+// ----------------------------------------------------------------------------
+function editor_duplicate_file(string $contentDir, string $subdir, string $path): array
+{
+    $ctx = 'duplicating ' . ($subdir !== '' ? $subdir . '/' : '') . $path;
+    if ($path === '' || strpos($path, '..') !== false) {
+        editor_error_response('Invalid file path.', 400, $ctx);
+    }
+    $baseDir = $subdir !== '' ? $contentDir . '/' . $subdir : $contentDir;
+    $srcFull = realpath($baseDir . '/' . ltrim($path, '/'));
+    if ($srcFull === false || !is_file($srcFull) || strpos($srcFull, realpath($baseDir)) !== 0) {
+        editor_error_response('File not found.', 404, $ctx);
+    }
+
+    $dir = dirname($srcFull);
+    $fileName = basename($srcFull);
+    $base = pathinfo($fileName, PATHINFO_FILENAME);
+    $ext = pathinfo($fileName, PATHINFO_EXTENSION);
+    $extPart = $ext !== '' ? '.' . $ext : '';
+
+    // First choice "<name>-copy", then "<name>-copy-2", "-copy-3", …
+    $candidate = $base . '-copy';
+    $counter = 2;
+    $destFull = $dir . '/' . $candidate . $extPart;
+    while (is_file($destFull)) {
+        $candidate = $base . '-copy-' . $counter;
+        $destFull = $dir . '/' . $candidate . $extPart;
+        $counter++;
+    }
+
+    if (!copy($srcFull, $destFull)) {
+        editor_error_response('Could not duplicate file.', 500, $ctx);
+    }
+
+    // Build the new path relative to the subdir base (same folder as the source)
+    $relDir = normalize_slashes(dirname($path));
+    $newRelative = ($relDir === '.' || $relDir === '')
+        ? basename($destFull)
+        : ltrim($relDir, '/') . '/' . basename($destFull);
+
+    return ['from' => $path, 'to' => $newRelative];
+}
+
+// ----------------------------------------------------------------------------
 // Scan all .md files and rewrite references under a moved media folder to its
 // new location — the folder-level companion of editor_update_media_references.
 // Replaces both relative ("images/old/...") and absolute

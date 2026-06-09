@@ -436,6 +436,10 @@
         onRename: function (path) {
             renameSelectedPage(path).catch(handleError);
         },
+        onDuplicate: function (path) {
+            // refreshFileList (not loadFiles) so the open file isn't reopened
+            EditorUtils.duplicateFile("page-duplicate", path, fileBrowser, refreshFileList);
+        },
         onFileMoved: function (fromPath, toPath) {
             // Update the editor path if the currently open file was moved,
             // preserving any unsaved content in the editor

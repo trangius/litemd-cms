@@ -253,6 +253,26 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         return;
     }
 
+    // Duplicate a page to a "<name>-copy.md" sibling in the same folder
+    if ($action === 'page-duplicate') {
+        $path = (string) ($payload['path'] ?? '');
+        $resolved = editor_resolve_existing_md_path($path, $contentDir);
+        if ($resolved === null) {
+            editor_error_response('File not found.', 404, 'duplicating page ' . $path);
+            return;
+        }
+        // System templates (_*.md) must not be duplicated — the copy would be an
+        // unreachable, undeletable system file too.
+        if (strpos(basename($resolved['relative']), '_') === 0) {
+            editor_error_response('System files cannot be duplicated.', 400, 'duplicating page ' . $resolved['relative']);
+            return;
+        }
+        $result = editor_duplicate_file($contentDir, '', $resolved['relative']);
+        editor_log('Duplicated page ' . $result['from'] . ' to ' . $result['to']);
+        editor_json_response(['ok' => true, 'from' => $result['from'], 'to' => $result['to']]);
+        return;
+    }
+
     // Create a subfolder under content/ (delegates to shared helper with empty subdir)
     if ($action === 'page-create-folder') {
         editor_create_media_folder($contentDir, '', (string) ($payload['path'] ?? ''));
@@ -517,6 +537,12 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         if ($action === $prefix . '-move')          { editor_move_media_file($contentDir, $subdir, (string) ($payload['from'] ?? ''), (string) ($payload['to'] ?? '')); return; }
         if ($action === $prefix . '-delete')        { editor_delete_media_file($contentDir, $subdir, (string) ($payload['path'] ?? '')); return; }
         if ($action === $prefix . '-rename')        { editor_rename_media_file($contentDir, $subdir, (string) ($payload['path'] ?? ''), (string) ($payload['newName'] ?? '')); return; }
+        if ($action === $prefix . '-duplicate') {
+            $result = editor_duplicate_file($contentDir, $subdir, (string) ($payload['path'] ?? ''));
+            editor_log('Duplicated ' . $subdir . '/' . $result['from'] . ' to ' . $subdir . '/' . $result['to']);
+            editor_json_response(['ok' => true, 'from' => $result['from'], 'to' => $result['to']]);
+            return;
+        }
 
         // Move a whole media folder; references in pages are rewritten to the
         // new location, like single-file moves do.

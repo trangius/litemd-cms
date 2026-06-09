@@ -77,6 +77,9 @@ window.initMediaEditor = function (opts) {
         onRename: function (path) {
             renameItem(path).catch(function (err) { window.alert(err.message || "Rename failed."); });
         },
+        onDuplicate: function (path) {
+            EditorUtils.duplicateFile(singular + "-duplicate", path, browser, loadItems);
+        },
         onRefresh: function () {
             loadItems();
         },

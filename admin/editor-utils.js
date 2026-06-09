@@ -286,6 +286,33 @@
     }
 
     // ----------------------------------------------------------------------------
+    // Shared duplicate flow for a file (page or media). Calls the duplicate API,
+    // reloads the list via reloadFn, then selects — but does not open/activate —
+    // the new copy, so it's highlighted next to the original while the editor's
+    // open file (pages) or preview (media) stays put. Returns the API result, or
+    // null on failure (after alerting).
+    //
+    //   action:   API action name (e.g. "page-duplicate", "image-duplicate")
+    //   path:     relative path of the file to duplicate
+    //   browser:  FileBrowser instance (for selection)
+    //   reloadFn: async function that reloads the list and re-renders
+    // ----------------------------------------------------------------------------
+    async function duplicateFile(action, path, browser, reloadFn) {
+        try {
+            var result = await apiPost(action, { path: path, csrf: config.csrfToken || "" });
+            await reloadFn();
+            if (result.to) {
+                browser.setSelectedPaths([result.to]);
+                browser.render();
+            }
+            return result;
+        } catch (err) {
+            window.alert("Could not duplicate file: " + (err.message || "Unknown error"));
+            return null;
+        }
+    }
+
+    // ----------------------------------------------------------------------------
     // Render a masked password input with Save and Cancel buttons inside the
     // given container. Clears the container first and restores its previous
     // content on cancel. Used by both the admins table and the user menu.
@@ -858,6 +885,7 @@
         deleteWithCheck: deleteWithCheck,
         deleteMediaWithCheck: deleteMediaWithCheck,
         renameMediaFile: renameMediaFile,
+        duplicateFile: duplicateFile,
         uploadMedia: uploadMedia,
         unpublishedDot: unpublishedDot,
         renderDocListItem: renderDocListItem,

@@ -73,6 +73,7 @@ function FileBrowser(config) {
     const createFolderAction = config.createFolderAction || null;
     const deleteFolderAction = config.deleteFolderAction || null;
     const renameFolderAction = config.renameFolderAction || null;
+    const onDuplicate = config.onDuplicate || null;
     const onFolderMoved = config.onFolderMoved || function () {};
     const renderFileItem = config.renderFileItem || defaultRenderFileItem;
     const onFileClick = config.onFileClick || function () {};
@@ -1138,6 +1139,12 @@ function FileBrowser(config) {
             items.push({ label: "Rename", onClick: function () { onRename(selectedPaths[0]); } });
         } else if (folderCount === 1 && fileCount === 0 && renameFolderAction) {
             items.push({ label: "Rename", onClick: function () { renameFolder(selectedFolders[0]); } });
+        }
+
+        // Duplicate applies to a single file (delegated to the page, which
+        // reloads and selects the copy in the way that suits it)
+        if (fileCount === 1 && folderCount === 0 && onDuplicate) {
+            items.push({ label: "Duplicate", onClick: function () { onDuplicate(selectedPaths[0]); } });
         }
 
         // Move the whole selection (files need moveAction, folders moveFolderAction)
