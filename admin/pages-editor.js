@@ -16,7 +16,7 @@
     // reads them, keeps working unchanged.
     const state = {
         files: [],
-        tabs: [],          // [{ path, baseline, cmState, dirty }]
+        tabs: [],          // [{ path, baseline, baseHash, cmState, dirty }]
         activeTab: null,   // path of the active tab, or null when none open
         currentPath: null,
         dirty: false,
@@ -53,22 +53,33 @@
     // on elements.editorText that mimics the textarea API so existing code works.
     // ----------------------------------------------------------------------------
     // ----------------------------------------------------------------------------
+    // The shared markdown editing extensions (highlighting, custom tags, front
+    // matter, line wrapping). Used by both the main editor and the conflict
+    // dialog's merge pane so the two stay visually identical.
+    // ----------------------------------------------------------------------------
+    function markdownBaseExtensions() {
+        const CM = window.CM;
+        return [
+            CM.basicSetup,
+            CM.markdown({ base: { parser: CM.mdParserNoHTML }, completeHTMLTags: false }),
+            CM.syntaxHighlighting(CM.mdHighlight),
+            CM.createCustomTagPlugin(config.customTagNames || []),
+            CM.frontMatterPlugin,
+            CM.EditorView.lineWrapping,
+        ];
+    }
+
+    // ----------------------------------------------------------------------------
     // Build a fresh CodeMirror EditorState for a document. Each open tab owns one
     // of these, so the single shared view can swap between them (preserving each
-    // tab's cursor, scroll and undo history). The extension list is defined here
-    // once and reused for the initial empty state and every opened file.
+    // tab's cursor, scroll and undo history). Adds the main editor's dirty/preview
+    // listener and the Mod-s save shortcut on top of the shared base extensions.
     // ----------------------------------------------------------------------------
     function makeEditorState(doc) {
         const CM = window.CM;
         return CM.EditorState.create({
             doc: doc || "",
-            extensions: [
-                CM.basicSetup,
-                CM.markdown({ base: { parser: CM.mdParserNoHTML }, completeHTMLTags: false }),
-                CM.syntaxHighlighting(CM.mdHighlight),
-                CM.createCustomTagPlugin(config.customTagNames || []),
-                CM.frontMatterPlugin,
-                CM.EditorView.lineWrapping,
+            extensions: markdownBaseExtensions().concat([
                 CM.EditorView.updateListener.of(function (update) {
                     if (update.docChanged && state.currentPath) {
                         setDirty(true);
@@ -85,10 +96,11 @@
                         return true;
                     }
                 }]),
-            ],
+            ]),
         });
     }
 
+    // ----------------------------------------------------------------------------
     (function initCodeMirror() {
         const textarea = document.getElementById("editor-text");
         const container = textarea.parentNode;
@@ -666,7 +678,7 @@
     // away, without waiting to be clicked. A stale draft equal to the server is
     // cleaned up.
     // ----------------------------------------------------------------------------
-    function buildTab(path, serverContent) {
+    function buildTab(path, serverContent, serverHash) {
         let content = serverContent;
         let dirty = false;
         const draft = loadDraft(path);
@@ -679,6 +691,9 @@
         return {
             path: path,
             baseline: serverContent,
+            // sha1 of the server version this tab is based on; sent back on save
+            // so the server can detect a conflict (see saveCurrent).
+            baseHash: serverHash || "",
             cmState: makeEditorState(content),
             dirty: dirty,
         };
@@ -701,7 +716,7 @@
 
         // Loading file silently — no status message needed
         const response = await apiGet({ action: "get", path: path });
-        const tab = buildTab(response.path, response.content || "");
+        const tab = buildTab(response.path, response.content || "", response.contentHash);
         state.tabs.push(tab);
         activateTab(tab.path);
     }
@@ -892,33 +907,52 @@
             return;
         }
         const response = await apiGet({ action: "get", path: path });
-        state.tabs.push(buildTab(response.path, response.content || ""));
+        state.tabs.push(buildTab(response.path, response.content || "", response.contentHash));
         renderTabs();
     }
 
     // ----------------------------------------------------------------------------
     // Save the current file's content to the server via the API. The server
     // records the previous version in the version store before overwriting.
+    // Sends the tab's baseHash so the server can detect a mid-air collision; on a
+    // 409 conflict we hand off to the resolution dialog instead of clobbering.
     // ----------------------------------------------------------------------------
     async function saveCurrent() {
         if (!state.currentPath) {
             return;
         }
-        // Saving in progress
+        const savedTab = getActiveTab();
+        const savedPath = state.currentPath;
         const savedContent = elements.editorText.value;
-        const response = await apiPost("save", {
-            path: state.currentPath,
-            content: savedContent,
-            csrf: config.csrfToken || "",
-        });
+        let response;
+        try {
+            response = await apiPost("save", {
+                path: savedPath,
+                content: savedContent,
+                baseHash: savedTab ? savedTab.baseHash : "",
+                csrf: config.csrfToken || "",
+            });
+        } catch (err) {
+            // The file changed on the server since this tab loaded it — three-way
+            // merge it rather than silently overwriting (auto-applies when nothing
+            // overlaps; otherwise opens the resolver).
+            if (err && err.status === 409 && err.payload && err.payload.conflict) {
+                handleSaveConflict(savedTab, err.payload, savedContent);
+                return;
+            }
+            throw err;
+        }
         setDirty(false);
         updateEditorButtons();
         // The content is now safely on the server, so drop the local draft and
-        // update the tab's baseline (used by draft comparison).
-        clearDraft(state.currentPath);
-        const tab = getActiveTab();
-        if (tab) {
-            tab.baseline = savedContent;
+        // update the tab's baseline + base hash (used by draft comparison and the
+        // next conflict check).
+        clearDraft(savedPath);
+        if (savedTab) {
+            savedTab.baseline = savedContent;
+            if (response.contentHash) {
+                savedTab.baseHash = response.contentHash;
+            }
         }
         if (response.unchanged) {
             return;
@@ -927,6 +961,412 @@
         // list re-sorts immediately (e.g. it jumps to the top under "Edited").
         refreshFileList().catch(handleError);
         loadLogTail();
+    }
+
+    // Save-conflict state. On a 409 we 3-way merge base + server + yours: changes
+    // that don't overlap are applied automatically; only true same-region clashes
+    // open the 3-pane resolver (your version + server's version on top, the
+    // assembled Result below). `conflict` holds the tab, the server hash to save
+    // against, the merge `regions`, and per-clash resolution state `clashes`:
+    //   { mine:[lines], server:[lines], takeMine, takeServer, edited:string|null }
+    let conflictOverlay = null;
+    let conflict = null;
+
+    // ----------------------------------------------------------------------------
+    // Build the 3-pane merge editor once (reused across conflicts). Top: your
+    // version and the server's, each clash line group carrying a checkbox to send
+    // it into the result. Bottom: the assembled Result, with per-clash
+    // yours/server/both buttons and editable slots. Listeners are delegated.
+    // ----------------------------------------------------------------------------
+    function ensureMergeModal() {
+        if (conflictOverlay) {
+            return;
+        }
+        conflictOverlay = EditorUtils.createModalOverlay({
+            modalClass: "conflict-modal",
+            title: "This page was changed while you were editing",
+            onClose: closeConflict,
+            bodyHtml:
+                '<p class="conflict-intro">Someone else saved changes to this page. '
+                + 'Their changes to lines you didn’t touch are kept by default — untick any you don’t want. '
+                + 'Where you both edited the same lines, pick which to keep (or both). '
+                + 'Everything flows into the Result below, which you can also edit. Then Save.</p>'
+                + '<div class="merge3-top">'
+                + '<div class="merge3-col"><div class="merge3-label">Your version</div>'
+                + '<div class="merge3-pane" id="merge3-yours"></div></div>'
+                + '<div class="merge3-col"><div class="merge3-label">Server’s version</div>'
+                + '<div class="merge3-pane" id="merge3-server"></div></div>'
+                + '</div>'
+                + '<div class="merge3-label">Result (editable)</div>'
+                + '<div class="merge3-pane merge3-result" id="merge3-result"></div>'
+                + '<div class="create-modal-actions">'
+                + '<button type="button" class="create-modal-btn" data-action="cancel">Cancel</button>'
+                + '<button type="button" class="create-modal-btn create-modal-btn-primary" data-action="save">Save</button>'
+                + '</div>',
+        });
+
+        // Footer Cancel / Save.
+        conflictOverlay.querySelector(".create-modal-actions").addEventListener("click", function (e) {
+            const btn = e.target.closest("button[data-action]");
+            if (!btn) return;
+            if (btn.getAttribute("data-action") === "save") resolveConflictSave();
+            else closeConflict();
+        });
+
+        // A clash checkbox in a top pane toggles whether that side feeds the result.
+        function onSideToggle(e) {
+            const cb = e.target.closest(".merge3-check");
+            if (!cb || !conflict) return;
+            const c = conflict.clashes[parseInt(cb.getAttribute("data-clash"), 10)];
+            c.edited = null;
+            if (cb.getAttribute("data-side") === "mine") c.takeMine = cb.checked;
+            else c.takeServer = cb.checked;
+            renderResultPane();
+        }
+        conflictOverlay.querySelector("#merge3-yours").addEventListener("change", onSideToggle);
+        conflictOverlay.querySelector("#merge3-server").addEventListener("change", onSideToggle);
+
+        // Result pane: per-clash yours/server/both buttons, and editable slots.
+        const resultEl = conflictOverlay.querySelector("#merge3-result");
+        resultEl.addEventListener("click", function (e) {
+            const btn = e.target.closest(".merge3-take");
+            if (!btn || !conflict) return;
+            const c = conflict.clashes[parseInt(btn.getAttribute("data-clash"), 10)];
+            const which = btn.getAttribute("data-take");
+            c.edited = null;
+            c.takeMine = which === "mine" || which === "both";
+            c.takeServer = which === "server" || which === "both";
+            renderResultPane();
+            syncSideChecks();
+        });
+        resultEl.addEventListener("input", function (e) {
+            const slot = e.target.closest(".merge3-slot[contenteditable]");
+            if (!slot || !conflict) return;
+            // innerText preserves line breaks; null stays null only until edited.
+            conflict.clashes[parseInt(slot.getAttribute("data-clash"), 10)].edited = slot.innerText;
+        });
+
+        // Mirror vertical scrolling between the two top panes (parallel views).
+        const yoursEl = conflictOverlay.querySelector("#merge3-yours");
+        const serverEl = conflictOverlay.querySelector("#merge3-server");
+        let syncing = false;
+        function mirror(from, to) {
+            return function () {
+                if (syncing) return;
+                syncing = true;
+                to.scrollTop = from.scrollTop;
+                syncing = false;
+            };
+        }
+        yoursEl.addEventListener("scroll", mirror(yoursEl, serverEl));
+        serverEl.addEventListener("scroll", mirror(serverEl, yoursEl));
+    }
+
+    // ----------------------------------------------------------------------------
+    // Open the 3-pane editor for a tab: build per-clash state from the merge
+    // regions (default to your version), render all three panes, and show it.
+    // ----------------------------------------------------------------------------
+    function openMergeEditor(tab, serverHash, regions) {
+        ensureMergeModal();
+        const clashes = [];
+        for (let i = 0; i < regions.length; i++) {
+            if (regions[i].clash) {
+                // Incoming = only the server changed these lines (you didn't), so
+                // default to keeping it (matches the old silent auto-merge); a real
+                // clash defaults to keeping yours so their version is opt-in.
+                const incoming = regions[i].incoming === true;
+                clashes.push({
+                    mine: regions[i].clash.mine,
+                    server: regions[i].clash.server,
+                    takeMine: !incoming,
+                    takeServer: incoming,
+                    incoming: incoming,
+                    edited: null,
+                });
+            }
+        }
+        conflict = { tab: tab, serverHash: serverHash, regions: regions, clashes: clashes };
+        renderSidePane("mine");
+        renderSidePane("server");
+        renderResultPane();
+        conflictOverlay.hidden = false;
+    }
+
+    // The resolved lines for clash k: the manual edit if any, else the checked
+    // sides joined (yours then server).
+    function clashResolvedLines(k) {
+        const c = conflict.clashes[k];
+        if (c.edited !== null) return c.edited === "" ? [] : c.edited.split("\n");
+        const out = [];
+        if (c.takeMine) for (let i = 0; i < c.mine.length; i++) out.push(c.mine[i]);
+        if (c.takeServer) for (let i = 0; i < c.server.length; i++) out.push(c.server[i]);
+        return out;
+    }
+
+    function ctxLineHtml(line) {
+        return '<div class="merge3-line merge3-line--ctx">' + escapeHtml(line) + '</div>';
+    }
+
+    // ----------------------------------------------------------------------------
+    // Render one top pane (side = "mine" | "server"): the full content for that
+    // side — agreed lines as context, each clash's lines as a highlighted group
+    // with a checkbox that sends them into the result.
+    // ----------------------------------------------------------------------------
+    function renderSidePane(side) {
+        const el = conflictOverlay.querySelector(side === "mine" ? "#merge3-yours" : "#merge3-server");
+        let html = "", k = -1;
+        for (let r = 0; r < conflict.regions.length; r++) {
+            const region = conflict.regions[r];
+            if (region.ok) {
+                // Show this side's actual lines (server/mine can differ from the
+                // merged result where only one side changed those lines).
+                const okLines = side === "mine" ? region.mine : region.server;
+                for (let i = 0; i < okLines.length; i++) html += ctxLineHtml(okLines[i]);
+                continue;
+            }
+            k++;
+            const c = conflict.clashes[k];
+            const lines = side === "mine" ? c.mine : c.server;
+            const checked = side === "mine" ? c.takeMine : c.takeServer;
+            html += '<div class="merge3-clash">'
+                + '<label class="merge3-clash-head"><input type="checkbox" class="merge3-check" data-clash="'
+                + k + '" data-side="' + side + '"' + (checked ? " checked" : "") + '> use these lines</label>';
+            for (let i = 0; i < lines.length; i++) {
+                html += '<div class="merge3-line merge3-line--clash">' + escapeHtml(lines[i]) + '</div>';
+            }
+            html += '</div>';
+        }
+        el.innerHTML = html;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Render the Result pane: agreed lines as context, each clash as an editable
+    // slot (filled from the checked sides) with yours/server/both buttons.
+    // ----------------------------------------------------------------------------
+    function renderResultPane() {
+        const el = conflictOverlay.querySelector("#merge3-result");
+        let html = "", k = -1;
+        for (let r = 0; r < conflict.regions.length; r++) {
+            const region = conflict.regions[r];
+            if (region.ok) {
+                for (let i = 0; i < region.ok.length; i++) html += ctxLineHtml(region.ok[i]);
+                continue;
+            }
+            k++;
+            const c = conflict.clashes[k];
+            const auto = c.edited === null;
+            const onMine = auto && c.takeMine && !c.takeServer ? " is-on" : "";
+            const onServer = auto && c.takeServer && !c.takeMine ? " is-on" : "";
+            const onBoth = auto && c.takeMine && c.takeServer ? " is-on" : "";
+            html += '<div class="merge3-slot-wrap">'
+                + '<div class="merge3-region-label merge3-region-label--' + (c.incoming ? 'incoming' : 'clash') + '">'
+                + (c.incoming ? 'Incoming change — someone else edited these lines' : 'You both edited these lines')
+                + '</div>'
+                + '<div class="merge3-take-bar">take: '
+                + '<button type="button" class="merge3-take' + onMine + '" data-clash="' + k + '" data-take="mine">yours</button>'
+                + '<button type="button" class="merge3-take' + onServer + '" data-clash="' + k + '" data-take="server">server</button>'
+                + '<button type="button" class="merge3-take' + onBoth + '" data-clash="' + k + '" data-take="both">both</button>'
+                + '</div>'
+                + '<div class="merge3-slot" contenteditable="true" data-clash="' + k + '">'
+                + escapeHtml(clashResolvedLines(k).join("\n")) + '</div>'
+                + '</div>';
+        }
+        el.innerHTML = html;
+    }
+
+    // Reflect the current take state onto the top-pane checkboxes without a full
+    // re-render (keeps their scroll position).
+    function syncSideChecks() {
+        if (!conflict) return;
+        const checks = conflictOverlay.querySelectorAll(".merge3-check");
+        for (let i = 0; i < checks.length; i++) {
+            const cb = checks[i];
+            const c = conflict.clashes[parseInt(cb.getAttribute("data-clash"), 10)];
+            cb.checked = cb.getAttribute("data-side") === "mine" ? c.takeMine : c.takeServer;
+        }
+    }
+
+    // ----------------------------------------------------------------------------
+    // Longest-common-subsequence of two line arrays, returned as matched [i,j]
+    // index pairs (the unchanged anchor lines). A common prefix/suffix is trimmed
+    // first and a guard caps the DP table so very large files degrade gracefully.
+    // ----------------------------------------------------------------------------
+    function lcsPairs(A, B) {
+        const n = A.length, m = B.length;
+        const pairs = [];
+        let s = 0;
+        const maxS = Math.min(n, m);
+        while (s < maxS && A[s] === B[s]) { pairs.push([s, s]); s++; }
+        let ea = n, eb = m;
+        const suffix = [];
+        while (ea > s && eb > s && A[ea - 1] === B[eb - 1]) { ea--; eb--; suffix.push([ea, eb]); }
+        const midN = ea - s, midM = eb - s;
+        if (midN > 0 && midM > 0 && midN * midM <= 1000000) {
+            const dp = [];
+            for (let i = 0; i <= midN; i++) dp.push(new Uint32Array(midM + 1));
+            for (let i = midN - 1; i >= 0; i--) {
+                for (let j = midM - 1; j >= 0; j--) {
+                    dp[i][j] = A[s + i] === B[s + j]
+                        ? dp[i + 1][j + 1] + 1
+                        : Math.max(dp[i + 1][j], dp[i][j + 1]);
+                }
+            }
+            let i = 0, j = 0;
+            while (i < midN && j < midM) {
+                if (A[s + i] === B[s + j]) { pairs.push([s + i, s + j]); i++; j++; }
+                else if (dp[i + 1][j] >= dp[i][j + 1]) i++;
+                else j++;
+            }
+        }
+        suffix.reverse();
+        for (let k = 0; k < suffix.length; k++) pairs.push(suffix[k]);
+        return pairs;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Shallow array equality (line arrays).
+    // ----------------------------------------------------------------------------
+    function arraysEqual(x, y) {
+        if (x.length !== y.length) return false;
+        for (let i = 0; i < x.length; i++) {
+            if (x[i] !== y[i]) return false;
+        }
+        return true;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Three-way line merge of base (the version you started from), server (current
+    // on disk), and mine (your edits). Lines unchanged in both base→server and
+    // base→mine are stable anchors; between anchors, if only one side changed we
+    // take that side, and if both changed differently it is a clash. A segment
+    // only the server changed (you left those lines as the base) is also returned
+    // as a clash, flagged `incoming: true` (with mine === the base lines), so it
+    // can be reviewed rather than merged in silently. Returns an array of regions:
+    // { ok: [lines] } or { clash: { server: [lines], mine: [lines] }, incoming? }.
+    // ----------------------------------------------------------------------------
+    function diff3(baseText, serverText, mineText) {
+        const O = baseText.split("\n");
+        const A = serverText.split("\n");
+        const B = mineText.split("\n");
+        const oToA = {}, oToB = {};
+        lcsPairs(O, A).forEach(function (p) { oToA[p[0]] = p[1]; });
+        lcsPairs(O, B).forEach(function (p) { oToB[p[0]] = p[1]; });
+
+        const regions = [];
+        // An ok region carries the agreed result plus what each side actually has
+        // there. They differ when only one side changed those lines: e.g. a
+        // line only you changed has result = your line but server = the base
+        // line — so the side panes must render server/mine, not ok, to show each
+        // version truthfully.
+        function pushOk(resultLines, serverLines, mineLines) {
+            if (resultLines.length === 0 && serverLines.length === 0 && mineLines.length === 0) return;
+            const last = regions[regions.length - 1];
+            if (last && last.ok) {
+                for (let i = 0; i < resultLines.length; i++) last.ok.push(resultLines[i]);
+                for (let i = 0; i < serverLines.length; i++) last.server.push(serverLines[i]);
+                for (let i = 0; i < mineLines.length; i++) last.mine.push(mineLines[i]);
+            } else {
+                regions.push({ ok: resultLines.slice(), server: serverLines.slice(), mine: mineLines.slice() });
+            }
+        }
+        let prevO = -1, prevA = -1, prevB = -1;
+        function emitSegment(nextO, nextA, nextB) {
+            const oSeg = O.slice(prevO + 1, nextO);
+            const aSeg = A.slice(prevA + 1, nextA);
+            const bSeg = B.slice(prevB + 1, nextB);
+            if (aSeg.length === 0 && bSeg.length === 0) return;
+            if (arraysEqual(aSeg, oSeg)) pushOk(bSeg, aSeg, bSeg);   // only you changed → result=yours; server still has aSeg (= base)
+            else if (arraysEqual(bSeg, oSeg)) regions.push({ clash: { server: aSeg, mine: bSeg }, incoming: true }); // only the server changed these lines — surface it for review (mine === base)
+            else if (arraysEqual(aSeg, bSeg)) pushOk(aSeg, aSeg, bSeg);  // same change both sides
+            else regions.push({ clash: { server: aSeg, mine: bSeg } });
+        }
+        // Stable anchors: base lines unchanged in BOTH server and mine.
+        for (let oi = 0; oi < O.length; oi++) {
+            if (Object.prototype.hasOwnProperty.call(oToA, oi)
+                && Object.prototype.hasOwnProperty.call(oToB, oi)) {
+                emitSegment(oi, oToA[oi], oToB[oi]);
+                pushOk([O[oi]], [O[oi]], [O[oi]]);   // an anchor line is identical on all sides
+                prevO = oi; prevA = oToA[oi]; prevB = oToB[oi];
+            }
+        }
+        emitSegment(O.length, A.length, B.length);
+        return regions;
+    }
+
+    // ----------------------------------------------------------------------------
+    // True if the merge has any clash region needing manual resolution.
+    // ----------------------------------------------------------------------------
+    function regionsHaveClash(regions) {
+        for (let i = 0; i < regions.length; i++) {
+            if (regions[i].clash) return true;
+        }
+        return false;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Save the given content for a tab against the server's current version: adopt
+    // the server hash as the new base so the save passes the conflict check, then
+    // save (the server records its prior version in history first).
+    // ----------------------------------------------------------------------------
+    function saveResolved(tab, content, serverHash) {
+        activateTab(tab.path);
+        elements.editorText.value = content;
+        tab.baseHash = serverHash;
+        saveCurrent().catch(handleError);
+    }
+
+    // ----------------------------------------------------------------------------
+    // Handle a save conflict (the server's 409 payload). Three-way merge base +
+    // server + yours: if nothing overlaps, apply and save silently; otherwise open
+    // the 3-pane resolver.
+    // ----------------------------------------------------------------------------
+    function handleSaveConflict(tab, payload, mine) {
+        if (!tab) return;
+        const regions = diff3(tab.baseline || "", payload.serverContent || "", mine || "");
+        if (!regionsHaveClash(regions)) {
+            // Non-overlapping — merge the server's changes in and save quietly.
+            const out = [];
+            for (let i = 0; i < regions.length; i++) {
+                for (let j = 0; j < regions[i].ok.length; j++) out.push(regions[i].ok[j]);
+            }
+            saveResolved(tab, out.join("\n"), payload.serverHash);
+            return;
+        }
+        openMergeEditor(tab, payload.serverHash, regions);
+    }
+
+    function closeConflict() {
+        if (conflictOverlay) {
+            conflictOverlay.hidden = true;
+        }
+        conflict = null;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Assemble the final text from the regions and each clash's resolution, then
+    // save it against the server's version.
+    // ----------------------------------------------------------------------------
+    function resolveConflictSave() {
+        if (!conflict) {
+            closeConflict();
+            return;
+        }
+        const out = [];
+        let k = -1;
+        for (let r = 0; r < conflict.regions.length; r++) {
+            const region = conflict.regions[r];
+            if (region.ok) {
+                for (let i = 0; i < region.ok.length; i++) out.push(region.ok[i]);
+            } else {
+                k++;
+                const lines = clashResolvedLines(k);
+                for (let i = 0; i < lines.length; i++) out.push(lines[i]);
+            }
+        }
+        const tab = conflict.tab;
+        const serverHash = conflict.serverHash;
+        closeConflict();
+        saveResolved(tab, out.join("\n"), serverHash);
     }
 
     // ----------------------------------------------------------------------------
@@ -1722,10 +2162,21 @@
                 csrf: config.csrfToken || "",
             });
 
-            // Load the restored content into the editor
+            // Load the restored content into the editor. The staging file now
+            // holds this content, so update the tab's conflict baseline too —
+            // otherwise the next save would see a stale baseHash and report a
+            // false conflict.
             elements.editorText.value = response.content || "";
             setDirty(false);
             updateEditorButtons();
+            const tab = getActiveTab();
+            if (tab) {
+                tab.baseline = response.content || "";
+                if (response.contentHash) {
+                    tab.baseHash = response.contentHash;
+                }
+                clearDraft(tab.path);
+            }
             await previewCurrent();
             loadLogTail();
             closeHistory();

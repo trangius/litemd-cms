@@ -3848,6 +3848,131 @@ body {
 [data-theme="dark"] .diff-line--add { background: #11301f; color: #6ee7a0; }
 [data-theme="dark"] .diff-line--del { background: #3a1a1a; color: #f88; }
 
+/* Save-conflict resolver — GitKraken-style 3-pane merge: your version and the
+   server's on top, the assembled Result below. */
+.conflict-modal {
+    width: 1040px;
+    max-width: 96vw;
+}
+
+.conflict-intro {
+    margin: 0 0 0.75rem;
+    font-size: 0.9rem;
+    color: var(--text-muted);
+    line-height: 1.5;
+}
+
+/* Two top panes side by side */
+.merge3-top {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.6rem;
+}
+
+.merge3-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin: 0.4rem 0 0.2rem;
+}
+
+.merge3-pane {
+    height: 30vh;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--bg-surface);
+    font-family: monospace;
+    font-size: 0.82rem;
+    line-height: 1.5;
+    padding: 0.2rem 0;
+}
+.merge3-result {
+    height: 26vh;
+    margin-bottom: 0.75rem;
+}
+
+.merge3-line {
+    padding: 0 0.5rem;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+/* Agreed/context lines are dimmed; clash lines are tinted amber. */
+.merge3-line--ctx { color: var(--text-muted); }
+.merge3-line--clash { background: #fff3cd; }
+[data-theme="dark"] .merge3-line--clash { background: #3a3320; }
+
+/* A clash group in a top pane, with its "use these lines" checkbox */
+.merge3-clash {
+    border-top: 1px solid var(--border-subtle);
+    border-bottom: 1px solid var(--border-subtle);
+    margin: 0.1rem 0;
+}
+.merge3-clash-head {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.15rem 0.5rem;
+    font-family: var(--font-sans, sans-serif);
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    cursor: pointer;
+    user-select: none;
+}
+
+/* A clash slot in the Result pane */
+.merge3-slot-wrap {
+    border-top: 1px solid var(--border-subtle);
+    border-bottom: 1px solid var(--border-subtle);
+    margin: 0.1rem 0;
+}
+/* Per-region label in the Result pane: incoming (server-only) vs true clash */
+.merge3-region-label {
+    padding: 0.15rem 0.5rem 0;
+    font-family: var(--font-sans, sans-serif);
+    font-size: 0.72rem;
+    font-weight: 600;
+}
+.merge3-region-label--incoming { color: var(--primary); }
+.merge3-region-label--clash { color: var(--warning-text); }
+.merge3-take-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.15rem 0.5rem;
+    font-family: var(--font-sans, sans-serif);
+    font-size: 0.78rem;
+    color: var(--text-muted);
+}
+.merge3-take {
+    border: 1px solid var(--border-input);
+    background: var(--bg-surface);
+    color: var(--text);
+    border-radius: 3px;
+    padding: 0 0.4rem;
+    font-size: 0.78rem;
+    cursor: pointer;
+}
+.merge3-take.is-on {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+}
+.merge3-slot {
+    padding: 0.1rem 0.5rem;
+    white-space: pre-wrap;
+    word-break: break-word;
+    min-height: 1.3em;
+}
+.merge3-slot:focus {
+    outline: 2px solid var(--primary-focus);
+    outline-offset: -2px;
+}
+.merge3-slot:empty::before {
+    content: "(pick a side above, or type here)";
+    color: var(--text-placeholder);
+}
+
 /* Event tags in the Versions modal (current, ★ Published, deleted, …) */
 .history-item-tag {
     font-size: 0.72rem;

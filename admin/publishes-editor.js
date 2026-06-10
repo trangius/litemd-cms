@@ -146,14 +146,7 @@
             bodyEl.innerHTML = '<div class="history-empty">No differences.</div>';
             return;
         }
-        let html = "";
-        for (let i = 0; i < rows.length; i++) {
-            const marker = rows[i].t === "add" ? "+" : (rows[i].t === "del" ? "−" : " ");
-            html += '<div class="diff-line diff-line--' + rows[i].t + '">'
-                + '<span class="diff-line-marker">' + marker + '</span>'
-                + escapeHtml(rows[i].s) + '</div>';
-        }
-        bodyEl.innerHTML = html;
+        bodyEl.innerHTML = EditorUtils.renderDiffRows(rows);
     }
 
     // ----------------------------------------------------------------------------

@@ -439,6 +439,10 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             'ok' => true,
             'path' => $resolved['relative'],
             'content' => $oldContent,
+            // The staging file is now this content — hand back its hash so the
+            // editor can update its conflict baseline (avoids a false conflict
+            // on the next save).
+            'contentHash' => sha1($oldContent),
         ]);
         return;
     }
@@ -1264,6 +1268,9 @@ function handle_get_action(string $action, string $contentDir): void
             'ok' => true,
             'path' => $resolved['relative'],
             'content' => $fileContents,
+            // sha1 of the content the client is now based on — echoed back on
+            // save as `baseHash` so the server can detect a mid-air collision.
+            'contentHash' => sha1($fileContents),
             'updatedAt' => date(DATE_ATOM, filemtime($resolved['absolute']) ?: time()),
         ]);
         return;
@@ -1738,8 +1745,27 @@ function save_file(array $payload, string $contentDir): void
             'ok' => true,
             'path' => $relativePath,
             'updatedAt' => date(DATE_ATOM, filemtime($absolutePath) ?: time()),
+            'contentHash' => sha1($content),
             'unchanged' => true,
         ]);
+    }
+
+    // Optimistic-concurrency check: the client sends the sha1 of the version it
+    // started from. If the file on disk has since changed to something else, this
+    // save would silently clobber that change — instead, report a 409 conflict and
+    // hand back the current content + a diff so the client can let the user resolve
+    // it. An absent/empty baseHash skips the check (back-compat).
+    $baseHash = isset($payload['baseHash']) ? (string) $payload['baseHash'] : '';
+    if ($baseHash !== '' && sha1($existing) !== $baseHash) {
+        editor_json_response([
+            'ok' => false,
+            'conflict' => true,
+            'error' => 'The page changed on the server since you opened it.',
+            'serverContent' => $existing,
+            'serverHash' => sha1($existing),
+            // del = lines only on the server, add = lines in the editor's version
+            'diff' => publish_text_diff($existing, $content),
+        ], 409);
     }
 
     // Record the previous version in the store, then atomically write the new content
@@ -1756,6 +1782,7 @@ function save_file(array $payload, string $contentDir): void
         'ok' => true,
         'path' => $relativePath,
         'updatedAt' => date(DATE_ATOM, filemtime($absolutePath) ?: time()),
+        'contentHash' => sha1($content),
     ]);
 }
 

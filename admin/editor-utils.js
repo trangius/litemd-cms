@@ -103,7 +103,13 @@
             if (response.status === 403 && /csrf/i.test(errorMessage)) {
                 errorMessage = "Your session expired. Refresh the page to continue — your draft is still in the editor, so copy it first if you want to be safe.";
             }
-            throw new Error(errorMessage);
+            // Attach the HTTP status and parsed body so callers can branch on
+            // specific outcomes (e.g. a 409 save conflict) instead of only the
+            // message. Existing callers that read err.message keep working.
+            const err = new Error(errorMessage);
+            err.status = response.status;
+            err.payload = payload;
+            throw err;
         }
         return payload;
     }
@@ -671,6 +677,22 @@
     }
 
     // ----------------------------------------------------------------------------
+    // Render line-diff rows (as returned by the server's publish_text_diff:
+    // [{t:'ctx'|'add'|'del', s:line}]) into the .diff-line HTML used by the
+    // publishes diff viewer and the save-conflict dialog.
+    // ----------------------------------------------------------------------------
+    function renderDiffRows(rows) {
+        var html = "";
+        for (var i = 0; i < rows.length; i++) {
+            var marker = rows[i].t === "add" ? "+" : (rows[i].t === "del" ? "−" : " ");
+            html += '<div class="diff-line diff-line--' + rows[i].t + '">'
+                + '<span class="diff-line-marker">' + marker + '</span>'
+                + escapeHtml(rows[i].s) + '</div>';
+        }
+        return html;
+    }
+
+    // ----------------------------------------------------------------------------
     // Publish modal (opened from the topnav button on every admin page).
     // Shows what changed since the last publish as a color-coded file list,
     // takes an optional message, runs the publish, and shows the result —
@@ -898,6 +920,7 @@
         renderThumbItem: renderThumbItem,
         bindModalClose: bindModalClose,
         createModalOverlay: createModalOverlay,
+        renderDiffRows: renderDiffRows,
         renderChangeLine: renderChangeLine,
         renderPasswordInput: renderPasswordInput,
         initTabSwitcher: initTabSwitcher,
