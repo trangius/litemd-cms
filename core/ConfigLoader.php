@@ -37,18 +37,28 @@ final class ConfigLoader
     public static function load(): array
     {
         if (self::$config === null) {
-            $file = dirname(__DIR__) . '/config.php';
-            if (is_file($file)) {
-                // Use file_get_contents + eval instead of require to bypass
-                // opcache, which can serve stale config after plugin install
-                $contents = file_get_contents($file);
-                $contents = preg_replace('/^<\?php\s*/i', '', $contents);
-                self::$config = (array) eval($contents);
-            } else {
-                self::$config = [];
-            }
+            self::$config = self::readFresh();
         }
         return self::$config;
+    }
+
+    // ----------------------------------------------------------------------------
+    // Read config.php straight from disk, bypassing both this class's request
+    // cache and opcache. Used by load() to fill the cache, and by writers
+    // (admin save_config, plugin setup) that must see changes written earlier
+    // in the same request. Returns an empty array if the file is missing.
+    // ----------------------------------------------------------------------------
+    public static function readFresh(): array
+    {
+        $file = dirname(__DIR__) . '/config.php';
+        if (!is_file($file)) {
+            return [];
+        }
+        // Use file_get_contents + eval instead of require to bypass
+        // opcache, which can serve stale config after plugin install
+        $contents = file_get_contents($file);
+        $contents = preg_replace('/^<\?php\s*/i', '', $contents);
+        return (array) eval($contents);
     }
 
     // ----------------------------------------------------------------------------

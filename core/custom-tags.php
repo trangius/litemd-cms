@@ -1,5 +1,23 @@
 <?php
 
+// ----------------------------------------------------------------------------
+// Turn the first markdown link ("[text](href)") in a string into an escaped
+// resource-link anchor, or return null when the string holds no link.
+// Shared by the <btn> and <resource> handlers below. A closure rather than a
+// named function because this file is re-required on every render — a named
+// function would be redeclared and fatal.
+// ----------------------------------------------------------------------------
+$markdownLinkButton = function (string $text): ?string {
+    if (!preg_match('/\[([^\]]+)\]\(([^)]+)\)/', $text, $m)) {
+        return null;
+    }
+    return sprintf(
+        '<a href="%s" class="resource-link">%s</a>',
+        htmlspecialchars($m[2], ENT_QUOTES, 'UTF-8'),
+        htmlspecialchars($m[1], ENT_QUOTES, 'UTF-8')
+    );
+};
+
 return [
 
     // -----------------------------------------------------------------------
@@ -66,20 +84,23 @@ return [
     [
         'name'    => 'btn',
         'pattern' => '/<\s*btn(?:\s+href="([^"]+)")?\s*>(.*?)<\s*\/\s*btn\s*>/is',
-        'handler' => function (array $matches): string {
+        'handler' => function (array $matches) use ($markdownLinkButton): string {
             $href = $matches[1] ?? '';
             $content = trim($matches[2]);
 
             // If no href attribute, try to parse a markdown link from the content
-            if (empty($href) && preg_match('/\[([^\]]+)\]\(([^)]+)\)/', $content, $linkMatch)) {
-                $text = htmlspecialchars($linkMatch[1], ENT_QUOTES, 'UTF-8');
-                $href = htmlspecialchars($linkMatch[2], ENT_QUOTES, 'UTF-8');
-            } else {
-                $text = htmlspecialchars($content, ENT_QUOTES, 'UTF-8');
-                $href = htmlspecialchars($href, ENT_QUOTES, 'UTF-8');
+            if (empty($href)) {
+                $link = $markdownLinkButton($content);
+                if ($link !== null) {
+                    return $link;
+                }
             }
 
-            return sprintf('<a href="%s" class="resource-link">%s</a>', $href, $text);
+            return sprintf(
+                '<a href="%s" class="resource-link">%s</a>',
+                htmlspecialchars($href, ENT_QUOTES, 'UTF-8'),
+                htmlspecialchars($content, ENT_QUOTES, 'UTF-8')
+            );
         },
     ],
 
@@ -99,16 +120,15 @@ return [
     [
         'name'    => 'resource',
         'pattern' => '/<\s*(resource|resource-links)\s*>(.*?)<\s*\/\s*\1\s*>/is',
-        'handler' => function (array $matches): string {
+        'handler' => function (array $matches) use ($markdownLinkButton): string {
             $content = trim($matches[2]);
             $lines = array_filter(array_map('trim', preg_split('/\r?\n+/', $content) ?: []));
             $links = [];
 
             foreach ($lines as $line) {
-                if (preg_match('/\[(.*?)\]\((.*?)\)/', $line, $linkMatches)) {
-                    $text = htmlspecialchars($linkMatches[1], ENT_QUOTES, 'UTF-8');
-                    $href = htmlspecialchars($linkMatches[2], ENT_QUOTES, 'UTF-8');
-                    $links[] = sprintf('<a href="%s" class="resource-link">%s</a>', $href, $text);
+                $link = $markdownLinkButton($line);
+                if ($link !== null) {
+                    $links[] = $link;
                 }
             }
 

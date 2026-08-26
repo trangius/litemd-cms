@@ -26,6 +26,20 @@ final class Theme
     private static ?string $activeTheme = null;
 
     // ----------------------------------------------------------------------------
+    // True when a theme name is safe to use as a folder name under themes/ —
+    // non-empty and free of path traversal characters. The single source of
+    // truth for theme-name safety, used by this class, the admin API, and the
+    // front controller's theme preview.
+    // ----------------------------------------------------------------------------
+    public static function isSafeName(string $name): bool
+    {
+        return $name !== ''
+            && strpos($name, '..') === false
+            && strpos($name, '/') === false
+            && strpos($name, '\\') === false;
+    }
+
+    // ----------------------------------------------------------------------------
     // Set the active theme name from config. Validates the name to make sure
     // it cannot escape themes/ via traversal characters. Passing null,
     // an empty string, or an unsafe name silently clears the active theme so
@@ -33,11 +47,7 @@ final class Theme
     // ----------------------------------------------------------------------------
     public static function setActive(?string $name): void
     {
-        if ($name === null || $name === '') {
-            self::$activeTheme = null;
-            return;
-        }
-        if (strpos($name, '..') !== false || strpos($name, '/') !== false || strpos($name, '\\') !== false) {
+        if ($name === null || !self::isSafeName($name)) {
             self::$activeTheme = null;
             return;
         }
@@ -132,10 +142,7 @@ final class Theme
         $themes = [];
         foreach ($entries as $entry) {
             // Skip dot-dirs and anything with traversal characters
-            if ($entry === '.' || $entry === '..' || $entry === '') {
-                continue;
-            }
-            if (strpos($entry, '..') !== false || strpos($entry, '/') !== false || strpos($entry, '\\') !== false) {
+            if ($entry === '.' || !self::isSafeName($entry)) {
                 continue;
             }
             $path = $dir . '/' . $entry;
@@ -538,7 +545,7 @@ final class Theme
     // ----------------------------------------------------------------------------
     private static function validateName(string $name): void
     {
-        if ($name === '' || strpos($name, '..') !== false || strpos($name, '/') !== false || strpos($name, '\\') !== false) {
+        if (!self::isSafeName($name)) {
             throw new \InvalidArgumentException("Invalid theme partial name: {$name}");
         }
     }

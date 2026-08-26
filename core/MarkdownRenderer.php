@@ -127,6 +127,30 @@ final class MarkdownRenderer
     }
 
     // ----------------------------------------------------------------------------
+    // Locate the YAML-style front matter block delimited by --- at the top of
+    // a markdown string. Returns [block, remainder] or null when the string
+    // has no complete front matter. The single place that knows the delimiter
+    // format; extractFrontMatter() and extractMeta() both build on it.
+    // ----------------------------------------------------------------------------
+    /**
+     * @return array{0:string,1:string}|null
+     */
+    private static function locateFrontMatter(string $markdown): ?array
+    {
+        $trimmed = ltrim($markdown, "\n");
+        if (strpos($trimmed, "---\n") !== 0) {
+            return null;
+        }
+
+        $endPos = strpos($trimmed, "\n---", 4);
+        if ($endPos === false) {
+            return null;
+        }
+
+        return [substr($trimmed, 4, $endPos - 4), substr($trimmed, $endPos + 4)];
+    }
+
+    // ----------------------------------------------------------------------------
     // Extract YAML-style front matter delimited by --- from the top of the
     // markdown string. Returns the remaining body and parsed key-value metadata.
     // ----------------------------------------------------------------------------
@@ -135,21 +159,14 @@ final class MarkdownRenderer
      */
     private function extractFrontMatter(string $markdown): array
     {
-        $trimmed = ltrim($markdown, "\n");
-        if (strpos($trimmed, "---\n") !== 0) {
+        $located = self::locateFrontMatter($markdown);
+        if ($located === null) {
             return [$markdown, []];
         }
 
-        $endPos = strpos($trimmed, "\n---", 4);
-        if ($endPos === false) {
-            return [$markdown, []];
-        }
+        [$frontMatter, $remaining] = $located;
 
-        $frontMatter = substr($trimmed, 4, $endPos - 4);
-        $remaining = substr($trimmed, $endPos + 4);
-        $meta = self::parseFrontMatter($frontMatter);
-
-        return [ltrim($remaining, "\n"), $meta];
+        return [ltrim($remaining, "\n"), self::parseFrontMatter($frontMatter)];
     }
 
     // ----------------------------------------------------------------------------
@@ -162,17 +179,9 @@ final class MarkdownRenderer
      */
     public static function extractMeta(string $markdown): array
     {
-        $trimmed = ltrim($markdown, "\n");
-        if (strpos($trimmed, "---\n") !== 0) {
-            return [];
-        }
+        $located = self::locateFrontMatter($markdown);
 
-        $endPos = strpos($trimmed, "\n---", 4);
-        if ($endPos === false) {
-            return [];
-        }
-
-        return self::parseFrontMatter(substr($trimmed, 4, $endPos - 4));
+        return $located === null ? [] : self::parseFrontMatter($located[0]);
     }
 
     // ----------------------------------------------------------------------------

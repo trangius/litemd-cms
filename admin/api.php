@@ -358,7 +358,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         return;
     }
 
-    // Check if a file can be deleted (not referenced in any menu)
+    // Check if a file can be deleted (dry run of the same blockers delete uses)
     if ($action === 'delete-check') {
         $path = (string) ($payload['path'] ?? '');
         $resolved = editor_resolve_existing_md_path($path, $contentDir);
@@ -366,31 +366,10 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             editor_error_response('Invalid markdown path.', 400, 'checking delete for ' . $path);
             return;
         }
-        // Underscore-prefixed files are system files and cannot be deleted
-        if (strpos(basename($resolved['relative']), '_') === 0) {
-            editor_error_response('System files cannot be deleted.', 400, 'checking delete for ' . $resolved['relative']);
+        $blocker = editor_page_delete_blocker($resolved);
+        if ($blocker !== null) {
+            editor_error_response($blocker, 400, 'checking delete for ' . $resolved['relative']);
             return;
-        }
-        // The root index.md is the homepage and the source of site-wide SEO
-        // fallbacks (description, og_image), so it must never be deleted.
-        if ($resolved['relative'] === 'index.md') {
-            editor_error_response('Cannot delete the home page (index.md).', 400, 'checking delete for ' . $resolved['relative']);
-            return;
-        }
-        $menuRef = file_referenced_in_menu($resolved['relative']);
-        if ($menuRef !== null) {
-            editor_error_response(basename($resolved['relative']) . ' is in the ' . $menuRef . ' menu, so it cannot be deleted. If you really want to delete it, remove it from the menu first.', 400, 'checking delete for ' . $resolved['relative']);
-            return;
-        }
-        if (basename($resolved['relative']) === 'index.md') {
-            $folder = dirname($resolved['absolute']);
-            $siblings = array_filter(scandir($folder) ?: [], function ($f) {
-                return $f !== '.' && $f !== '..' && $f !== 'index.md';
-            });
-            if (!empty($siblings)) {
-                editor_error_response('Cannot delete index.md because the folder still contains other files. Delete or move them first.', 400, 'checking delete for ' . $resolved['relative']);
-                return;
-            }
         }
         editor_json_response(['ok' => true]);
         return;
@@ -617,7 +596,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             ? 'Updated site settings (no changes)'
             : 'Updated site settings: ' . implode(', ', $changedKeys);
 
-        save_config($contentDir, function (array &$existing) use ($allowedKeys, $newSettings) {
+        save_config(function (array &$existing) use ($allowedKeys, $newSettings) {
             foreach ($allowedKeys as $key) {
                 if (array_key_exists($key, $newSettings)) {
                     $existing[$key] = $newSettings[$key];
@@ -721,8 +700,8 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         editor_require_role('admin', 'superadmin');
         $themeName = trim((string) ($payload['theme'] ?? ''));
 
-        // Validate name safety (same checks as Theme::setActive)
-        if ($themeName === '' || strpos($themeName, '..') !== false || strpos($themeName, '/') !== false || strpos($themeName, '\\') !== false) {
+        // Validate name safety (the same check Theme::setActive applies)
+        if (!\LiteMD\Theme::isSafeName($themeName)) {
             editor_error_response('Invalid theme name.', 400, 'activating theme');
             return;
         }
@@ -734,7 +713,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             return;
         }
 
-        save_config($contentDir, function (array &$existing) use ($themeName) {
+        save_config(function (array &$existing) use ($themeName) {
             $existing['theme'] = $themeName;
         }, 'Activated theme: ' . $themeName);
         editor_json_response(['ok' => true]);
@@ -849,24 +828,12 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             return;
         }
 
-        $admins = editor_load_admins();
-        $found = false;
-
-        foreach ($admins as &$admin) {
-            if ($admin['username'] === $username) {
-                $admin['hash'] = password_hash($password, PASSWORD_DEFAULT);
-                $found = true;
-                break;
-            }
-        }
-        unset($admin);
-
-        if (!$found) {
+        $result = editor_set_admin_password($username, $password);
+        if ($result === 'not-found') {
             editor_error_response('Admin not found.', 404, 'updating password for ' . $username);
             return;
         }
-
-        if (!editor_save_admins($admins)) {
+        if ($result !== 'ok') {
             editor_error_response('Could not save admins file.', 500, 'updating password for ' . $username);
             return;
         }
@@ -890,23 +857,12 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             return;
         }
 
-        $admins = editor_load_admins();
-        $found = false;
-        foreach ($admins as &$admin) {
-            if ($admin['username'] === $currentUser['username']) {
-                $admin['hash'] = password_hash($password, PASSWORD_DEFAULT);
-                $found = true;
-                break;
-            }
-        }
-        unset($admin);
-
-        if (!$found) {
+        $result = editor_set_admin_password($currentUser['username'], $password);
+        if ($result === 'not-found') {
             editor_error_response('Your account was not found.', 404, 'changing own password');
             return;
         }
-
-        if (!editor_save_admins($admins)) {
+        if ($result !== 'ok') {
             editor_error_response('Could not save admins file.', 500, 'changing own password');
             return;
         }
@@ -927,16 +883,11 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             return;
         }
 
-        $pluginsDir = editor_project_root() . '/plugins';
-        $file = $pluginsDir . '/' . $slug . '/Plugin.php';
-        if (!is_file($file)) {
+        $class = editor_load_plugin_class($slug);
+        if ($class === null) {
             editor_error_response('Plugin not found: ' . $slug, 404, 'installing plugin ' . $slug);
             return;
         }
-
-        require_once $file;
-        $pascal = str_replace(' ', '', ucwords(str_replace('-', ' ', $slug)));
-        $class = 'LiteMD\\Plugins\\' . $pascal . '\\Plugin';
 
         if (!class_exists($class) || !method_exists($class, 'meta')) {
             editor_error_response('Invalid plugin: missing meta().', 400, 'installing plugin ' . $slug);
@@ -975,7 +926,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         }
 
         // Add to installed_plugins in config.php
-        save_config($contentDir, function (&$config) use ($slug) {
+        save_config(function (&$config) use ($slug) {
             $list = $config['installed_plugins'] ?? [];
             $list[] = $slug;
             $config['installed_plugins'] = array_values(array_unique($list));
@@ -998,16 +949,11 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             return;
         }
 
-        $pluginsDir = editor_project_root() . '/plugins';
-        $file = $pluginsDir . '/' . $slug . '/Plugin.php';
-        if (!is_file($file)) {
+        $class = editor_load_plugin_class($slug);
+        if ($class === null) {
             editor_error_response('Plugin not found: ' . $slug, 404, 'getting uninstall manifest for ' . $slug);
             return;
         }
-
-        require_once $file;
-        $pascal = str_replace(' ', '', ucwords(str_replace('-', ' ', $slug)));
-        $class = 'LiteMD\\Plugins\\' . $pascal . '\\Plugin';
 
         if (!class_exists($class) || !method_exists($class, 'uninstall')) {
             editor_json_response(['ok' => true, 'actions' => []]);
@@ -1035,16 +981,11 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             return;
         }
 
-        $pluginsDir = editor_project_root() . '/plugins';
-        $file = $pluginsDir . '/' . $slug . '/Plugin.php';
-        if (!is_file($file)) {
+        $class = editor_load_plugin_class($slug);
+        if ($class === null) {
             editor_error_response('Plugin not found: ' . $slug, 404, 'uninstalling plugin ' . $slug);
             return;
         }
-
-        require_once $file;
-        $pascal = str_replace(' ', '', ucwords(str_replace('-', ' ', $slug)));
-        $class = 'LiteMD\\Plugins\\' . $pascal . '\\Plugin';
 
         // Run each cleanup action
         if (class_exists($class) && method_exists($class, 'uninstall')) {
@@ -1061,7 +1002,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         }
 
         // Remove from installed_plugins and plugin config
-        save_config($contentDir, function (&$config) use ($slug) {
+        save_config(function (&$config) use ($slug) {
             $list = $config['installed_plugins'] ?? [];
             $list = array_values(array_filter($list, function ($s) use ($slug) {
                 return $s !== $slug;
@@ -1079,6 +1020,23 @@ function handle_post_action(string $action, array $payload, string $contentDir):
     if (\LiteMD\Plugin::dispatchApiAction($action, 'POST', $payload)) return;
 
     editor_error_response('Unknown POST action: ' . $action, 400);
+}
+
+// ----------------------------------------------------------------------------
+// Load a plugin's Plugin.php by slug and return its fully-qualified class
+// name, or null when the plugin folder has no Plugin.php. The returned class
+// is not guaranteed to exist or have any particular method — callers check
+// what they need (meta() for install, uninstall() for removal). Shared by the
+// plugin-install and plugin-uninstall actions.
+// ----------------------------------------------------------------------------
+function editor_load_plugin_class(string $slug): ?string
+{
+    $file = editor_project_root() . '/plugins/' . $slug . '/Plugin.php';
+    if (!is_file($file)) {
+        return null;
+    }
+    require_once $file;
+    return \LiteMD\PluginLoader::pluginClass($slug);
 }
 
 // ----------------------------------------------------------------------------
@@ -1673,7 +1631,7 @@ function handle_get_action(string $action, string $contentDir): void
         editor_require_role('admin', 'superadmin');
         $themeName = trim((string) ($_GET['theme'] ?? ''));
 
-        if ($themeName === '' || strpos($themeName, '..') !== false || strpos($themeName, '/') !== false || strpos($themeName, '\\') !== false) {
+        if (!\LiteMD\Theme::isSafeName($themeName)) {
             editor_error_response('Invalid theme name.', 400, 'generating theme preview token');
             return;
         }
@@ -1842,8 +1800,50 @@ function create_file(array $payload, string $contentDir): void
 }
 
 // ----------------------------------------------------------------------------
-// Delete a .md file. Checks that the file is not referenced in any menu
-// before removing it. Records the file in the version store before deletion.
+// Collect the reason a page cannot be deleted, or null when deletion is safe.
+// Shared by the delete-check action (dry run) and delete_file() so the
+// pre-check and the actual delete can never disagree. The blockers:
+//   - Underscore-prefixed files are system files and cannot be deleted
+//   - The root index.md is the homepage and the source of site-wide SEO
+//     fallbacks (description, og_image), so it must never be deleted
+//   - A page referenced in a menu must be removed from the menu first
+//   - A folder's index.md can only go when the folder holds nothing else
+// ----------------------------------------------------------------------------
+/**
+ * @param array{relative:string,absolute:string} $resolved
+ */
+function editor_page_delete_blocker(array $resolved): ?string
+{
+    if (strpos(basename($resolved['relative']), '_') === 0) {
+        return 'System files cannot be deleted.';
+    }
+
+    if ($resolved['relative'] === 'index.md') {
+        return 'Cannot delete the home page (index.md).';
+    }
+
+    $menuRef = file_referenced_in_menu($resolved['relative']);
+    if ($menuRef !== null) {
+        return basename($resolved['relative']) . ' is in the ' . $menuRef . ' menu, so it cannot be deleted. If you really want to delete it, remove it from the menu first.';
+    }
+
+    if (basename($resolved['relative']) === 'index.md') {
+        $folder = dirname($resolved['absolute']);
+        $siblings = array_filter(scandir($folder) ?: [], function ($f) {
+            return $f !== '.' && $f !== '..' && $f !== 'index.md';
+        });
+        if (!empty($siblings)) {
+            return 'Cannot delete index.md because the folder still contains other files. Delete or move them first.';
+        }
+    }
+
+    return null;
+}
+
+// ----------------------------------------------------------------------------
+// Delete a .md file. Runs the shared delete blockers (system files, homepage,
+// menu references, non-empty index.md folders) before removing it. Records
+// the file in the version store before deletion.
 // ----------------------------------------------------------------------------
 /**
  * @param array<string, mixed> $payload
@@ -1857,36 +1857,10 @@ function delete_file(array $payload, string $contentDir): void
         return;
     }
 
-    // Underscore-prefixed files are system files and cannot be deleted
-    if (strpos(basename($resolved['relative']), '_') === 0) {
-        editor_error_response('System files cannot be deleted.', 400, 'deleting ' . $resolved['relative']);
+    $blocker = editor_page_delete_blocker($resolved);
+    if ($blocker !== null) {
+        editor_error_response($blocker, 400, 'deleting ' . $resolved['relative']);
         return;
-    }
-
-    // The root index.md is the homepage and the source of site-wide SEO
-    // fallbacks (description, og_image), so it must never be deleted.
-    if ($resolved['relative'] === 'index.md') {
-        editor_error_response('Cannot delete the home page (index.md).', 400, 'deleting ' . $resolved['relative']);
-        return;
-    }
-
-    // Check if the file is referenced in any menu
-    $menuRef = file_referenced_in_menu($resolved['relative']);
-    if ($menuRef !== null) {
-        editor_error_response(basename($resolved['relative']) . ' is in the ' . $menuRef . ' menu, so it cannot be deleted. If you really want to delete it, remove it from the menu first.', 400, 'deleting ' . $resolved['relative']);
-        return;
-    }
-
-    // If this is an index.md, only allow deletion when the folder has no other files
-    if (basename($resolved['relative']) === 'index.md') {
-        $folder = dirname($resolved['absolute']);
-        $siblings = array_filter(scandir($folder) ?: [], function ($f) {
-            return $f !== '.' && $f !== '..' && $f !== 'index.md';
-        });
-        if (!empty($siblings)) {
-            editor_error_response('Cannot delete index.md because the folder still contains other files. Delete or move them first.', 400, 'deleting ' . $resolved['relative']);
-            return;
-        }
     }
 
     // Record the file in the version store before deleting, so it stays recoverable
@@ -2001,6 +1975,26 @@ function menu_items_contain_path(array $items, string $relativePath): bool
 }
 
 // ----------------------------------------------------------------------------
+// Depth-first walk a raw menu tree, calling $visit with each referenced
+// page's normalized key (lowercased, .md ensured). Skips placeholders (#)
+// and external links since they reference no .md file. Shared by the
+// menu-order and menu-membership builders so both interpret menu paths
+// identically.
+// ----------------------------------------------------------------------------
+function editor_walk_menu_page_keys(array $items, callable $visit): void
+{
+    foreach ($items as $item) {
+        $path = (string) ($item['path'] ?? '');
+        if ($path !== '' && $path !== '#' && !MenuLoader::isExternalPath($path)) {
+            $visit(strtolower(editor_normalize_menu_item_path($path)));
+        }
+        if (!empty($item['children'])) {
+            editor_walk_menu_page_keys($item['children'], $visit);
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
 // Build a map of content-relative .md path => rank reflecting the order pages
 // appear across all menus (main menu first, then sidebars alphabetically),
 // walked depth-first (parent before its children). The first occurrence of a
@@ -2019,31 +2013,13 @@ function editor_build_menu_order(string $contentDir): array
             continue;
         }
         $items = MenuLoader::parseRaw($menuFile);
-        editor_collect_menu_order($items, $order, $rank);
-    }
-    return $order;
-}
-
-// ----------------------------------------------------------------------------
-// Depth-first walk a raw menu tree, assigning each referenced .md path the next
-// rank if not seen yet. Skips placeholders (#) and external links since they
-// reference no .md file. Mutates $order (lowercased path => rank) and $rank.
-// ----------------------------------------------------------------------------
-function editor_collect_menu_order(array $items, array &$order, int &$rank): void
-{
-    foreach ($items as $item) {
-        $path = (string) ($item['path'] ?? '');
-        // Only internal markdown links get a rank — skip "#" and external URLs
-        if ($path !== '' && $path !== '#' && preg_match('/^[a-z][a-z0-9+\-.]*:\/\//i', $path) !== 1) {
-            $key = strtolower(editor_normalize_menu_item_path($path));
+        editor_walk_menu_page_keys($items, function (string $key) use (&$order, &$rank): void {
             if (!isset($order[$key])) {
                 $order[$key] = $rank++;
             }
-        }
-        if (!empty($item['children'])) {
-            editor_collect_menu_order($item['children'], $order, $rank);
-        }
+        });
     }
+    return $order;
 }
 
 // ----------------------------------------------------------------------------
@@ -2064,34 +2040,17 @@ function editor_build_menu_membership(string $contentDir): array
         }
         $label = $def['label'] ?? $key;
         $items = MenuLoader::parseRaw($menuFile);
-        editor_collect_menu_membership($items, $membership, $label);
-    }
-    return $membership;
-}
-
-// ----------------------------------------------------------------------------
-// Depth-first walk a raw menu tree, recording $label under each referenced .md
-// path. Skips placeholders (#) and external links since they reference no .md
-// file. Mutates $membership (lowercased path => list of distinct menu labels).
-// ----------------------------------------------------------------------------
-function editor_collect_menu_membership(array $items, array &$membership, string $label): void
-{
-    foreach ($items as $item) {
-        $path = (string) ($item['path'] ?? '');
-        // Only internal markdown links can be in a menu — skip "#" and external URLs
-        if ($path !== '' && $path !== '#' && preg_match('/^[a-z][a-z0-9+\-.]*:\/\//i', $path) !== 1) {
-            $key = strtolower(editor_normalize_menu_item_path($path));
+        // Record this menu's label under every page it references (dedup'd)
+        editor_walk_menu_page_keys($items, function (string $key) use (&$membership, $label): void {
             if (!isset($membership[$key])) {
                 $membership[$key] = [];
             }
             if (!in_array($label, $membership[$key], true)) {
                 $membership[$key][] = $label;
             }
-        }
-        if (!empty($item['children'])) {
-            editor_collect_menu_membership($item['children'], $membership, $label);
-        }
+        });
     }
+    return $membership;
 }
 
 // ----------------------------------------------------------------------------
@@ -2327,20 +2286,16 @@ function ensure_active_theme(): void
 
 // ----------------------------------------------------------------------------
 // Load config.php, apply a callback to modify it, record the old version in
-// the version store, and write the updated array back. Used by settings-save
-// and theme-activate to avoid duplicating the load-record-write cycle.
+// the version store, and write the updated array back. Used by settings-save,
+// theme-activate, and plugin setup/settings handlers to avoid duplicating the
+// load-record-write cycle.
 // ----------------------------------------------------------------------------
-function save_config(string $contentDir, callable $modify, string $logMessage): void
+function save_config(callable $modify, string $logMessage): void
 {
     // Read config fresh from disk (not PHP's require cache) so we don't
     // overwrite changes made earlier in the same request (e.g. by plugin setup)
     $configFile = editor_project_root() . '/config.php';
-    $existing = [];
-    if (is_file($configFile)) {
-        $contents = file_get_contents($configFile);
-        $contents = preg_replace('/^<\?php\s*/i', '', $contents);
-        $existing = (array) eval($contents);
-    }
+    $existing = \LiteMD\ConfigLoader::readFresh();
     $modify($existing);
 
     // Record the old config.php in the version store before overwriting.

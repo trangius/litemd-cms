@@ -31,6 +31,26 @@ final class MenuRenderer
     }
 
     // ----------------------------------------------------------------------------
+    // Render a menu item's anchor tag: escaped URL and title (with lock icon
+    // when flagged), the active class, aria-current on the active page, plus
+    // an optional extra class and extra attributes (used by sidebar triggers).
+    // Shared by the header and tree renderers so the link markup never drifts.
+    // ----------------------------------------------------------------------------
+    private static function renderAnchor(array $item, string $linkClass, string $extraClass = '', string $extraAttributes = ''): string
+    {
+        if (!empty($item['isActive'])) {
+            $linkClass .= ' active';
+        }
+        if ($extraClass !== '' && !str_contains($linkClass, $extraClass)) {
+            $linkClass .= ' ' . $extraClass;
+        }
+        $title = self::titleWithLock(self::esc($item['title']), $item);
+        $url = self::esc($item['url'] ?? '#');
+        $ariaCurrent = !empty($item['isActive']) ? ' aria-current="page"' : '';
+        return '<a href="' . $url . '" class="' . $linkClass . '"' . $ariaCurrent . $extraAttributes . '>' . $title . '</a>';
+    }
+
+    // ----------------------------------------------------------------------------
     // Render a single child link (<li> with anchor) used by both dropdown and
     // submenu rendering in the header nav.
     // ----------------------------------------------------------------------------
@@ -124,17 +144,11 @@ final class MenuRenderer
         $liClassAttr = empty($liClasses) ? '' : ' class="' . implode(' ', $liClasses) . '"';
         $html = '<li' . $liClassAttr . '>';
 
-        $linkClass = 'nav-link';
-        if (!empty($item['isActive'])) {
-            $linkClass .= ' active';
-        }
+        // The navigable link itself is identical for parents and leaves
+        $html .= self::renderAnchor($item, 'nav-link');
 
-        // Items with children render as a navigable link + dropdown arrow button
+        // Items with children additionally get a dropdown arrow button + submenu
         if ($hasChildren) {
-            $title = self::titleWithLock(self::esc($item['title']), $item);
-            $url = self::esc($item['url'] ?? '#');
-            $ariaCurrent = !empty($item['isActive']) ? ' aria-current="page"' : '';
-            $html .= '<a href="' . $url . '" class="' . $linkClass . '"' . $ariaCurrent . '>' . $title . '</a>';
             $html .= '<button class="dropdown-toggle" aria-expanded="false" aria-label="' . self::esc($item['title']) . ' submenu">';
             $html .= '<svg class="dropdown-icon" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">';
             $html .= '<path d="M2 4l4 4 4-4" stroke="currentColor" stroke-width="2" fill="none"/>';
@@ -142,12 +156,6 @@ final class MenuRenderer
             $html .= '</button>';
 
             $html .= self::renderHeaderSubmenu($item);
-        } else {
-            // Leaf items render as a simple anchor link
-            $title = self::titleWithLock(self::esc($item['title']), $item);
-            $url = self::esc($item['url'] ?? '#');
-            $ariaCurrent = !empty($item['isActive']) ? ' aria-current="page"' : '';
-            $html .= '<a href="' . $url . '" class="' . $linkClass . '"' . $ariaCurrent . '>' . $title . '</a>';
         }
 
         $html .= '</li>';
@@ -235,7 +243,6 @@ final class MenuRenderer
         }
 
         $html = '<li class="' . implode(' ', $itemClasses) . '">';
-        $title = self::titleWithLock(self::esc($item['title']), $item);
         $url = self::esc($item['url'] ?? '#');
 
         $isSidebarTrigger = !empty($config['enableSidebarTriggerAttributes']) && !empty($item['sidebarTrigger']);
@@ -246,23 +253,18 @@ final class MenuRenderer
             ? self::esc($item['sidebarTrigger']['key'] ?? '')
             : '';
 
-        // Parent items: render a link + expand/collapse toggle button + child list
+        // Build the anchor once — parent and leaf items use identical link markup
+        $linkAttributes = '';
+        if ($isSidebarTrigger) {
+            $linkAttributes = ' data-action="show-sidebar-menu" data-sidebar-key="' . $sidebarTriggerKey . '" data-sidebar-url="' . $sidebarTriggerUrl . '"';
+        }
+        $anchor = self::renderAnchor($item, $config['linkClass'], $isSidebarTrigger ? 'sidebar-trigger' : '', $linkAttributes);
+
+        // Parent items: render the link + expand/collapse toggle button + child list
         if ($hasChildren) {
             $expanded = (!empty($item['isActive']) || !empty($item['isAncestor'])) ? 'true' : 'false';
             $html .= '<div class="' . $config['linkWrapperClass'] . '">';
-            $linkClass = $config['linkClass'];
-            if (!empty($item['isActive'])) {
-                $linkClass .= ' active';
-            }
-            if ($isSidebarTrigger && !str_contains($linkClass, 'sidebar-trigger')) {
-                $linkClass .= ' sidebar-trigger';
-            }
-            $ariaCurrent = !empty($item['isActive']) ? ' aria-current="page"' : '';
-            $linkAttributes = '';
-            if ($isSidebarTrigger) {
-                $linkAttributes .= ' data-action="show-sidebar-menu" data-sidebar-key="' . $sidebarTriggerKey . '" data-sidebar-url="' . $sidebarTriggerUrl . '"';
-            }
-            $html .= '<a href="' . $url . '" class="' . $linkClass . '"' . $ariaCurrent . $linkAttributes . '>' . $title . '</a>';
+            $html .= $anchor;
             $html .= '<button class="' . $config['toggleButtonClass'] . '" aria-expanded="' . $expanded . '" aria-label="' . self::esc($config['toggleButtonLabel']) . '">';
             $html .= '<svg class="tree-arrow" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">';
             $html .= '<path d="M4 2l4 4-4 4" stroke="currentColor" stroke-width="2" fill="none"/>';
@@ -271,20 +273,8 @@ final class MenuRenderer
             $html .= '</div>';
             $html .= self::renderTreeLevel($item['children'], $config['childListClass'], $config);
         } else {
-            // Leaf items: render a simple anchor link
-            $linkClass = $config['linkClass'];
-            if (!empty($item['isActive'])) {
-                $linkClass .= ' active';
-            }
-            if ($isSidebarTrigger && !str_contains($linkClass, 'sidebar-trigger')) {
-                $linkClass .= ' sidebar-trigger';
-            }
-            $ariaCurrent = !empty($item['isActive']) ? ' aria-current="page"' : '';
-            $linkAttributes = '';
-            if ($isSidebarTrigger) {
-                $linkAttributes .= ' data-action="show-sidebar-menu" data-sidebar-key="' . $sidebarTriggerKey . '" data-sidebar-url="' . $sidebarTriggerUrl . '"';
-            }
-            $html .= '<a href="' . $url . '" class="' . $linkClass . '"' . $ariaCurrent . $linkAttributes . '>' . $title . '</a>';
+            // Leaf items: just the anchor link
+            $html .= $anchor;
         }
 
         $html .= '</li>';

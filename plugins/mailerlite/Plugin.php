@@ -45,16 +45,7 @@ class Plugin
         }
 
         // Save the settings into config.php.
-        $configFile = dirname(__DIR__, 2) . '/config.php';
-        $config = is_file($configFile) ? (array) require $configFile : [];
-        if (!isset($config['plugins'])) {
-            $config['plugins'] = [];
-        }
-        $config['plugins']['mailerlite'] = [
-            'api_key' => $apiKey,
-            'contact_email' => $contactEmail,
-        ];
-        self::writeMainConfig($configFile, $config);
+        self::saveSettings($apiKey, $contactEmail);
 
         // Add the newsletter column to users.
         $pdo = PluginRegistry::getService('database');
@@ -90,14 +81,9 @@ class Plugin
                     }
 
                     // Remove the stored settings.
-                    $configFile = dirname(__DIR__, 2) . '/config.php';
-                    if (is_file($configFile)) {
-                        $config = (array) require $configFile;
-                        if (isset($config['plugins']['mailerlite'])) {
-                            unset($config['plugins']['mailerlite']);
-                        }
-                        self::writeMainConfig($configFile, $config);
-                    }
+                    save_config(function (array &$config) {
+                        unset($config['plugins']['mailerlite']);
+                    }, 'Removed MailerLite settings from config');
                 },
             ],
         ];
@@ -173,18 +159,8 @@ class Plugin
         }
 
         // Update the stored settings.
-        $configFile = dirname(__DIR__, 2) . '/config.php';
-        $config = is_file($configFile) ? (array) require $configFile : [];
-        if (!isset($config['plugins'])) {
-            $config['plugins'] = [];
-        }
-        $config['plugins']['mailerlite'] = [
-            'api_key' => $apiKey,
-            'contact_email' => $contactEmail,
-        ];
-        self::writeMainConfig($configFile, $config);
+        self::saveSettings($apiKey, $contactEmail);
 
-        editor_log('MailerLite settings updated');
         editor_json_response(['ok' => true]);
     }
 
@@ -542,19 +518,21 @@ class Plugin
     }
 
     // ----------------------------------------------------------------------------
-    // Write the full config array to the main config.php file.
+    // Persist the API settings into config.php via the admin's shared
+    // save_config helper (reads fresh, records the old config in the version
+    // store, writes atomically, and logs). Only runs in admin API context,
+    // where save_config is always loaded. Shared by setup() and apiSaveSettings().
     // ----------------------------------------------------------------------------
-    private static function writeMainConfig(string $configFile, array $config): void
+    private static function saveSettings(string $apiKey, string $contactEmail): void
     {
-        if (function_exists('var_export_short')) {
-            $export = "<?php\n\nreturn " . var_export_short($config) . ";\n";
-        } else {
-            $export = "<?php\n\nreturn " . var_export($config, true) . ";\n";
-        }
-
-        $result = file_put_contents($configFile, $export);
-        if ($result === false) {
-            throw new \RuntimeException('Could not write config.php');
-        }
+        save_config(function (array &$config) use ($apiKey, $contactEmail) {
+            if (!isset($config['plugins'])) {
+                $config['plugins'] = [];
+            }
+            $config['plugins']['mailerlite'] = [
+                'api_key' => $apiKey,
+                'contact_email' => $contactEmail,
+            ];
+        }, 'Saved MailerLite settings');
     }
 }

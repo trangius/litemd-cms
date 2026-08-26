@@ -41,18 +41,7 @@ class Plugin
         $pass = (string) ($data['db_pass'] ?? '');
 
         // Save the settings into config.php.
-        $configFile = dirname(__DIR__, 2) . '/config.php';
-        $config = is_file($configFile) ? (array) require $configFile : [];
-        if (!isset($config['plugins'])) {
-            $config['plugins'] = [];
-        }
-        $config['plugins']['mysql'] = [
-            'host' => $host,
-            'name' => $name,
-            'user' => $user,
-            'pass' => $pass,
-        ];
-        self::writeMainConfig($configFile, $config);
+        self::saveSettings($host, $name, $user, $pass);
 
         // Connect without a database name so we can check first.
         $pdo = new \PDO(
@@ -84,14 +73,9 @@ class Plugin
                 'destructive' => false,
                 'execute'     => function () {
                     // Remove the stored MySQL settings.
-                    $configFile = dirname(__DIR__, 2) . '/config.php';
-                    if (is_file($configFile)) {
-                        $config = (array) require $configFile;
-                        if (isset($config['plugins']['mysql'])) {
-                            unset($config['plugins']['mysql']);
-                        }
-                        self::writeMainConfig($configFile, $config);
-                    }
+                    save_config(function (array &$config) {
+                        unset($config['plugins']['mysql']);
+                    }, 'Removed MySQL settings from config');
 
                     // Drop the cached connection.
                     self::$pdo = null;
@@ -130,23 +114,11 @@ class Plugin
         }
 
         // Update the stored settings.
-        $configFile = dirname(__DIR__, 2) . '/config.php';
-        $config = is_file($configFile) ? (array) require $configFile : [];
-        if (!isset($config['plugins'])) {
-            $config['plugins'] = [];
-        }
-        $config['plugins']['mysql'] = [
-            'host' => $host,
-            'name' => $name,
-            'user' => $user,
-            'pass' => $pass,
-        ];
-        self::writeMainConfig($configFile, $config);
+        self::saveSettings($host, $name, $user, $pass);
 
         // Force the next request to reconnect.
         self::$pdo = null;
 
-        editor_log('MySQL settings updated');
         editor_json_response(['ok' => true]);
     }
 
@@ -185,19 +157,22 @@ class Plugin
         ];
     }
 
-    // Write the full config array back to config.php.
-    private static function writeMainConfig(string $configFile, array $config): void
+    // Persist the connection settings into config.php via the admin's shared
+    // save_config helper (reads fresh, records the old config in the version
+    // store, writes atomically, and logs). Only runs in admin API context,
+    // where save_config is always loaded. Shared by setup() and apiSaveSettings().
+    private static function saveSettings(string $host, string $name, string $user, string $pass): void
     {
-        // Use the short array exporter when it is available.
-        if (function_exists('var_export_short')) {
-            $export = "<?php\n\nreturn " . var_export_short($config) . ";\n";
-        } else {
-            $export = "<?php\n\nreturn " . var_export($config, true) . ";\n";
-        }
-
-        $result = file_put_contents($configFile, $export);
-        if ($result === false) {
-            throw new \RuntimeException('Could not write config.php');
-        }
+        save_config(function (array &$config) use ($host, $name, $user, $pass) {
+            if (!isset($config['plugins'])) {
+                $config['plugins'] = [];
+            }
+            $config['plugins']['mysql'] = [
+                'host' => $host,
+                'name' => $name,
+                'user' => $user,
+                'pass' => $pass,
+            ];
+        }, 'Saved MySQL settings');
     }
 }

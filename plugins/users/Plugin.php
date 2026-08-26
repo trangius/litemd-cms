@@ -432,7 +432,7 @@ class Plugin
             return;
         }
 
-        save_config(editor_content_dir(), function (array &$config) use ($smtp) {
+        save_config(function (array &$config) use ($smtp) {
             if (!isset($config['plugins'])) {
                 $config['plugins'] = [];
             }

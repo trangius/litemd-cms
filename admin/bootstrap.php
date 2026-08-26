@@ -237,6 +237,34 @@ function editor_save_admins(array $admins): bool
 }
 
 // ----------------------------------------------------------------------------
+// Replace the named admin's password hash in admins.htpasswd. Returns 'ok'
+// on success, 'not-found' when no admin has that username, or 'save-failed'
+// when the file could not be written. Shared by the superadmin password
+// update and the change-own-password action; the callers map the statuses
+// to their own error messages.
+// ----------------------------------------------------------------------------
+function editor_set_admin_password(string $username, string $password): string
+{
+    $admins = editor_load_admins();
+    $found = false;
+
+    foreach ($admins as &$admin) {
+        if ($admin['username'] === $username) {
+            $admin['hash'] = password_hash($password, PASSWORD_DEFAULT);
+            $found = true;
+            break;
+        }
+    }
+    unset($admin);
+
+    if (!$found) {
+        return 'not-found';
+    }
+
+    return editor_save_admins($admins) ? 'ok' : 'save-failed';
+}
+
+// ----------------------------------------------------------------------------
 // Return the current authenticated user's info from the session, or null
 // if no user is logged in. Returns ['username' => ..., 'role' => ...].
 // ----------------------------------------------------------------------------
@@ -749,23 +777,15 @@ function editor_rename_media_file(string $contentDir, string $subdir, string $fr
 }
 
 // ----------------------------------------------------------------------------
-// Scan all .md files in the content directory for references to a moved media
-// file and update them to the new path. Handles both relative paths
-// (e.g. "images/old.webp") and absolute paths (e.g. "/content/images/old.webp").
+// Scan all .md files in the content directory and apply the given
+// str_replace search/replace pairs, writing back only pages that actually
+// changed. The shared engine behind the media reference updaters below.
 // Returns an array of relative paths of pages that were updated.
 // ----------------------------------------------------------------------------
-function editor_update_media_references(string $contentDir, string $subdir, string $oldRelative, string $newRelative): array
+function editor_rewrite_page_references(string $contentDir, array $search, array $replace): array
 {
     $mdFiles = editor_list_md_files($contentDir);
     $updatedPages = [];
-
-    // Build the path variants to search for:
-    // 1. "images/old/path/file.webp" (relative from content root)
-    // 2. "/content/images/old/path/file.webp" (absolute with /content/ prefix)
-    $oldPathRelative = $subdir . '/' . $oldRelative;
-    $newPathRelative = $subdir . '/' . $newRelative;
-    $oldPathAbsolute = '/content/' . $subdir . '/' . $oldRelative;
-    $newPathAbsolute = '/content/' . $subdir . '/' . $newRelative;
 
     foreach ($mdFiles as $mdRelative) {
         $mdAbsolute = $contentDir . '/' . $mdRelative;
@@ -774,12 +794,8 @@ function editor_update_media_references(string $contentDir, string $subdir, stri
             continue;
         }
 
-        // Replace both path variants in one pass
-        $updated = str_replace(
-            [$oldPathAbsolute, $oldPathRelative],
-            [$newPathAbsolute, $newPathRelative],
-            $content
-        );
+        // Replace all path variants in one pass
+        $updated = str_replace($search, $replace, $content);
 
         // Only write if something actually changed
         if ($updated !== $content) {
@@ -789,6 +805,28 @@ function editor_update_media_references(string $contentDir, string $subdir, stri
     }
 
     return $updatedPages;
+}
+
+// ----------------------------------------------------------------------------
+// Scan all .md files in the content directory for references to a moved media
+// file and update them to the new path. Handles both relative paths
+// (e.g. "images/old.webp") and absolute paths (e.g. "/content/images/old.webp").
+// Returns an array of relative paths of pages that were updated.
+// ----------------------------------------------------------------------------
+function editor_update_media_references(string $contentDir, string $subdir, string $oldRelative, string $newRelative): array
+{
+    // Build the path variants to search for:
+    // 1. "images/old/path/file.webp" (relative from content root)
+    // 2. "/content/images/old/path/file.webp" (absolute with /content/ prefix)
+    // Absolute variant first so the relative pass doesn't double-rewrite it.
+    $oldPathRelative = $subdir . '/' . $oldRelative;
+    $newPathRelative = $subdir . '/' . $newRelative;
+
+    return editor_rewrite_page_references(
+        $contentDir,
+        ['/content/' . $oldPathRelative, $oldPathRelative],
+        ['/content/' . $newPathRelative, $newPathRelative]
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -1146,33 +1184,17 @@ function editor_duplicate_file(string $contentDir, string $subdir, string $path)
 // ----------------------------------------------------------------------------
 function editor_update_media_reference_prefix(string $contentDir, string $subdir, string $oldFolder, string $newFolder): array
 {
-    $mdFiles = editor_list_md_files($contentDir);
-    $updatedPages = [];
-
+    // Trailing slash so only paths inside the folder match, not the folder
+    // name as a prefix of another. Absolute variant first so the relative
+    // pass doesn't double-rewrite it.
     $oldPathRelative = $subdir . '/' . $oldFolder . '/';
     $newPathRelative = $subdir . '/' . $newFolder . '/';
-    $oldPathAbsolute = '/content/' . $oldPathRelative;
-    $newPathAbsolute = '/content/' . $newPathRelative;
 
-    foreach ($mdFiles as $mdRelative) {
-        $mdAbsolute = $contentDir . '/' . $mdRelative;
-        $content = file_get_contents($mdAbsolute);
-        if ($content === false) {
-            continue;
-        }
-        // Absolute variant first so the relative pass doesn't double-rewrite it
-        $updated = str_replace(
-            [$oldPathAbsolute, $oldPathRelative],
-            [$newPathAbsolute, $newPathRelative],
-            $content
-        );
-        if ($updated !== $content) {
-            file_put_contents($mdAbsolute, $updated, LOCK_EX);
-            $updatedPages[] = $mdRelative;
-        }
-    }
-
-    return $updatedPages;
+    return editor_rewrite_page_references(
+        $contentDir,
+        ['/content/' . $oldPathRelative, $oldPathRelative],
+        ['/content/' . $newPathRelative, $newPathRelative]
+    );
 }
 
 // ----------------------------------------------------------------------------

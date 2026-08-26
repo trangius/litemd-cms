@@ -131,9 +131,10 @@ final class PluginLoader
 
     // ----------------------------------------------------------------------------
     // Turn a slug like 'mysql' into the class name
-    // 'LiteMD\Plugins\Mysql\Plugin'.
+    // 'LiteMD\Plugins\Mysql\Plugin'. Public so the admin API (plugin install /
+    // uninstall actions) resolves plugin classes the same way the loader does.
     // ----------------------------------------------------------------------------
-    private static function pluginClass(string $slug): string
+    public static function pluginClass(string $slug): string
     {
         // Convert slug to PascalCase: 'mysql' -> 'Mysql', 'my-plugin' -> 'MyPlugin'
         $pascal = str_replace(' ', '', ucwords(str_replace('-', ' ', $slug)));

@@ -379,10 +379,8 @@ if ($pageExists && $activeSlug !== null) {
                 && $ptData['theme'] === $_GET['_preview_theme']
             ) {
                 $pt = (string) $_GET['_preview_theme'];
-                if (strpos($pt, '..') === false && strpos($pt, '/') === false && strpos($pt, '\\') === false) {
-                    if (is_dir(__DIR__ . '/themes/' . $pt)) {
-                        Theme::setActive($pt);
-                    }
+                if (Theme::isSafeName($pt) && is_dir(__DIR__ . '/themes/' . $pt)) {
+                    Theme::setActive($pt);
                 }
             }
         }

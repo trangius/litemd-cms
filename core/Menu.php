@@ -228,6 +228,17 @@ final class MenuLoader
     }
 
     // ----------------------------------------------------------------------------
+    // True when a menu path is an absolute external URL (anything with a
+    // scheme:// prefix, e.g. https://...). The single place that knows how
+    // menu paths distinguish external links from internal page references;
+    // used here and by the admin's menu walkers.
+    // ----------------------------------------------------------------------------
+    public static function isExternalPath(string $path): bool
+    {
+        return preg_match('/^[a-z][a-z0-9+\-.]*:\/\//i', $path) === 1;
+    }
+
+    // ----------------------------------------------------------------------------
     // Build a canonical menu item array from a title and path. Resolves
     // internal markdown paths to URLs and checks whether the .md file exists.
     // ----------------------------------------------------------------------------
@@ -247,8 +258,8 @@ final class MenuLoader
         // Determine URL type: placeholder, external, or internal markdown path
         if ($normalizedPath === '#') {
             $url = '#';
-        } elseif (preg_match('/^[a-z][a-z0-9+\-.]*:\/\//i', $normalizedPath) === 1) {
-            // External URL (http:, https:, mailto:, etc.)
+        } elseif (self::isExternalPath($normalizedPath)) {
+            // External URL (https://, http://, and other scheme:// links)
             $url = $normalizedPath;
         } else {
             // Normalize internal path: ensure .md extension, strip content/ prefix,
