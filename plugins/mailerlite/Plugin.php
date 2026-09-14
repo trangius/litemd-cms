@@ -97,7 +97,7 @@ class Plugin
 
         // Sync the newsletter status once per login session.
         if (isset($_SESSION['user_id']) && is_int($_SESSION['user_id'])
-            && empty($_SESSION['newsletter_synced'])) {
+            && ($_SESSION['newsletter_synced'] ?? null) !== $_SESSION['user_id']) {
 
             $pdo = PluginRegistry::getService('database');
             if ($pdo) {
@@ -106,7 +106,7 @@ class Plugin
                 $row = $stmt->fetch();
                 if ($row) {
                     self::syncOnLogin($_SESSION['user_id'], $row['email']);
-                    $_SESSION['newsletter_synced'] = true;
+                    $_SESSION['newsletter_synced'] = $_SESSION['user_id'];
                 }
             }
         }
@@ -217,7 +217,7 @@ class Plugin
         }
 
         // Mark session as synced so we don't poll MailerLite again immediately
-        $_SESSION['newsletter_synced'] = true;
+        $_SESSION['newsletter_synced'] = $_SESSION['user_id'];
 
         return '';
     }

@@ -7,6 +7,7 @@ require_once dirname(__DIR__) . '/core/polyfills.php';
 require_once dirname(__DIR__) . '/core/ConfigLoader.php';
 require_once dirname(__DIR__) . '/core/BasePath.php';
 require_once dirname(__DIR__) . '/core/Http.php';
+require_once dirname(__DIR__) . '/core/Session.php';
 require_once dirname(__DIR__) . '/core/Content.php';
 require_once dirname(__DIR__) . '/core/Plugin.php';
 require_once dirname(__DIR__) . '/core/PluginLoader.php';
@@ -114,35 +115,7 @@ function editor_apply_base_path_to_html(string $html, string $basePath): string
 // ----------------------------------------------------------------------------
 function editor_start_session(): void
 {
-    if (session_status() === PHP_SESSION_ACTIVE) {
-        return;
-    }
-
-    // 7 days — long enough that idle editor tabs never silently lose their CSRF token
-    $lifetime = 7 * 24 * 60 * 60;
-
-    // Isolate our session files so other XAMPP sites' GC can't sweep them
-    $sessionDir = __DIR__ . '/.sessions';
-    if (!is_dir($sessionDir)) {
-        @mkdir($sessionDir, 0700, true);
-    }
-    if (is_dir($sessionDir) && is_writable($sessionDir)) {
-        session_save_path($sessionDir);
-    }
-
-    // These ini settings must be applied before session_start() to take effect
-    @ini_set('session.gc_maxlifetime', (string) $lifetime);
-    @ini_set('session.cookie_lifetime', (string) $lifetime);
-
-    session_set_cookie_params([
-        'lifetime' => $lifetime,
-        'path'     => '/',
-        'secure'   => !empty($_SERVER['HTTPS']),
-        'httponly' => true,
-        'samesite' => 'Lax',
-    ]);
-
-    session_start();
+    \LiteMD\Session::start();
 }
 
 // ----------------------------------------------------------------------------

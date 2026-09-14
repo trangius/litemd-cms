@@ -145,3 +145,11 @@ role list. The default permits authenticated editors, admins, and superadmins.
 Use `['admin', 'superadmin']` for settings and `['superadmin']` for destructive
 administration. Core checks roles before calling the handler; POST actions also
 require a CSRF token. Plugin installation and removal require superadmin access.
+
+## Sessions
+
+Use `LiteMD\Session::start()` when a plugin needs a session. Core and plugins
+share a site-specific, securely configured session in `content/.sessions/`.
+Only remove your own session keys on logout; never destroy the site's session.
+The session name replaces the legacy default cookie, so existing visitors and
+admins must sign in again after upgrading.

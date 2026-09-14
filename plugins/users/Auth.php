@@ -14,6 +14,8 @@ final class Auth
     public const MIN_PASSWORD_LENGTH = 8;
 
     private static bool $resetColumnsMigrated = false;
+    private static ?array $user = null;
+    private static ?int $loadedUserId = null;
 
     // Hash a password with bcrypt.
     public static function hashPassword(string $password): string
@@ -24,32 +26,32 @@ final class Auth
     // Start the session if it is not active yet.
     public static function start(): void
     {
-        if (session_status() !== PHP_SESSION_ACTIVE) {
-            session_start();
-        }
+        require_once dirname(__DIR__, 2) . '/core/Session.php';
+        \LiteMD\Session::start();
     }
 
     // Check whether someone is logged in.
     public static function isLoggedIn(): bool
     {
-        return isset($_SESSION['user_id']) && is_int($_SESSION['user_id']);
+        return self::currentUser() !== null;
     }
 
     // Return the current user record without the password hash.
     public static function currentUser(): ?array
     {
-        if (!self::isLoggedIn()) {
-            return null;
-        }
+        $id = $_SESSION['user_id'] ?? null;
+        if (!is_int($id) || $id <= 0) return null;
+        if (self::$loadedUserId === $id) return self::$user;
 
         $pdo = PluginRegistry::getService('database');
         if (!$pdo) return null;
-
         $stmt = $pdo->prepare('SELECT id, email, created_at FROM users WHERE id = ?');
-        $stmt->execute([$_SESSION['user_id']]);
+        $stmt->execute([$id]);
         $user = $stmt->fetch();
-
-        return is_array($user) ? $user : null;
+        self::$loadedUserId = $id;
+        self::$user = is_array($user) ? $user : null;
+        if (self::$user === null) unset($_SESSION['user_id']);
+        return self::$user;
     }
 
     // Check email and password, then store the user id in the session.
@@ -77,6 +79,8 @@ final class Auth
 
         // Refresh the session id after login.
         session_regenerate_id(true);
+        self::$loadedUserId = null;
+        self::$user = null;
         $_SESSION['user_id'] = (int) $user['id'];
 
         return ['ok' => true];
@@ -119,6 +123,8 @@ final class Auth
         // Log the user in right away.
         $userId = (int) $pdo->lastInsertId();
         session_regenerate_id(true);
+        self::$loadedUserId = null;
+        self::$user = null;
         $_SESSION['user_id'] = $userId;
 
         // Let other plugins react to the new user.
@@ -295,26 +301,14 @@ final class Auth
 
         $stmt = $pdo->prepare('DELETE FROM users WHERE id = ?');
         $stmt->execute([$_SESSION['user_id']]);
+        self::logout();
     }
 
-    // Clear the session and log the user out.
+    // Clear member authentication while preserving the admin login and CSRF token.
     public static function logout(): void
     {
-        $_SESSION = [];
-
-        if (ini_get('session.use_cookies')) {
-            $params = session_get_cookie_params();
-            setcookie(
-                session_name(),
-                '',
-                time() - 42000,
-                $params['path'],
-                $params['domain'],
-                $params['secure'],
-                $params['httponly']
-            );
-        }
-
-        session_destroy();
+        unset($_SESSION['user_id']);
+        self::$loadedUserId = null;
+        self::$user = null;
     }
 }
