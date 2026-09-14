@@ -28,7 +28,7 @@ final class Plugin
     /** @var array<int, array> Custom markdown tags registered by plugins */
     private static array $customTags = [];
 
-    /** @var array<string, array{handler: callable, method: string}> Plugin API actions */
+    /** @var array<string, array{handler: callable, method: string, roles: string[]}> Plugin API actions */
     private static array $apiActions = [];
 
     /** @var array<int, array{slug: string, label: string, file: string}> Plugin sub-tabs for the Advanced page */

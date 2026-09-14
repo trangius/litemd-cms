@@ -105,21 +105,6 @@ final class MenuRendererTest extends TestCase
         $this->assertStringContainsString('ancestor-active', $html);
     }
 
-    // ----------------------------------------------------------------------------
-    // Items flagged 'locked' (set by plugins via the menu_items filter, e.g.
-    // the users plugin for member-only pages) should display a lock icon SVG.
-    // ----------------------------------------------------------------------------
-    public function test_renderHeaderMenu_adds_lock_icon_for_locked_item(): void
-    {
-        $items = [
-            $this->makeItem(['title' => 'Members', 'locked' => true]),
-        ];
-
-        $html = MenuRenderer::renderHeaderMenu($items);
-
-        $this->assertStringContainsString('member-lock-icon', $html);
-    }
-
     public function test_renderHeaderMenu_escapes_html_in_titles(): void
     {
         $items = [
@@ -220,77 +205,6 @@ final class MenuRendererTest extends TestCase
         $html = MenuRenderer::renderTreeMenu($items);
 
         $this->assertStringNotContainsString('tree-toggle-btn', $html);
-    }
-
-    // ========================================================================
-    // titleWithLock() — tested indirectly via rendered output
-    // ========================================================================
-
-    // ----------------------------------------------------------------------------
-    // A non-member item should not contain the lock icon SVG.
-    // ----------------------------------------------------------------------------
-    public function test_titleWithLock_no_icon_for_regular_item(): void
-    {
-        $items = [
-            $this->makeItem(['title' => 'Public Page', 'memberOnly' => false]),
-        ];
-
-        $html = MenuRenderer::renderHeaderMenu($items);
-
-        $this->assertStringNotContainsString('member-lock-icon', $html);
-        $this->assertStringContainsString('Public Page', $html);
-    }
-
-    // ----------------------------------------------------------------------------
-    // A member-only item should contain the lock icon SVG before the title text.
-    // ----------------------------------------------------------------------------
-    public function test_titleWithLock_adds_icon_for_locked_item(): void
-    {
-        $items = [
-            $this->makeItem(['title' => 'Members Area', 'locked' => true]),
-        ];
-
-        $html = MenuRenderer::renderHeaderMenu($items);
-
-        $this->assertStringContainsString('member-lock-icon', $html);
-        $this->assertStringContainsString('Members Area', $html);
-    }
-
-    // ----------------------------------------------------------------------------
-    // The lock icon should also appear in tree menu rendering for locked items.
-    // ----------------------------------------------------------------------------
-    public function test_titleWithLock_in_tree_menu(): void
-    {
-        $items = [
-            $this->makeItem(['title' => 'Private', 'locked' => true]),
-        ];
-
-        $html = MenuRenderer::renderTreeMenu($items);
-
-        $this->assertStringContainsString('member-lock-icon', $html);
-        $this->assertStringContainsString('Private', $html);
-    }
-
-    // ----------------------------------------------------------------------------
-    // Locked child items inside a dropdown should also show the lock icon.
-    // ----------------------------------------------------------------------------
-    public function test_titleWithLock_on_child_in_dropdown(): void
-    {
-        $items = [
-            $this->makeItem([
-                'title' => 'Parent',
-                'children' => [
-                    $this->makeItem(['title' => 'Locked Child', 'locked' => true]),
-                    $this->makeItem(['title' => 'Open Child', 'locked' => false]),
-                ],
-            ]),
-        ];
-
-        $html = MenuRenderer::renderHeaderMenu($items);
-
-        // Only one lock icon should appear (for the locked child)
-        $this->assertSame(1, substr_count($html, 'member-lock-icon'));
-        $this->assertStringContainsString('Locked Child', $html);
     }
 
     // ========================================================================

@@ -31,6 +31,8 @@ require dirname(__DIR__, 3) . '/core/includes/header.php';
              JS in assets/js/navigation.js attaches handlers correctly. -->
         <div class="console-sidebar-controls">
 
+<?php \LiteMD\Plugin::renderSlot('header-actions', ['isLoggedIn' => $isLoggedIn ?? false, 'currentUser' => $currentUser ?? null]); ?>
+
             <!-- User account button (rendered by the Users plugin via slot) -->
 <?php \LiteMD\Plugin::renderSlot('user-menu', ['isLoggedIn' => $isLoggedIn ?? false, 'currentUser' => $currentUser ?? null]); ?>
 

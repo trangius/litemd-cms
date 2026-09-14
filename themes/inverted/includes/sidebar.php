@@ -40,11 +40,11 @@ $renderLevel = function (array $items, int $depth = 0) use (&$renderLevel): stri
             $classes[] = 'is-ancestor';
         }
 
-        $title = htmlspecialchars($item['title'] ?? '', ENT_QUOTES, 'UTF-8');
+        $title = \LiteMD\MenuRenderer::renderLabel($item);
         $url = htmlspecialchars($item['url'] ?? '#', ENT_QUOTES, 'UTF-8');
 
         $html .= '<li class="' . implode(' ', $classes) . '">';
-        $html .= '<a href="' . $url . '">';
+        $html .= '<a href="' . $url . '"' . (!empty($item['isActive']) ? ' aria-current="page"' : '') . '>';
         $html .= '<span class="console-topbar-label">' . $title . '</span>';
 
         // Arrow glyph: downward chevron for the top row, rightward for deeper
@@ -70,4 +70,5 @@ $renderLevel = function (array $items, int $depth = 0) use (&$renderLevel): stri
 <!-- Console theme: horizontal sub-menu top bar, full tree with cascading dropdowns -->
 <nav class="console-topbar" aria-label="Section navigation">
     <?= $renderLevel($activeSidebarMenu) ?>
+    <?php \LiteMD\Plugin::renderSlot('sidebar-extras'); ?>
 </nav>

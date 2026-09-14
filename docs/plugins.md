@@ -166,4 +166,27 @@ in the superadmin plugin list. Call it from `setup()` too if a fresh install
 needs the same schema. Existing Users installations can run this action to add
 any missing password-reset columns. Each column is checked independently so a
 partially completed upgrade can be retried. Uninstall is refused while installed
-plugins depend on the target; failed cleanup remains installed for retry.
+plugins depend on the target; cleanup exceptions leave the plugin installed for retry.
+
+## Menu labels and media references
+
+Themes should render menu text with `MenuRenderer::renderLabel($item)`. It escapes
+ordinary text, then runs the `menu_label` filter with `['item' => $item]` as
+context. Plugins may return trusted HTML decorations around the escaped label.
+Users supplies its own lock markup and stylesheet through this hook.
+Preserve `header-actions` and `sidebar-extras` in every visible theme layout;
+responsive layouts may render a slot more than once.
+
+Plugins with media references in their own storage can register these filters:
+
+- `media_references`: receives an array of referring paths and context containing
+  `contentDir`, `subdir`, and `path`. Append plugin data paths that use the file.
+  Both the deletion check and the actual deletion consult this filter.
+- `media_references_update`: receives updated paths and context containing
+  `contentDir`, `subdir`, `from`, `to`, and `prefix`. Update your references after
+  a media rename/move and append the changed data paths. `prefix: true` means a
+  whole folder moved; match its trailing slash, not similarly named siblings.
+
+Always use the supplied `contentDir`; the admin updates staging, leaving the
+published snapshot unchanged until the next publish. Gallery implements both
+filters and records previous JSON versions before rewriting them.

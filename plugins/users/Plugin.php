@@ -102,10 +102,11 @@ class Plugin
         PluginRegistry::addFilter('page_render', [self::class, 'filterMembersOnly']);
 
         // Tag menu items pointing at member-only pages with locked=true when
-        // the visitor is anonymous, so the renderer prepends a lock icon. The
+        // the visitor is anonymous, so our label filter prepends a lock icon. The
         // generic 'locked' flag means other plugins could decorate items the
         // same way for their own gating concepts.
         PluginRegistry::addFilter('menu_items', [self::class, 'filterMenuItems']);
+        PluginRegistry::addFilter('menu_label', [self::class, 'decorateMenuLabel']);
 
         // Load the public auth assets.
         PluginRegistry::addAsset('css', $base . '/plugins/users/assets/users.css');
@@ -282,7 +283,7 @@ class Plugin
     // menu_items filter callback. When the visitor is logged in, do nothing —
     // members see no locks. Otherwise walk the tree and set $item['locked']
     // for any item whose linked .md file declares "member: yes" in front
-    // matter; the core menu renderer reads that flag to prepend a lock icon.
+    // matter; our menu_label filter turns that flag into a lock icon.
     // ----------------------------------------------------------------------------
     public static function filterMenuItems(array $items, array $ctx): array
     {
@@ -319,6 +320,12 @@ class Plugin
                 self::markLockedRecursive($item['children'], $contentDir);
             }
         }
+    }
+
+    public static function decorateMenuLabel(string $label, array $ctx): string
+    {
+        if (empty($ctx['item']['locked'])) return $label;
+        return '<svg class="member-lock-icon" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4" fill="none" stroke="currentColor" stroke-width="2"/></svg>' . ' ' . $label;
     }
 
     // Return all members for the admin table.

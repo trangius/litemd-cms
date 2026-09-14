@@ -79,6 +79,9 @@ class Plugin
             'description' => 'Create and manage image galleries.',
         ]);
 
+        PluginRegistry::addFilter('media_references', [self::class, 'mediaReferences']);
+        PluginRegistry::addFilter('media_references_update', [self::class, 'updateMediaReferences']);
+
         // Add the gallery API actions.
         PluginRegistry::addApiAction('gallery-list', [self::class, 'apiList'], 'GET');
         PluginRegistry::addApiAction('gallery-get', [self::class, 'apiGet'], 'GET');
@@ -201,24 +204,24 @@ class Plugin
 
     // Return the galleries folder path. Context-dependent: the admin reads and
     // writes the staging tree; the live site reads the published snapshot.
-    private static function galleryDir(): string
+    private static function galleryDir(?string $contentDir = null): string
     {
-        return \LiteMD\Content::current() . '/galleries';
+        return ($contentDir ?? \LiteMD\Content::current()) . '/galleries';
     }
 
     // All entry points share slug validation; never follow plugin data symlinks.
-    private static function galleryPath(string $slug): ?string
+    private static function galleryPath(string $slug, ?string $contentDir = null): ?string
     {
         if (!preg_match('/\A[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}\z/', $slug)) return null;
-        $dir = self::galleryDir();
+        $dir = self::galleryDir($contentDir);
         $file = $dir . '/' . $slug . '.json';
         return is_link($dir) || is_link($file) ? null : $file;
     }
 
     // Load one gallery JSON file.
-    private static function loadGallery(string $slug): ?array
+    private static function loadGallery(string $slug, ?string $contentDir = null): ?array
     {
-        $file = self::galleryPath($slug);
+        $file = self::galleryPath($slug, $contentDir);
         if ($file === null || !is_file($file)) return null;
 
         $json = file_get_contents($file);
@@ -229,29 +232,79 @@ class Plugin
     }
 
     // Save one gallery as JSON.
-    private static function saveGallery(string $slug, array $data): bool
+    private static function saveGallery(string $slug, array $data, ?string $contentDir = null): bool
     {
-        $file = self::galleryPath($slug);
+        $file = self::galleryPath($slug, $contentDir);
         if ($file === null) return false;
-        $dir = self::galleryDir();
+        $dir = self::galleryDir($contentDir);
         if (!is_dir($dir) && !mkdir($dir, 0775, true)) return false;
 
         $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         return write_atomic($file, $json);
     }
 
+    private static function readGalleries(?string $contentDir = null): iterable
+    {
+        $dir = self::galleryDir($contentDir);
+        if (is_link($dir)) return;
+        foreach (glob($dir . '/*.json') ?: [] as $file) {
+            $slug = basename($file, '.json');
+            $data = self::loadGallery($slug, $contentDir);
+            if ($data !== null) yield $slug => $data;
+        }
+    }
+
+    private static function sourcePath(string $src): string
+    {
+        $path = ltrim($src, '/');
+        return str_starts_with($path, 'content/') ? substr($path, 8) : $path;
+    }
+
+    public static function mediaReferences(array $references, array $ctx): array
+    {
+        $path = $ctx['subdir'] . '/' . $ctx['path'];
+        foreach (self::readGalleries($ctx['contentDir']) as $slug => $gallery) {
+            foreach ($gallery['images'] ?? [] as $image) {
+                if (self::sourcePath($image['src'] ?? '') === $path) {
+                    $references[] = 'galleries/' . $slug . '.json';
+                    break;
+                }
+            }
+        }
+        return array_values(array_unique($references));
+    }
+
+    public static function updateMediaReferences(array $updated, array $ctx): array
+    {
+        $oldPath = $ctx['subdir'] . '/' . $ctx['from'] . ($ctx['prefix'] ? '/' : '');
+        $newPath = $ctx['subdir'] . '/' . $ctx['to'] . ($ctx['prefix'] ? '/' : '');
+        foreach (self::readGalleries($ctx['contentDir']) as $slug => $gallery) {
+            $changed = false;
+            foreach ($gallery['images'] ?? [] as $index => $image) {
+                $src = $image['src'] ?? '';
+                $path = self::sourcePath($src);
+                if ($ctx['prefix'] ? str_starts_with($path, $oldPath) : $path === $oldPath) {
+                    $leading = substr($src, 0, strlen($src) - strlen($path));
+                    $gallery['images'][$index]['src'] = $leading . $newPath . substr($path, strlen($oldPath));
+                    $changed = true;
+                }
+            }
+            if (!$changed) continue;
+            $relative = 'galleries/' . $slug . '.json';
+            $file = self::galleryPath($slug, $ctx['contentDir']);
+            if (history_record($file, $relative) === null || !self::saveGallery($slug, $gallery, $ctx['contentDir'])) {
+                editor_error_response('Could not update references in ' . $relative, 500);
+            }
+            $updated[] = $relative;
+        }
+        return array_values(array_unique($updated));
+    }
+
     // List all gallery files.
     private static function listGalleries(): array
     {
-        $dir = self::galleryDir();
-        if (!is_dir($dir)) return [];
-
         $galleries = [];
-        foreach (glob($dir . '/*.json') as $file) {
-            $slug = basename($file, '.json');
-            $data = self::loadGallery($slug);
-            if ($data === null) continue;
-
+        foreach (self::readGalleries() as $slug => $data) {
             $galleries[] = [
                 'slug'       => $slug,
                 'imageCount' => count($data['images'] ?? []),

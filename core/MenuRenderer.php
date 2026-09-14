@@ -6,8 +6,6 @@ namespace LiteMD;
 
 final class MenuRenderer
 {
-    private static string $lockIcon = '<svg class="member-lock-icon" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
-
     // ----------------------------------------------------------------------------
     // Escape a string for safe HTML output using UTF-8 and ENT_QUOTES.
     // ----------------------------------------------------------------------------
@@ -16,23 +14,15 @@ final class MenuRenderer
         return htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
     }
 
-    // ----------------------------------------------------------------------------
-    // Append a lock icon to the title if the menu item is flagged as locked.
-    // Plugins set $item['locked'] via the 'menu_items' filter — core does not
-    // know the gating concept (membership, paywall, role, etc.), it just
-    // renders the lock when the flag is present.
-    // ----------------------------------------------------------------------------
-    private static function titleWithLock(string $title, array $item): string
+    // Plugins receive an escaped label and can prepend/append trusted markup.
+    public static function renderLabel(array $item): string
     {
-        if (!empty($item['locked'])) {
-            return self::$lockIcon . ' ' . $title;
-        }
-        return $title;
+        return Plugin::applyFilters('menu_label', self::esc($item['title'] ?? ''), ['item' => $item]);
     }
 
     // ----------------------------------------------------------------------------
-    // Render a menu item's anchor tag: escaped URL and title (with lock icon
-    // when flagged), the active class, aria-current on the active page, plus
+    // Render a menu item's anchor tag: escaped URL, decorated label, active
+    // class, aria-current on the active page, plus
     // an optional extra class and extra attributes (used by sidebar triggers).
     // Shared by the header and tree renderers so the link markup never drifts.
     // ----------------------------------------------------------------------------
@@ -44,7 +34,7 @@ final class MenuRenderer
         if ($extraClass !== '' && !str_contains($linkClass, $extraClass)) {
             $linkClass .= ' ' . $extraClass;
         }
-        $title = self::titleWithLock(self::esc($item['title']), $item);
+        $title = self::renderLabel($item);
         $url = self::esc($item['url'] ?? '#');
         $ariaCurrent = !empty($item['isActive']) ? ' aria-current="page"' : '';
         return '<a href="' . $url . '" class="' . $linkClass . '"' . $ariaCurrent . $extraAttributes . '>' . $title . '</a>';
@@ -56,13 +46,7 @@ final class MenuRenderer
     // ----------------------------------------------------------------------------
     private static function renderChildLink(array $child): string
     {
-        $childClass = 'nav-link';
-        if (!empty($child['isActive'])) {
-            $childClass .= ' active';
-        }
-        $title = self::titleWithLock(self::esc($child['title']), $child);
-        $url = self::esc($child['url'] ?? '#');
-        return '<a href="' . $url . '" class="' . $childClass . '">' . $title . '</a>';
+        return self::renderAnchor($child, 'nav-link');
     }
 
     // ----------------------------------------------------------------------------

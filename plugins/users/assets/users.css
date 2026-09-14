@@ -206,3 +206,14 @@ body.theme-dark .auth-dropdown {
 .auth-remove-btn:hover {
     background-color: #fef3f2;
 }
+
+/* ===================================
+   Member Lock Icon
+   =================================== */
+.member-lock-icon {
+    display: inline-block;
+    vertical-align: middle;
+    margin-right: 0.3rem;
+    opacity: 0.5;
+    flex-shrink: 0;
+}

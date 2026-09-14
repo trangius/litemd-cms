@@ -634,6 +634,10 @@ function editor_delete_media_file(string $contentDir, string $subdir, string $pa
     if ($fullPath === false || !is_file($fullPath) || strpos($fullPath, realpath($baseDir)) !== 0) {
         editor_error_response('File not found.', 404, $ctx);
     }
+    $references = editor_check_media_references($contentDir, $subdir, ltrim($path, '/'));
+    if ($references !== []) {
+        editor_error_response('File is used in: ' . implode(', ', $references) . '. Remove references first.', 409, $ctx);
+    }
     // Record the file in the version store before deleting, so it shows up
     // in the trash (Deleted files) and stays recoverable
     if (history_record($fullPath, $subdir . '/' . ltrim($path, '/'), 'delete') === null) {
@@ -788,18 +792,7 @@ function editor_rewrite_page_references(string $contentDir, array $search, array
 // ----------------------------------------------------------------------------
 function editor_update_media_references(string $contentDir, string $subdir, string $oldRelative, string $newRelative): array
 {
-    // Build the path variants to search for:
-    // 1. "images/old/path/file.webp" (relative from content root)
-    // 2. "/content/images/old/path/file.webp" (absolute with /content/ prefix)
-    // Absolute variant first so the relative pass doesn't double-rewrite it.
-    $oldPathRelative = $subdir . '/' . $oldRelative;
-    $newPathRelative = $subdir . '/' . $newRelative;
-
-    return editor_rewrite_page_references(
-        $contentDir,
-        ['/content/' . $oldPathRelative, $oldPathRelative],
-        ['/content/' . $newPathRelative, $newPathRelative]
-    );
+    return editor_update_media_reference_paths($contentDir, $subdir, $oldRelative, $newRelative, false);
 }
 
 // ----------------------------------------------------------------------------
@@ -827,7 +820,9 @@ function editor_check_media_references(string $contentDir, string $subdir, strin
         }
     }
 
-    return $referencingPages;
+    return \LiteMD\Plugin::applyFilters('media_references', $referencingPages, [
+        'contentDir' => $contentDir, 'subdir' => $subdir, 'path' => $path,
+    ]);
 }
 
 // ----------------------------------------------------------------------------
@@ -1157,17 +1152,21 @@ function editor_duplicate_file(string $contentDir, string $subdir, string $path)
 // ----------------------------------------------------------------------------
 function editor_update_media_reference_prefix(string $contentDir, string $subdir, string $oldFolder, string $newFolder): array
 {
-    // Trailing slash so only paths inside the folder match, not the folder
-    // name as a prefix of another. Absolute variant first so the relative
-    // pass doesn't double-rewrite it.
-    $oldPathRelative = $subdir . '/' . $oldFolder . '/';
-    $newPathRelative = $subdir . '/' . $newFolder . '/';
+    return editor_update_media_reference_paths($contentDir, $subdir, $oldFolder, $newFolder, true);
+}
 
-    return editor_rewrite_page_references(
-        $contentDir,
-        ['/content/' . $oldPathRelative, $oldPathRelative],
-        ['/content/' . $newPathRelative, $newPathRelative]
-    );
+// Rewrite core page references, then let plugins update their own data formats.
+function editor_update_media_reference_paths(string $contentDir, string $subdir, string $from, string $to, bool $prefix): array
+{
+    $suffix = $prefix ? '/' : '';
+    $oldPath = $subdir . '/' . $from . $suffix;
+    $newPath = $subdir . '/' . $to . $suffix;
+    $updated = editor_rewrite_page_references($contentDir,
+        ['/content/' . $oldPath, $oldPath], ['/content/' . $newPath, $newPath]);
+    return \LiteMD\Plugin::applyFilters('media_references_update', $updated, [
+        'contentDir' => $contentDir, 'subdir' => $subdir,
+        'from' => $from, 'to' => $to, 'prefix' => $prefix,
+    ]);
 }
 
 // ----------------------------------------------------------------------------
