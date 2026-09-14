@@ -131,8 +131,8 @@ class Plugin
             'label' => 'Users',
             'file'  => __DIR__ . '/admin/settings.php',
         ]);
-        PluginRegistry::addApiAction('users-smtp-save', [self::class, 'apiSmtpSave'], 'POST');
-        PluginRegistry::addApiAction('users-smtp-test', [self::class, 'apiSmtpTest'], 'POST');
+        PluginRegistry::addApiAction('users-smtp-save', [self::class, 'apiSmtpSave'], 'POST', ['admin', 'superadmin']);
+        PluginRegistry::addApiAction('users-smtp-test', [self::class, 'apiSmtpTest'], 'POST', ['admin', 'superadmin']);
     }
 
     // Handle POST requests to /auth.

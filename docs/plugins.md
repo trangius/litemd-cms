@@ -123,7 +123,7 @@ The install button is grayed out until all requirements are met. Version checkin
 Plugins store settings in `config.php` under `plugins.<slug>`. Read them with:
 
 ```php
-$config = \LiteMD\Config::getPluginConfig('my-plugin');
+$config = \LiteMD\ConfigLoader::getPluginConfig('my-plugin');
 $apiKey = $config['api_key'] ?? '';
 ```
 
@@ -137,3 +137,11 @@ git clone https://github.com/you/litemd-my-plugin my-plugin
 ```
 
 Then click Install in Admin > Advanced > Plugins.
+
+## Admin API permissions
+
+`Plugin::addApiAction($action, $handler, $method, $roles)` accepts an explicit
+role list. The default permits authenticated editors, admins, and superadmins.
+Use `['admin', 'superadmin']` for settings and `['superadmin']` for destructive
+administration. Core checks roles before calling the handler; POST actions also
+require a CSRF token. Plugin installation and removal require superadmin access.

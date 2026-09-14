@@ -99,9 +99,14 @@ final class Plugin
     // name is matched in admin/api.php, and the handler runs with admin auth
     // and CSRF already checked.
     // ----------------------------------------------------------------------------
-    public static function addApiAction(string $action, callable $handler, string $method = 'GET'): void
+    public static function addApiAction(string $action, callable $handler, string $method = 'GET', array $roles = ['editor', 'admin', 'superadmin']): void
     {
-        self::$apiActions[$action] = ['handler' => $handler, 'method' => $method];
+        self::$apiActions[$action] = ['handler' => $handler, 'method' => $method, 'roles' => $roles];
+    }
+
+    public static function apiActionAllowed(string $action, string $role): bool
+    {
+        return isset(self::$apiActions[$action]) && in_array($role, self::$apiActions[$action]['roles'], true);
     }
 
     // ----------------------------------------------------------------------------
@@ -207,7 +212,7 @@ final class Plugin
     // Try to run a plugin API action. Returns true if the action was handled.
     // Called from admin/api.php as a fallback after core actions.
     // ----------------------------------------------------------------------------
-    public static function dispatchApiAction(string $action, string $method, array $payload = []): bool
+    public static function dispatchApiAction(string $action, string $method, array $payload = [], string $role = ''): bool
     {
         if (!isset(self::$apiActions[$action])) {
             return false;
@@ -215,6 +220,9 @@ final class Plugin
         $entry = self::$apiActions[$action];
         if ($entry['method'] !== $method) {
             return false;
+        }
+        if (!self::apiActionAllowed($action, $role)) {
+            Http::jsonResponse(['ok' => false, 'error' => 'Access denied.'], 403);
         }
         call_user_func($entry['handler'], $payload);
         return true;

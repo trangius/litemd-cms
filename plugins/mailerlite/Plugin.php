@@ -45,7 +45,7 @@ class Plugin
         }
 
         // Save the settings into config.php.
-        self::saveSettings($apiKey, $contactEmail);
+        self::saveSettings($apiKey, $contactEmail, trim((string) ($data['webhook_secret'] ?? '')));
 
         // Add the newsletter column to users.
         $pdo = PluginRegistry::getService('database');
@@ -138,7 +138,7 @@ class Plugin
         ]);
 
         // Add the settings save action.
-        PluginRegistry::addApiAction('mailerlite-settings-save', [self::class, 'apiSaveSettings'], 'POST');
+        PluginRegistry::addApiAction('mailerlite-settings-save', [self::class, 'apiSaveSettings'], 'POST', ['admin', 'superadmin']);
     }
 
     // Save settings from the admin panel.
@@ -159,7 +159,7 @@ class Plugin
         }
 
         // Update the stored settings.
-        self::saveSettings($apiKey, $contactEmail);
+        self::saveSettings($apiKey, $contactEmail, trim((string) ($payload['webhook_secret'] ?? '')));
 
         editor_json_response(['ok' => true]);
     }
@@ -347,25 +347,24 @@ class Plugin
     // ----------------------------------------------------------------------------
     public static function handleWebhook(): void
     {
+        if (strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+            Http::jsonResponse(['ok' => false, 'error' => 'Method not allowed.'], 405);
+        }
         $raw = (string) file_get_contents('php://input');
-
-        // Debug log — write the raw webhook payload to a file so we can
-        // inspect exactly what MailerLite sends
-        $logFile = dirname(__DIR__, 2) . '/webhook-debug.log';
-        file_put_contents($logFile, date('[Y-m-d H:i:s] ') . $raw . "\n", FILE_APPEND);
+        $secret = (string) (ConfigLoader::getPluginConfig('mailerlite')['webhook_secret'] ?? '');
+        if (!self::verifyWebhook($raw, (string) ($_SERVER['HTTP_SIGNATURE'] ?? ''), $secret)) {
+            Http::jsonResponse(['ok' => false, 'error' => 'Invalid webhook signature.'], 403);
+        }
 
         $payload = json_decode($raw, true);
         if (!is_array($payload)) {
             Http::jsonResponse(['ok' => false, 'error' => 'Invalid payload.'], 400);
         }
 
-        // MailerLite webhook payload is a flat subscriber object with an
-        // "event" field: { "email": "...", "event": "subscriber.unsubscribed", ... }
         $email = (string) ($payload['email'] ?? '');
-        $event = (string) ($payload['event'] ?? '');
-
-        if ($email === '') {
-            Http::jsonResponse(['ok' => true, 'message' => 'No email in payload.']);
+        $subscribed = self::webhookSubscription($payload);
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || $subscribed === null) {
+            Http::jsonResponse(['ok' => true, 'message' => 'Event ignored.']);
         }
 
         $pdo = PluginRegistry::getService('database');
@@ -374,11 +373,27 @@ class Plugin
         }
 
         // Update local column based on event type
-        $subscribed = str_contains($event, 'subscribed') && !str_contains($event, 'unsubscribed') ? 1 : 0;
         $stmt = $pdo->prepare('UPDATE users SET newsletter = ? WHERE email = ?');
         $stmt->execute([$subscribed, $email]);
 
         Http::jsonResponse(['ok' => true]);
+    }
+
+    // MailerLite signs the exact request bytes with the webhook signing secret.
+    // https://developers.mailerlite.com/api/webhooks#security
+    public static function verifyWebhook(string $raw, string $signature, string $secret): bool
+    {
+        return $secret !== '' && hash_equals(hash_hmac('sha256', $raw, $secret), $signature);
+    }
+
+    public static function webhookSubscription(array $payload): ?int
+    {
+        $event = $payload['event'] ?? '';
+        if ($event === 'subscriber.unsubscribed') return 0;
+        if (!in_array($event, ['subscriber.created', 'subscriber.updated'], true)) return null;
+        $status = $payload['status'] ?? '';
+        if ($status === 'active') return 1;
+        return in_array($status, ['unsubscribed', 'bounced', 'junk', 'unconfirmed'], true) ? 0 : null;
     }
 
     // ========================================================================
@@ -523,15 +538,16 @@ class Plugin
     // store, writes atomically, and logs). Only runs in admin API context,
     // where save_config is always loaded. Shared by setup() and apiSaveSettings().
     // ----------------------------------------------------------------------------
-    private static function saveSettings(string $apiKey, string $contactEmail): void
+    private static function saveSettings(string $apiKey, string $contactEmail, string $webhookSecret): void
     {
-        save_config(function (array &$config) use ($apiKey, $contactEmail) {
+        save_config(function (array &$config) use ($apiKey, $contactEmail, $webhookSecret) {
             if (!isset($config['plugins'])) {
                 $config['plugins'] = [];
             }
             $config['plugins']['mailerlite'] = [
                 'api_key' => $apiKey,
                 'contact_email' => $contactEmail,
+                'webhook_secret' => $webhookSecret,
             ];
         }, 'Saved MailerLite settings');
     }

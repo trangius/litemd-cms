@@ -128,7 +128,7 @@ class Plugin
     public static function apiGet(array $payload = []): void
     {
         $slug = (string) ($_GET['slug'] ?? '');
-        if ($slug === '') {
+        if (self::galleryPath($slug) === null) {
             editor_error_response('Missing gallery slug.', 400);
             return;
         }
@@ -146,7 +146,7 @@ class Plugin
     public static function apiSave(array $payload = []): void
     {
         $slug = trim((string) ($payload['slug'] ?? ''));
-        if ($slug === '') {
+        if (self::galleryPath($slug) === null) {
             editor_error_response('Gallery identifier is required.', 400);
             return;
         }
@@ -183,13 +183,13 @@ class Plugin
     public static function apiDelete(array $payload = []): void
     {
         $slug = trim((string) ($payload['slug'] ?? ''));
-        if ($slug === '') {
+        if (self::galleryPath($slug) === null) {
             editor_error_response('Missing gallery slug.', 400);
             return;
         }
 
-        $file = self::galleryDir() . '/' . $slug . '.json';
-        if (!is_file($file)) {
+        $file = self::galleryPath($slug);
+        if ($file === null || !is_file($file)) {
             editor_error_response('Gallery not found.', 404);
             return;
         }
@@ -206,11 +206,20 @@ class Plugin
         return \LiteMD\Content::current() . '/galleries';
     }
 
+    // All entry points share slug validation; never follow plugin data symlinks.
+    private static function galleryPath(string $slug): ?string
+    {
+        if (!preg_match('/\A[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}\z/', $slug)) return null;
+        $dir = self::galleryDir();
+        $file = $dir . '/' . $slug . '.json';
+        return is_link($dir) || is_link($file) ? null : $file;
+    }
+
     // Load one gallery JSON file.
     private static function loadGallery(string $slug): ?array
     {
-        $file = self::galleryDir() . '/' . $slug . '.json';
-        if (!is_file($file)) return null;
+        $file = self::galleryPath($slug);
+        if ($file === null || !is_file($file)) return null;
 
         $json = file_get_contents($file);
         if ($json === false) return null;
@@ -222,13 +231,12 @@ class Plugin
     // Save one gallery as JSON.
     private static function saveGallery(string $slug, array $data): bool
     {
+        $file = self::galleryPath($slug);
+        if ($file === null) return false;
         $dir = self::galleryDir();
-        if (!is_dir($dir)) {
-            mkdir($dir, 0775, true);
-        }
+        if (!is_dir($dir) && !mkdir($dir, 0775, true)) return false;
 
         $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        $file = $dir . '/' . $slug . '.json';
         return write_atomic($file, $json);
     }
 

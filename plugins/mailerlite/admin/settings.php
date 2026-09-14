@@ -27,6 +27,12 @@ $webhookUrl = rtrim(
                     <span class="advanced-hint">Shown to users who cannot re-subscribe automatically.</span>
                 </label>
 
+                <label class="advanced-field">
+                    <span class="advanced-label">Webhook signing secret</span>
+                    <input type="password" id="mailerlite-webhook-secret" class="advanced-input" value="<?= htmlspecialchars($mlConfig['webhook_secret'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                    <span class="advanced-hint">Copy the secret from your MailerLite webhook settings. Webhooks are rejected until this is set.</span>
+                </label>
+
                 <div class="advanced-field">
                     <span class="advanced-label">Webhook URL</span>
                     <div class="ml-webhook-row">
@@ -66,6 +72,7 @@ $webhookUrl = rtrim(
     saveBtn.addEventListener("click", function () {
         EditorUtils.apiPost("mailerlite-settings-save", {
             api_key: document.getElementById("mailerlite-api-key").value,
+            webhook_secret: document.getElementById("mailerlite-webhook-secret").value,
             contact_email: document.getElementById("mailerlite-contact-email").value,
             csrf: (window.EDITOR_CONFIG || {}).csrfToken || ""
         }).then(function () {

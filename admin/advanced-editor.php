@@ -36,7 +36,9 @@ $pageContent = function () use ($currentUserRole) {
             <div class="scroll-track">
                 <button class="advanced-tab is-active" data-tab="settings">Settings</button>
                 <button class="advanced-tab" data-tab="theme">Theme</button>
+<?php if ($currentUserRole === 'superadmin'): ?>
                 <button class="advanced-tab" data-tab="plugins">Plugins</button>
+<?php endif; ?>
 <?php if ($currentUserRole === 'superadmin'): ?>
                 <button class="advanced-tab" data-tab="admins">Admins</button>
 <?php endif; ?>

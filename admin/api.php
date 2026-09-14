@@ -877,6 +877,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
 
     // Install a plugin: check dependencies, run setup(), add to installed list
     if ($action === 'plugin-install') {
+        editor_require_role('superadmin');
         $slug = (string) ($payload['slug'] ?? '');
         if ($slug === '') {
             editor_error_response('Missing plugin slug.', 400, 'installing plugin');
@@ -943,6 +944,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
 
     // Return the list of cleanup actions a plugin would perform on uninstall
     if ($action === 'plugin-uninstall-manifest') {
+        editor_require_role('superadmin');
         $slug = (string) ($payload['slug'] ?? '');
         if ($slug === '') {
             editor_error_response('Missing plugin slug.', 400, 'getting uninstall manifest');
@@ -975,6 +977,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
 
     // Actually run the uninstall: execute all cleanup actions, remove from config
     if ($action === 'plugin-uninstall-execute') {
+        editor_require_role('superadmin');
         $slug = (string) ($payload['slug'] ?? '');
         if ($slug === '') {
             editor_error_response('Missing plugin slug.', 400, 'uninstalling plugin');
@@ -1017,7 +1020,7 @@ function handle_post_action(string $action, array $payload, string $contentDir):
     }
 
     // Let plugins handle the action if core doesn't recognize it
-    if (\LiteMD\Plugin::dispatchApiAction($action, 'POST', $payload)) return;
+    if (\LiteMD\Plugin::dispatchApiAction($action, 'POST', $payload, editor_current_user()['role'] ?? '')) return;
 
     editor_error_response('Unknown POST action: ' . $action, 400);
 }
@@ -1659,6 +1662,7 @@ function handle_get_action(string $action, string $contentDir): void
 
     // List all available plugins with install state and dependency info
     if ($action === 'plugin-list') {
+        editor_require_role('superadmin');
         \LiteMD\PluginLoader::loadInstalled();
         $plugins = \LiteMD\PluginLoader::scanAvailable();
         editor_json_response(['ok' => true, 'plugins' => $plugins]);
@@ -1666,7 +1670,7 @@ function handle_get_action(string $action, string $contentDir): void
     }
 
     // Let plugins handle the action if core doesn't recognize it
-    if (\LiteMD\Plugin::dispatchApiAction($action, 'GET')) return;
+    if (\LiteMD\Plugin::dispatchApiAction($action, 'GET', [], editor_current_user()['role'] ?? '')) return;
 
     editor_error_response('Unknown GET action: ' . $action, 400);
 }

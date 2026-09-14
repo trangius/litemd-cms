@@ -56,6 +56,9 @@
     # Block source files — markdown and menus must go through the front controller, never served raw
     RewriteRule \.(md|menu)$ - [F]
 
+    # Protect legacy debug logs left by earlier plugin versions.
+    RewriteRule \.log$ - [F,NC]
+
     # Block admin internals — bcrypt password hashes, log files
     RewriteRule ^admin/(admins\.htpasswd|logs/) - [F]
 

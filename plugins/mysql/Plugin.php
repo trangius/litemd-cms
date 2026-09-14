@@ -97,7 +97,7 @@ class Plugin
         ]);
 
         // Add the settings save action.
-        PluginRegistry::addApiAction('mysql-settings-save', [self::class, 'apiSaveSettings'], 'POST');
+        PluginRegistry::addApiAction('mysql-settings-save', [self::class, 'apiSaveSettings'], 'POST', ['admin', 'superadmin']);
     }
 
     // Save settings from the admin panel.
