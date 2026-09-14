@@ -321,6 +321,18 @@
                     // Actions
                     var tdActions = document.createElement("td");
                     if (p.installed) {
+                        if (p.can_upgrade) {
+                            var upgradeBtn = document.createElement("button");
+                            upgradeBtn.className = "advanced-btn advanced-btn-small plugin-action-btn";
+                            upgradeBtn.textContent = "Update database";
+                            upgradeBtn.addEventListener("click", function () {
+                                upgradeBtn.disabled = true;
+                                Utils.apiPost("plugin-upgrade", { slug: slug, csrf: config.csrfToken })
+                                    .then(function () { window.location.reload(); })
+                                    .catch(function (err) { upgradeBtn.disabled = false; alert(err.message); });
+                            });
+                            tdActions.appendChild(upgradeBtn);
+                        }
                         var unBtn = document.createElement("button");
                         unBtn.className = "advanced-btn advanced-btn-danger advanced-btn-small plugin-action-btn";
                         unBtn.textContent = "Uninstall";

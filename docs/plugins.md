@@ -153,3 +153,17 @@ share a site-specific, securely configured session in `content/.sessions/`.
 Only remove your own session keys on logout; never destroy the site's session.
 The session name replaces the legacy default cookie, so existing visitors and
 admins must sign in again after upgrading.
+
+## Startup and database upgrades
+
+`register()` must only register callbacks and assets. Do not connect to services,
+query databases, run migrations, or make network calls during registration.
+Installed prerequisites load first. Missing, incompatible, or circular
+dependencies leave the admin available for repair; public requests fail closed.
+
+An optional, idempotent `upgrade(): void` method appears as **Update database**
+in the superadmin plugin list. Call it from `setup()` too if a fresh install
+needs the same schema. Existing Users installations can run this action to add
+any missing password-reset columns. Each column is checked independently so a
+partially completed upgrade can be retried. Uninstall is refused while installed
+plugins depend on the target; failed cleanup remains installed for retry.

@@ -64,11 +64,22 @@ if ($stagingPreview) {
 // Load installed plugins — each plugin's register() runs here, populating
 // the slot, route, asset, admin page, and service registries
 PluginLoader::loadInstalled();
+if (PluginLoader::errors() !== []) {
+    http_response_code(503);
+    echo 'The site is temporarily unavailable. An administrator needs to check the plugin configuration.';
+    exit;
+}
 
 // Check authentication status via the auth plugin service (if installed)
-$auth = Plugin::getService('auth');
-$isLoggedIn = $auth ? $auth->isLoggedIn() : false;
-$currentUser = ($auth && $isLoggedIn) ? $auth->currentUser() : null;
+try {
+    $auth = Plugin::getService('auth');
+    $isLoggedIn = $auth ? $auth->isLoggedIn() : false;
+    $currentUser = ($auth && $isLoggedIn) ? $auth->currentUser() : null;
+} catch (\Throwable $e) {
+    http_response_code(503);
+    echo 'Authentication is temporarily unavailable.';
+    exit;
+}
 
 // The public site serves the published snapshot (content/public/), never the
 // staging tree the admin edits — content only arrives there via Publish.

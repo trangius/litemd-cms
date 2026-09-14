@@ -95,22 +95,6 @@ class Plugin
         // Remove /admin so asset URLs work on both sides.
         $base = BasePath::detect('/admin');
 
-        // Sync the newsletter status once per login session.
-        if (isset($_SESSION['user_id']) && is_int($_SESSION['user_id'])
-            && ($_SESSION['newsletter_synced'] ?? null) !== $_SESSION['user_id']) {
-
-            $pdo = PluginRegistry::getService('database');
-            if ($pdo) {
-                $stmt = $pdo->prepare('SELECT email FROM users WHERE id = ?');
-                $stmt->execute([$_SESSION['user_id']]);
-                $row = $stmt->fetch();
-                if ($row) {
-                    self::syncOnLogin($_SESSION['user_id'], $row['email']);
-                    $_SESSION['newsletter_synced'] = $_SESSION['user_id'];
-                }
-            }
-        }
-
         // Subscribe new users automatically.
         PluginRegistry::addToSlot('user-registered', [self::class, 'onUserRegistered']);
 
@@ -169,6 +153,11 @@ class Plugin
     {
         $currentUser = $ctx['currentUser'] ?? null;
         if (!$currentUser) return '';
+
+        if (($_SESSION['newsletter_synced'] ?? null) !== $currentUser['id']) {
+            self::syncOnLogin((int) $currentUser['id'], $currentUser['email']);
+            $_SESSION['newsletter_synced'] = $currentUser['id'];
+        }
 
         // Read the newsletter field directly from this plugin's column.
         $pdo = PluginRegistry::getService('database');

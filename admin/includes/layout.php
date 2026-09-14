@@ -82,6 +82,9 @@ $adminAsset = function (string $relPath): string {
 </head>
 <body>
     <div class="editor-shell">
+<?php foreach (\LiteMD\PluginLoader::errors() as $pluginSlug => $pluginError): ?>
+        <p class="editor-warning"><?= htmlspecialchars($pluginSlug . ': ' . $pluginError, ENT_QUOTES, 'UTF-8') ?></p>
+<?php endforeach; ?>
         <header class="editor-header">
             <div>
                 <h1><?= htmlspecialchars($pageTitle ?? \LiteMD\ConfigLoader::get('admin_title', 'LiteMD') . ' Editor', ENT_QUOTES, 'UTF-8') ?></h1>

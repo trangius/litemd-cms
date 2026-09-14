@@ -13,7 +13,6 @@ final class Auth
 {
     public const MIN_PASSWORD_LENGTH = 8;
 
-    private static bool $resetColumnsMigrated = false;
     private static ?array $user = null;
     private static ?int $loadedUserId = null;
 
@@ -173,16 +172,11 @@ final class Auth
     // Add the password-reset columns when they are missing.
     public static function ensureResetColumns(): void
     {
-        if (self::$resetColumnsMigrated) return;
-        self::$resetColumnsMigrated = true;
-
         $pdo = PluginRegistry::getService('database');
-        if (!$pdo) return;
-
-        $cols = $pdo->query('SHOW COLUMNS FROM users LIKE "reset_token"')->fetchAll();
-        if (empty($cols)) {
-            $pdo->exec('ALTER TABLE users ADD COLUMN reset_token VARCHAR(64) DEFAULT NULL');
-            $pdo->exec('ALTER TABLE users ADD COLUMN reset_token_expires_at DATETIME DEFAULT NULL');
+        if (!$pdo) throw new \RuntimeException('Database service not available.');
+        foreach (['reset_token' => 'VARCHAR(64)', 'reset_token_expires_at' => 'DATETIME'] as $column => $type) {
+            $cols = $pdo->query("SHOW COLUMNS FROM users LIKE '$column'")->fetchAll();
+            if ($cols === []) $pdo->exec("ALTER TABLE users ADD COLUMN $column $type DEFAULT NULL");
         }
     }
 

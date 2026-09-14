@@ -942,6 +942,25 @@ function handle_post_action(string $action, array $payload, string $contentDir):
         return;
     }
 
+    // Explicit, repeatable schema upgrades never run during request bootstrap.
+    if ($action === 'plugin-upgrade') {
+        editor_require_role('superadmin');
+        $slug = (string) ($payload['slug'] ?? '');
+        $class = editor_load_plugin_class($slug);
+        if ($class === null || !in_array($slug, \LiteMD\ConfigLoader::get('installed_plugins', []), true) || !method_exists($class, 'upgrade')) {
+            editor_error_response('Plugin cannot be upgraded.', 400);
+        }
+        $deps = \LiteMD\PluginLoader::checkDependencies($class::meta()['requires'] ?? [], \LiteMD\ConfigLoader::get('installed_plugins', []));
+        if (!$deps['met']) editor_error_response('Missing dependencies: ' . implode(', ', $deps['missing']), 409);
+        try {
+            $class::upgrade();
+        } catch (\Throwable $e) {
+            editor_error_response('Upgrade failed: ' . $e->getMessage(), 500);
+        }
+        editor_log('Upgraded plugin: ' . $slug);
+        editor_json_response(['ok' => true]);
+    }
+
     // Return the list of cleanup actions a plugin would perform on uninstall
     if ($action === 'plugin-uninstall-manifest') {
         editor_require_role('superadmin');
@@ -951,15 +970,10 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             return;
         }
 
-        $class = editor_load_plugin_class($slug);
-        if ($class === null) {
-            editor_error_response('Plugin not found: ' . $slug, 404, 'getting uninstall manifest for ' . $slug);
-            return;
-        }
+        $class = editor_plugin_uninstall_class($slug);
 
-        if (!class_exists($class) || !method_exists($class, 'uninstall')) {
+        if ($class === null || !method_exists($class, 'uninstall')) {
             editor_json_response(['ok' => true, 'actions' => []]);
-            return;
         }
 
         // Get cleanup actions, strip the execute callables (not JSON-safe)
@@ -984,21 +998,17 @@ function handle_post_action(string $action, array $payload, string $contentDir):
             return;
         }
 
-        $class = editor_load_plugin_class($slug);
-        if ($class === null) {
-            editor_error_response('Plugin not found: ' . $slug, 404, 'uninstalling plugin ' . $slug);
-            return;
-        }
+        $class = editor_plugin_uninstall_class($slug);
 
         // Run each cleanup action
-        if (class_exists($class) && method_exists($class, 'uninstall')) {
+        if ($class !== null && method_exists($class, 'uninstall')) {
             $actions = $class::uninstall();
             foreach ($actions as $a) {
                 if (isset($a['execute']) && is_callable($a['execute'])) {
                     try {
                         ($a['execute'])();
                     } catch (\Throwable $e) {
-                        editor_log('Plugin uninstall error (' . $slug . '): ' . $e->getMessage());
+                        editor_error_response('Cleanup failed: ' . $e->getMessage(), 500, 'uninstalling ' . $slug);
                     }
                 }
             }
@@ -1032,14 +1042,21 @@ function handle_post_action(string $action, array $payload, string $contentDir):
 // what they need (meta() for install, uninstall() for removal). Shared by the
 // plugin-install and plugin-uninstall actions.
 // ----------------------------------------------------------------------------
+function editor_plugin_uninstall_class(string $slug): ?string
+{
+    $dependents = \LiteMD\PluginLoader::dependents($slug);
+    if ($dependents !== []) {
+        editor_error_response('Uninstall dependent plugins first: ' . implode(', ', $dependents), 409);
+    }
+    if (!in_array($slug, \LiteMD\ConfigLoader::get('installed_plugins', []), true)) {
+        editor_error_response('Plugin is not installed.', 400);
+    }
+    return editor_load_plugin_class($slug);
+}
+
 function editor_load_plugin_class(string $slug): ?string
 {
-    $file = editor_project_root() . '/plugins/' . $slug . '/Plugin.php';
-    if (!is_file($file)) {
-        return null;
-    }
-    require_once $file;
-    return \LiteMD\PluginLoader::pluginClass($slug);
+    return \LiteMD\PluginLoader::loadClass($slug);
 }
 
 // ----------------------------------------------------------------------------

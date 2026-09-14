@@ -40,7 +40,14 @@ class Plugin
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )');
 
+        self::upgrade();
         return 'Users table created.';
+    }
+
+    public static function upgrade(): void
+    {
+        require_once __DIR__ . '/Auth.php';
+        Auth::ensureResetColumns();
     }
 
     // Return the uninstall actions.
@@ -67,9 +74,6 @@ class Plugin
 
         // Start the session so auth state is ready.
         Auth::start();
-
-        // Add reset columns when needed.
-        Auth::ensureResetColumns();
 
         // Remove /admin so asset URLs work on both sides.
         $base = BasePath::detect('/admin');
