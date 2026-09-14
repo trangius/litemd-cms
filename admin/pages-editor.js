@@ -211,7 +211,7 @@
         elements.togglePreviewButton.disabled = !hasFile;
         elements.togglePreviewButton.querySelector(".toggle-label").textContent = state.previewVisible ? "Hide Preview" : "Show Preview";
         elements.historyButton.disabled = !hasFile;
-        elements.saveButton.disabled = !hasFile || !state.dirty;
+        elements.saveButton.disabled = !hasFile || !state.dirty || !!(getActiveTab() && getActiveTab().saving);
     }
 
     // ----------------------------------------------------------------------------
@@ -690,10 +690,10 @@
         }
         return {
             path: path,
-            baseline: serverContent,
+            baseline: dirty ? (typeof draft.baseline === "string" ? draft.baseline : null) : serverContent,
             // sha1 of the server version this tab is based on; sent back on save
             // so the server can detect a conflict (see saveCurrent).
-            baseHash: serverHash || "",
+            baseHash: dirty ? (draft.baseHash || "unknown-draft-base") : (serverHash || ""),
             cmState: makeEditorState(content),
             dirty: dirty,
         };
@@ -917,58 +917,59 @@
     // Sends the tab's baseHash so the server can detect a mid-air collision; on a
     // 409 conflict we hand off to the resolution dialog instead of clobbering.
     // ----------------------------------------------------------------------------
+    function tabContent(tab) {
+        return getActiveTab() === tab ? elements.editorText.value : tab.cmState.doc.toString();
+    }
+
     async function saveCurrent() {
-        if (!state.currentPath) {
-            return;
-        }
         const savedTab = getActiveTab();
-        const savedPath = state.currentPath;
-        const savedContent = elements.editorText.value;
-        let response;
+        if (!savedTab || savedTab.saving) return;
+        const savedPath = savedTab.path;
+        const savedContent = tabContent(savedTab);
+        savedTab.saving = true;
+        updateEditorButtons();
+        let response, error;
         try {
             response = await apiPost("save", {
                 path: savedPath,
                 content: savedContent,
-                baseHash: savedTab ? savedTab.baseHash : "",
+                baseHash: savedTab.baseHash,
                 csrf: config.csrfToken || "",
             });
         } catch (err) {
-            // The file changed on the server since this tab loaded it — three-way
-            // merge it rather than silently overwriting (auto-applies when nothing
-            // overlaps; otherwise opens the resolver).
-            if (err && err.status === 409 && err.payload && err.payload.conflict) {
-                handleSaveConflict(savedTab, err.payload, savedContent);
+            error = err;
+        } finally {
+            savedTab.saving = false;
+            updateEditorButtons();
+        }
+        // A closed, moved, or replaced tab no longer owns this response.
+        if (findTab(savedPath) !== savedTab) return;
+        const latestContent = tabContent(savedTab);
+        if (error) {
+            if (error.status === 409 && error.payload && error.payload.conflict) {
+                handleSaveConflict(savedTab, error.payload, latestContent);
                 return;
             }
-            throw err;
+            throw error;
         }
-        setDirty(false);
-        updateEditorButtons();
-        // The content is now safely on the server, so drop the local draft and
-        // update the tab's baseline + base hash (used by draft comparison and the
-        // next conflict check).
-        clearDraft(savedPath);
-        if (savedTab) {
-            savedTab.baseline = savedContent;
-            if (response.contentHash) {
-                savedTab.baseHash = response.contentHash;
-            }
+        savedTab.baseline = savedContent;
+        savedTab.baseHash = response.contentHash || savedTab.baseHash;
+        savedTab.dirty = latestContent !== savedContent;
+        if (savedTab.dirty) {
+            writeDraft(savedPath, latestContent);
+        } else {
+            clearDraft(savedPath);
         }
-        if (response.unchanged) {
-            return;
+        if (getActiveTab() === savedTab) {
+            setDirty(savedTab.dirty);
+            updateEditorButtons();
         }
-        // Refresh the sidebar so the saved file's modified time updates and the
-        // list re-sorts immediately (e.g. it jumps to the top under "Edited").
+        renderTabs();
+        if (response.unchanged) return;
         refreshFileList().catch(handleError);
         loadLogTail();
     }
 
-    // Save-conflict state. On a 409 we 3-way merge base + server + yours: changes
-    // that don't overlap are applied automatically; only true same-region clashes
-    // open the 3-pane resolver (your version + server's version on top, the
-    // assembled Result below). `conflict` holds the tab, the server hash to save
-    // against, the merge `regions`, and per-clash resolution state `clashes`:
-    //   { mine:[lines], server:[lines], takeMine, takeServer, edited:string|null }
     let conflictOverlay = null;
     let conflict = null;
 
@@ -1066,7 +1067,7 @@
     // Open the 3-pane editor for a tab: build per-clash state from the merge
     // regions (default to your version), render all three panes, and show it.
     // ----------------------------------------------------------------------------
-    function openMergeEditor(tab, serverHash, regions) {
+    function openMergeEditor(tab, serverHash, regions, serverContent) {
         ensureMergeModal();
         const clashes = [];
         for (let i = 0; i < regions.length; i++) {
@@ -1085,7 +1086,7 @@
                 });
             }
         }
-        conflict = { tab: tab, serverHash: serverHash, regions: regions, clashes: clashes };
+        conflict = { tab: tab, serverHash: serverHash, serverContent: serverContent, regions: regions, clashes: clashes };
         renderSidePane("mine");
         renderSidePane("server");
         renderResultPane();
@@ -1308,10 +1309,12 @@
     // the server hash as the new base so the save passes the conflict check, then
     // save (the server records its prior version in history first).
     // ----------------------------------------------------------------------------
-    function saveResolved(tab, content, serverHash) {
+    function saveResolved(tab, content, serverHash, serverContent) {
         activateTab(tab.path);
         elements.editorText.value = content;
         tab.baseHash = serverHash;
+        tab.baseline = serverContent;
+        writeDraft(tab.path, content);
         saveCurrent().catch(handleError);
     }
 
@@ -1322,17 +1325,20 @@
     // ----------------------------------------------------------------------------
     function handleSaveConflict(tab, payload, mine) {
         if (!tab) return;
-        const regions = diff3(tab.baseline || "", payload.serverContent || "", mine || "");
+        // Legacy drafts lack a trustworthy ancestor; require an explicit choice.
+        const regions = typeof tab.baseline !== "string"
+            ? [{ clash: { mine: mine.split("\n"), server: (payload.serverContent || "").split("\n") } }]
+            : diff3(tab.baseline, payload.serverContent || "", mine || "");
         if (!regionsHaveClash(regions)) {
             // Non-overlapping — merge the server's changes in and save quietly.
             const out = [];
             for (let i = 0; i < regions.length; i++) {
                 for (let j = 0; j < regions[i].ok.length; j++) out.push(regions[i].ok[j]);
             }
-            saveResolved(tab, out.join("\n"), payload.serverHash);
+            saveResolved(tab, out.join("\n"), payload.serverHash, payload.serverContent);
             return;
         }
-        openMergeEditor(tab, payload.serverHash, regions);
+        openMergeEditor(tab, payload.serverHash, regions, payload.serverContent);
     }
 
     function closeConflict() {
@@ -1365,8 +1371,9 @@
         }
         const tab = conflict.tab;
         const serverHash = conflict.serverHash;
+        const serverContent = conflict.serverContent;
         closeConflict();
-        saveResolved(tab, out.join("\n"), serverHash);
+        saveResolved(tab, out.join("\n"), serverHash, serverContent);
     }
 
     // ----------------------------------------------------------------------------
@@ -1485,9 +1492,12 @@
     // tell the user how recent the recovered draft is.
     // ----------------------------------------------------------------------------
     function writeDraft(path, content) {
+        const tab = findTab(path);
         try {
             localStorage.setItem(draftKey(path), JSON.stringify({
                 content: content,
+                baseline: tab ? tab.baseline : null,
+                baseHash: tab ? tab.baseHash : "unknown-draft-base",
                 savedAt: Date.now(),
             }));
         } catch (e) {}
