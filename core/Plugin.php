@@ -13,13 +13,16 @@ require_once __DIR__ . '/Http.php';
 require_once __DIR__ . '/OperationException.php';
 
 // ----------------------------------------------------------------------------
-// Plugins push things into these five lists. Core reads the lists to decide
-// what to render, which routes exist, and what JS/CSS to load.
+// Plugins register callbacks and resources here. Core and plugins use them
+// to render pages, handle requests, and announce events.
 // ----------------------------------------------------------------------------
 final class Plugin
 {
     /** @var array<string, callable[]> Named slots — each key maps to a list of callbacks */
     private static array $slots = [];
+
+    /** @var array<string, callable[]> Named event listeners, called in registration order */
+    private static array $listeners = [];
 
     /** @var array<string, callable> URL patterns mapped to handler callables */
     private static array $routes = [];
@@ -55,6 +58,12 @@ final class Plugin
     public static function addToSlot(string $name, callable $callback): void
     {
         self::$slots[$name][] = $callback;
+    }
+
+    // Listen for a notification. Listener return values are ignored.
+    public static function addListener(string $name, callable $callback): void
+    {
+        self::$listeners[$name][] = $callback;
     }
 
     // ----------------------------------------------------------------------------
@@ -151,6 +160,15 @@ final class Plugin
         }
         foreach (self::$slots[$name] as $callback) {
             echo (string) call_user_func($callback, $ctx);
+        }
+    }
+
+    // Notify listeners synchronously. Exceptions propagate to the caller;
+    // listeners should handle failures that must not interrupt the operation.
+    public static function dispatchEvent(string $name, array $ctx = []): void
+    {
+        foreach (self::$listeners[$name] ?? [] as $callback) {
+            call_user_func($callback, $ctx);
         }
     }
 

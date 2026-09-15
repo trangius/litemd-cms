@@ -90,7 +90,7 @@ class Plugin
         ];
     }
 
-    // Register slots, routes, assets, and API actions.
+    // Register listeners, slots, routes, assets, and API actions.
     public static function register(): void
     {
         // Remove /admin so asset URLs work on both sides.
@@ -102,7 +102,7 @@ class Plugin
         });
 
         // Subscribe new users automatically.
-        PluginRegistry::addToSlot('user-registered', [self::class, 'onUserRegistered']);
+        PluginRegistry::addListener('user-registered', [self::class, 'onUserRegistered']);
 
         // Add the checkbox to the auth dropdown.
         PluginRegistry::addToSlot('auth-dropdown-extras', [self::class, 'renderCheckbox']);
@@ -184,13 +184,13 @@ class Plugin
     // ========================================================================
 
     // ----------------------------------------------------------------------------
-    // Called via the 'user-registered' slot after a new account is created.
+    // Called via the 'user-registered' event after a new account is created.
     // Adds the user to MailerLite and stores only the status MailerLite confirms.
     // ----------------------------------------------------------------------------
-    public static function onUserRegistered(array $ctx = []): string
+    public static function onUserRegistered(array $ctx = []): void
     {
         $userId = (int) ($ctx['user_id'] ?? 0);
-        if ($userId <= 0 || self::getApiKey() === '') return '';
+        if ($userId <= 0 || self::getApiKey() === '') return;
         try {
             self::synchronizer()->setSubscription($userId, true);
             $_SESSION['newsletter_synced'] = $userId;
@@ -198,7 +198,6 @@ class Plugin
             // Registration succeeds independently; a failed remote write changes no local flag.
             ActivityLog::write('Newsletter registration was not confirmed for member #' . $userId . '.');
         }
-        return '';
     }
 
     // ========================================================================

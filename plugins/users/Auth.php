@@ -127,7 +127,7 @@ final class Auth
         $_SESSION['user_id'] = $userId;
 
         // Let other plugins react to the new user.
-        PluginRegistry::renderSlot('user-registered', ['user_id' => $userId, 'email' => $email]);
+        PluginRegistry::dispatchEvent('user-registered', ['user_id' => $userId, 'email' => $email]);
 
         return ['ok' => true];
     }

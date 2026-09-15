@@ -105,6 +105,29 @@ These are the named spots in the page template where your plugin can inject HTML
 - `page-before-content` — before the markdown content
 - `page-after-content` — after the markdown content
 
+## Events
+
+Use events to announce something that happened. Use slots to produce HTML and
+filters to transform values.
+
+```php
+// Register a listener in your plugin's register() method.
+PluginRegistry::addListener('user-registered', [self::class, 'onUserRegistered']);
+
+// The Users plugin dispatches this after saving and logging in a new member.
+PluginRegistry::dispatchEvent('user-registered', ['user_id' => $userId, 'email' => $email]);
+```
+
+Listeners receive the context array and run synchronously in registration order.
+Return values are ignored; listeners should return `void` and must not print
+output. An event with no listeners does nothing. Exceptions propagate and stop
+dispatch, so listeners must catch failures that should not interrupt the caller.
+MailerLite catches subscription failures so account creation still succeeds.
+
+`user-registered` currently carries the new member's integer `user_id` and trimmed
+`email`. It fires only after successful registration, not login or a rejected
+registration. Plugins listening for it should declare a dependency on Users.
+
 ## Dependencies
 
 If your plugin needs another plugin installed first, list it in `meta()`:
