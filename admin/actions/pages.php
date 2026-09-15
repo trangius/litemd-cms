@@ -43,11 +43,11 @@ function editor_action_page_move(array $payload, string $contentDir): void
     $from = (string) ($payload['from'] ?? '');
     $to = (string) ($payload['to'] ?? '');
     $to = normalize_slashes(trim($to, '/'));
-    if ($from === '' || strpos($from, '..') !== false) {
+    if ($from === '' || \LiteMD\Content::isPluginDataPath($from) || strpos($from, '..') !== false) {
         editor_error_response('Invalid source path.', 400, 'moving page');
         return;
     }
-    if ($to !== '' && (strpos($to, '..') !== false || preg_match('#[^a-zA-Z0-9._/-]#', $to))) {
+    if ($to !== '' && (\LiteMD\Content::isPluginDataPath($to) || strpos($to, '..') !== false || preg_match('#[^a-zA-Z0-9._/-]#', $to))) {
         editor_error_response('Invalid destination folder.', 400, 'moving page ' . $from);
         return;
     }
@@ -316,7 +316,7 @@ function editor_action_list(array $payload, string $contentDir): void
     foreach ($dirIter as $item) {
         if (!$item->isDir()) continue;
         $abs = normalize_slashes($item->getPathname());
-        if (strpos($abs, '/.') !== false) continue;
+        if (strpos($abs, '/.') !== false || \LiteMD\Content::isPluginDataPath(substr($abs, strlen($contentDir) + 1))) continue;
         $rel = substr($abs, $prefixLen);
         if ($rel === false || $rel === '') continue;
         // The media roots belong to the Images and Files tabs, not the

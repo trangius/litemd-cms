@@ -62,8 +62,10 @@
     # Block admin internals — bcrypt password hashes, log files
     RewriteRule ^admin/(admins\.htpasswd|logs/) - [F]
 
-    # Block gallery config JSON — read by PHP only, never fetched directly
-    RewriteRule ^content/((public|staging)/)?galleries/ - [F]
+    # Content is private by default. Only published media and site CSS may be
+    # served as files; pages and plugin data are read through PHP. This also
+    # protects legacy plugin data while it awaits migration to _plugins/.
+    RewriteRule ^content(/(?!public/(images/|files/|custom\.css$)).*)?$ - [F,NC]
 
     # Serve existing files and directories directly
     RewriteCond %{REQUEST_FILENAME} -f [OR]

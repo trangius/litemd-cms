@@ -11,6 +11,7 @@ use LiteMD\History;
 use LiteMD\ActivityLog;
 use LiteMD\Plugin as PluginRegistry;
 use LiteMD\BasePath;
+use LiteMD\Content;
 
 // Gallery plugin.
 // Stores galleries as JSON files and renders them with <gallery>slug</gallery>.
@@ -28,12 +29,45 @@ class Plugin
         ];
     }
 
-    // Create the galleries folder.
+    // Create private storage after migrating any existing galleries.
     public static function setup(): void
     {
+        self::upgrade();
         $dir = self::galleryDir();
-        if (!is_dir($dir)) {
-            mkdir($dir, 0775, true);
+        if (!is_dir($dir) && !mkdir($dir, 0775, true)) {
+            throw new OperationException('Could not create Gallery storage.', 500);
+        }
+    }
+
+    // Explicit maintenance only: never move data during register() or rendering.
+    // Move each tree independently so unpublished edits never become public.
+    public static function upgrade(): void
+    {
+        foreach ([Content::stagingDir(), Content::publicDir(), Content::root()] as $tree) {
+            $legacy = $tree . '/galleries';
+            $target = Content::pluginDataDir('gallery', $tree);
+            if (is_link($legacy)) {
+                throw new OperationException('Legacy Gallery storage must not be a symbolic link.', 500);
+            }
+            if (!is_dir($legacy)) continue;
+            foreach (scandir($legacy) ?: [] as $entry) {
+                if (is_link($legacy . '/' . $entry)) {
+                    throw new OperationException('Remove symbolic links from legacy Gallery storage before upgrading.', 500);
+                }
+            }
+            // Never overwrite another copy, including a partially migrated site.
+            if (file_exists($target) && (!is_dir($target) || count(scandir($target) ?: []) > 2)) {
+                throw new OperationException('Both legacy and private Gallery storage exist in ' . $tree . '. Resolve the conflict before upgrading.', 409);
+            }
+            if (!is_dir(dirname($target)) && !mkdir(dirname($target), 0775, true)) {
+                throw new OperationException('Could not create private plugin storage.', 500);
+            }
+            if (is_dir($target) && !rmdir($target)) {
+                throw new OperationException('Could not replace empty Gallery storage.', 500);
+            }
+            if (!rename($legacy, $target)) {
+                throw new OperationException('Could not migrate Gallery storage in ' . $tree . '.', 500);
+            }
         }
     }
 
@@ -42,7 +76,7 @@ class Plugin
     {
         return [
             [
-                'description' => 'Delete all gallery data (content/galleries/). Images will not be deleted.',
+                'description' => 'Delete Gallery data from the active content tree. Images will not be deleted.',
                 'destructive' => true,
                 'execute'     => function () {
                     $dir = self::galleryDir();
@@ -211,7 +245,12 @@ class Plugin
     // writes the staging tree; the live site reads the published snapshot.
     private static function galleryDir(?string $contentDir = null): string
     {
-        return ($contentDir ?? \LiteMD\Content::current()) . '/galleries';
+        $tree = $contentDir ?? Content::current();
+        $private = Content::pluginDataDir('gallery', $tree);
+        $legacy = $tree . '/galleries';
+        // Old installations and restored pre-migration publishes remain readable.
+        // The generic content access rule protects this location too.
+        return is_dir($legacy) || is_link($legacy) ? $legacy : $private;
     }
 
     // All entry points share slug validation; never follow plugin data symlinks.
@@ -271,7 +310,7 @@ class Plugin
         foreach (self::readGalleries($ctx['contentDir']) as $slug => $gallery) {
             foreach ($gallery['images'] ?? [] as $image) {
                 if (self::sourcePath($image['src'] ?? '') === $path) {
-                    $references[] = 'galleries/' . $slug . '.json';
+                    $references[] = self::relativeGalleryPath($slug, $ctx['contentDir']);
                     break;
                 }
             }
@@ -295,7 +334,7 @@ class Plugin
                 }
             }
             if (!$changed) continue;
-            $relative = 'galleries/' . $slug . '.json';
+            $relative = self::relativeGalleryPath($slug, $ctx['contentDir']);
             $file = self::galleryPath($slug, $ctx['contentDir']);
             if (History::record($file, $relative) === null || !self::saveGallery($slug, $gallery, $ctx['contentDir'])) {
                 throw new OperationException('Could not update references in ' . $relative, 500);
@@ -322,5 +361,10 @@ class Plugin
         });
 
         return $galleries;
+    }
+
+    private static function relativeGalleryPath(string $slug, string $contentDir): string
+    {
+        return substr(self::galleryDir($contentDir), strlen(rtrim($contentDir, '/')) + 1) . '/' . $slug . '.json';
     }
 }

@@ -22,8 +22,8 @@ final class PluginRuntimeTest extends TestCase
                 copy($file->getPathname(), $target);
             }
         }
-        mkdir($this->root . '/content/staging/galleries', 0775, true);
-        mkdir($this->root . '/content/public/galleries', 0775, true);
+        mkdir($this->root . '/content/staging/_plugins/gallery', 0775, true);
+        mkdir($this->root . '/content/public/_plugins/gallery', 0775, true);
     }
 
     protected function tearDown(): void
@@ -102,8 +102,8 @@ final class PluginRuntimeTest extends TestCase
             . '\LiteMD\Content::setCurrent(\LiteMD\Content::stagingDir());'
             . '\LiteMD\Plugins\Gallery\Plugin::apiSave(["slug"=>"album","images"=>[["src"=>"images/photo.jpg"]]]);');
         $this->assertTrue($gallery['ok']);
-        $this->assertFileExists($this->root . '/content/staging/galleries/album.json');
-        $this->assertFileDoesNotExist($this->root . '/content/public/galleries/album.json');
+        $this->assertFileExists($this->root . '/content/staging/_plugins/gallery/album.json');
+        $this->assertFileDoesNotExist($this->root . '/content/public/_plugins/gallery/album.json');
         $glossary = $this->runPlugin('\LiteMD\PluginLoader::loadClass("glossary");'
             . '\LiteMD\Content::setCurrent(\LiteMD\Content::stagingDir());'
             . '\LiteMD\Plugins\Glossary\Plugin::apiSave(["terms"=>["Term"=>"Definition"]]);');
@@ -127,14 +127,14 @@ final class PluginRuntimeTest extends TestCase
     public function test_gallery_reference_updates_keep_history_without_loading_publish_code(): void
     {
         $original = '{"images":[{"src":"images/photo.jpg"}]}';
-        file_put_contents($this->root . '/content/staging/galleries/album.json', $original);
+        file_put_contents($this->root . '/content/staging/_plugins/gallery/album.json', $original);
         $result = $this->runPlugin('\LiteMD\PluginLoader::loadClass("gallery");'
             . '$updated=\LiteMD\Plugins\Gallery\Plugin::updateMediaReferences([],['
             . '"contentDir"=>\LiteMD\Content::stagingDir(),"subdir"=>"images","from"=>"photo.jpg","to"=>"renamed.jpg","prefix"=>false]);'
             . 'echo json_encode(["updated"=>$updated,"history"=>\LiteMD\History::journalEntries()]);');
-        $this->assertSame(['galleries/album.json'], $result['updated']);
+        $this->assertSame(['_plugins/gallery/album.json'], $result['updated']);
         $this->assertSame(sha1($original), $result['history'][0]['hash']);
-        $this->assertStringContainsString('images/renamed.jpg', file_get_contents($this->root . '/content/staging/galleries/album.json'));
+        $this->assertStringContainsString('images/renamed.jpg', file_get_contents($this->root . '/content/staging/_plugins/gallery/album.json'));
     }
 
     public function test_history_pruning_keeps_published_blobs_without_admin_code(): void

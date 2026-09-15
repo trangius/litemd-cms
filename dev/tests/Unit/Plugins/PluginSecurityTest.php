@@ -35,11 +35,11 @@ final class PluginSecurityTest extends TestCase
     public function test_gallery_rejects_traversal_and_symlinks(): void
     {
         $dir = sys_get_temp_dir() . '/litemd-gallery-' . bin2hex(random_bytes(6));
-        mkdir($dir . '/galleries', 0775, true);
+        mkdir($dir . '/_plugins/gallery', 0775, true);
         $previous = Content::current();
         Content::setCurrent($dir);
         file_put_contents($dir . '/victim.json', '{"private":true}');
-        symlink($dir . '/victim.json', $dir . '/galleries/link.json');
+        symlink($dir . '/victim.json', $dir . '/_plugins/gallery/link.json');
         $read = new \ReflectionMethod(Gallery::class, 'loadGallery');
         $write = new \ReflectionMethod(Gallery::class, 'saveGallery');
         try {
@@ -48,14 +48,15 @@ final class PluginSecurityTest extends TestCase
                 $this->assertFalse($write->invoke(null, $slug, ['images' => []]), $slug);
             }
             $this->assertSame('{"private":true}', file_get_contents($dir . '/victim.json'));
-            file_put_contents($dir . '/galleries/safe-gallery.json', '{"images":[]}');
+            file_put_contents($dir . '/_plugins/gallery/safe-gallery.json', '{"images":[]}');
             $this->assertSame(['images' => []], $read->invoke(null, 'safe-gallery'));
         } finally {
             Content::setCurrent($previous);
-            unlink($dir . '/galleries/link.json');
-            @unlink($dir . '/galleries/safe-gallery.json');
+            unlink($dir . '/_plugins/gallery/link.json');
+            @unlink($dir . '/_plugins/gallery/safe-gallery.json');
             unlink($dir . '/victim.json');
-            rmdir($dir . '/galleries');
+            rmdir($dir . '/_plugins/gallery');
+            rmdir($dir . '/_plugins');
             rmdir($dir);
         }
     }

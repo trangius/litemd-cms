@@ -324,7 +324,7 @@
                         if (p.can_upgrade) {
                             var upgradeBtn = document.createElement("button");
                             upgradeBtn.className = "advanced-btn advanced-btn-small plugin-action-btn";
-                            upgradeBtn.textContent = "Update database";
+                            upgradeBtn.textContent = "Run upgrade";
                             upgradeBtn.addEventListener("click", function () {
                                 upgradeBtn.disabled = true;
                                 Utils.apiPost("plugin-upgrade", { slug: slug, csrf: config.csrfToken })

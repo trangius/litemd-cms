@@ -206,6 +206,10 @@ foreach ($candidatePaths as $candidate) {
         continue;
     }
 
+    if (\LiteMD\Content::isPluginDataPath(substr($realCandidate, strlen($contentPrefix)))) {
+        continue;
+    }
+
     $mdRelative = $candidate;
     $mdFile = $realCandidate;
     $pageExists = true;

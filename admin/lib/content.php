@@ -66,7 +66,7 @@ function editor_normalize_relative_md_path(string $path): ?string
         return null;
     }
 
-    if (strpos($normalized, '..') !== false) {
+    if (strpos($normalized, '..') !== false || \LiteMD\Content::isPluginDataPath($normalized)) {
         return null;
     }
 
@@ -151,7 +151,7 @@ function editor_list_md_files(string $contentDir): array
 
         // Skip dotted folders/files (e.g. .history/) — checked on the relative
         // path so a dotted folder in the install path doesn't hide everything
-        if (strpos('/' . $relative, '/.') !== false) {
+        if (strpos('/' . $relative, '/.') !== false || \LiteMD\Content::isPluginDataPath($relative)) {
             continue;
         }
 
@@ -202,7 +202,7 @@ function editor_create_media_folder(string $contentDir, string $subdir, string $
 {
     $path = normalize_slashes(trim($path, '/'));
     $ctx = 'creating folder ' . ($subdir !== '' ? $subdir . '/' : '') . $path;
-    if ($path === '' || strpos($path, '..') !== false || preg_match('#[^a-zA-Z0-9_/-]#', $path)) {
+    if ($path === '' || \LiteMD\Content::isPluginDataPath($subdir . '/' . $path) || strpos($path, '..') !== false || preg_match('#[^a-zA-Z0-9_/-]#', $path)) {
         throw new EditorOperationException('Invalid folder name.', 400, $ctx);
     }
     $targetDir = $subdir !== '' ? $contentDir . '/' . $subdir . '/' . $path : $contentDir . '/' . $path;
@@ -225,7 +225,7 @@ function editor_create_media_folder(string $contentDir, string $subdir, string $
 function editor_resolve_folder(string $contentDir, string $subdir, string $path): ?string
 {
     $path = normalize_slashes(trim($path, '/'));
-    if ($path === '' || strpos($path, '..') !== false) {
+    if ($path === '' || \LiteMD\Content::isPluginDataPath($subdir . '/' . $path) || strpos($path, '..') !== false) {
         return null;
     }
     $baseDir = $subdir !== '' ? $contentDir . '/' . $subdir : $contentDir;
@@ -375,7 +375,7 @@ function editor_move_folder(string $contentDir, string $subdir, string $from, st
     $to = normalize_slashes(trim($to, '/'));
     $ctx = 'moving folder ' . ($subdir !== '' ? $subdir . '/' : '') . $from;
 
-    if ($to !== '' && (strpos($to, '..') !== false || preg_match('#[^a-zA-Z0-9_/-]#', $to))) {
+    if ($to !== '' && (\LiteMD\Content::isPluginDataPath($to) || strpos($to, '..') !== false || preg_match('#[^a-zA-Z0-9_/-]#', $to))) {
         throw new EditorOperationException('Invalid destination folder.', 400, $ctx);
     }
     $srcAbs = editor_resolve_folder($contentDir, $subdir, $from);
@@ -431,7 +431,7 @@ function editor_rename_folder(string $contentDir, string $subdir, string $from, 
     // A new folder name is a single path segment — no slashes or traversal,
     // same safe charset as folder creation.
     $newName = trim($newName);
-    if ($newName === '' || strpos($newName, '/') !== false || strpos($newName, '..') !== false
+    if ($newName === '' || \LiteMD\Content::isPluginDataPath($newName) || strpos($newName, '/') !== false || strpos($newName, '..') !== false
         || preg_match('#[^a-zA-Z0-9_-]#', $newName)) {
         throw new EditorOperationException('Invalid folder name.', 400, $ctx);
     }
@@ -475,7 +475,7 @@ function editor_rename_folder(string $contentDir, string $subdir, string $from, 
 function editor_duplicate_file(string $contentDir, string $subdir, string $path): array
 {
     $ctx = 'duplicating ' . ($subdir !== '' ? $subdir . '/' : '') . $path;
-    if ($path === '' || strpos($path, '..') !== false) {
+    if ($path === '' || \LiteMD\Content::isPluginDataPath($subdir . '/' . $path) || strpos($path, '..') !== false) {
         throw new EditorOperationException('Invalid file path.', 400, $ctx);
     }
     $baseDir = $subdir !== '' ? $contentDir . '/' . $subdir : $contentDir;

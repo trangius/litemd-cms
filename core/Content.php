@@ -71,6 +71,27 @@ class Content
         return self::$current ?? self::publicDir();
     }
 
+    // Private plugin files travel with the selected content snapshot. This only
+    // resolves a path; plugins create their directory during setup or a write.
+    public static function pluginDataDir(string $slug, ?string $contentDir = null): string
+    {
+        if (!preg_match('/\A[a-z0-9][a-z0-9_-]{0,99}\z/', $slug)) {
+            throw new \InvalidArgumentException('Invalid plugin storage name.');
+        }
+        $parent = rtrim($contentDir ?? self::current(), '/') . '/_plugins';
+        $dir = $parent . '/' . $slug;
+        if (is_link($parent) || is_link($dir)) {
+            throw new \RuntimeException('Plugin storage must not be a symbolic link.');
+        }
+        return $dir;
+    }
+
+    // Reserve the plugin data tree from the ordinary page and folder editors.
+    public static function isPluginDataPath(string $relative): bool
+    {
+        return preg_match('#(^|/)_plugins(/|$)#i', str_replace('\\', '/', $relative)) === 1;
+    }
+
     // ----------------------------------------------------------------------------
     // True when the active request context reads from the staging tree.
     // ----------------------------------------------------------------------------

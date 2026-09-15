@@ -89,7 +89,7 @@ function editor_action_plugin_install(array $payload, string $contentDir): void
     editor_json_response($response);
 }
 
-// Explicit, repeatable schema upgrades never run during request bootstrap.
+// Explicit, repeatable data upgrades never run during request bootstrap.
 function editor_action_plugin_upgrade(array $payload, string $contentDir): void
 {
     $slug = (string) ($payload['slug'] ?? '');

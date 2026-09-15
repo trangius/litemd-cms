@@ -206,19 +206,61 @@ Only remove your own session keys on logout; never destroy the site's session.
 The session name replaces the legacy default cookie, so existing visitors and
 admins must sign in again after upgrading.
 
-## Startup and database upgrades
+## Startup and data upgrades
 
 `register()` must only register callbacks and assets. Do not connect to services,
 query databases, run migrations, or make network calls during registration.
 Installed prerequisites load first. Missing, incompatible, or circular
 dependencies leave the admin available for repair; public requests fail closed.
 
-An optional, idempotent `upgrade(): void` method appears as **Update database**
+An optional, idempotent `upgrade(): void` method appears as **Run upgrade**
 in the superadmin plugin list. Call it from `setup()` too if a fresh install
 needs the same schema. Existing Users installations can run this action to add
 any missing password-reset columns. Each column is checked independently so a
 partially completed upgrade can be retried. Uninstall is refused while installed
 plugins depend on the target; cleanup exceptions leave the plugin installed for retry.
+
+## Private plugin data
+
+Use `Content::pluginDataDir($slug, $contentDir = null)` for files that belong to
+the site's content snapshots but must not be downloaded directly:
+
+```php
+$dir = \LiteMD\Content::pluginDataDir('my-plugin');
+// Admin: content/staging/_plugins/my-plugin/
+// Public: content/public/_plugins/my-plugin/
+```
+
+The helper uses the active content tree by default. Pass the supplied
+`contentDir` explicitly in media-reference hooks. It validates the plugin name
+and rejects symlinked storage directories; it does not create directories or
+write files. Create the directory in setup or an explicit write operation.
+Plugins must still validate filenames within it and reject file symlinks.
+
+The `_plugins` path segment is reserved from ordinary page and folder editing.
+Its files participate in publishing, history and rollback like other content.
+Keep credentials and runtime state out of this directory: configuration belongs
+in plugin settings, and database-backed state remains in the database.
+
+The root access rules make `content/` private by default. Only published
+`images/`, `files/` and `custom.css` are served directly; staged media requires
+admin authentication. This protects both standard plugin storage and older
+plugin directories without naming individual plugins in `.htaccess`.
+
+### Existing Gallery installations
+
+Run **Advanced → Plugins → Gallery → Run upgrade** as a superadmin. Gallery
+moves `galleries/` to `_plugins/gallery/` independently in the staging and public
+trees, plus the legacy unsplit content tree if present. This does not publish
+draft edits or rewrite gallery contents. It can be rerun after a partial failure.
+An existing nonempty destination stops the upgrade rather than overwriting data;
+resolve that duplicate directory before retrying.
+
+Until the upgrade runs, Gallery reads and edits its protected legacy directory.
+It also supports legacy paths restored from older publish manifests. New
+installations and newly created data use the standard private location. Ordinary
+requests never migrate files. Media-reference reports and history records use
+the actual relative storage path.
 
 ## Menu labels and media references
 
