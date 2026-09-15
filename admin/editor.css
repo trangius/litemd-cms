@@ -1062,6 +1062,10 @@ body {
     margin-bottom: 0.75rem;
 }
 
+.media-picker-preview-row[hidden] {
+    display: none;
+}
+
 .media-picker-thumb {
     width: 48px;
     height: 48px;

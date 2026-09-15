@@ -81,7 +81,7 @@
 
             // Thumbnail
             var thumb = document.createElement("img");
-            thumb.src = basePath + "/" + img.src;
+            thumb.src = basePath + "/admin/staging/" + img.src.replace(/^\//, "");
             thumb.alt = "";
             card.appendChild(thumb);
 
@@ -230,134 +230,30 @@
         });
     }
 
-    // ========================================================================
-    // Image picker — browse content/images/ and select images to add
-    // ========================================================================
-
-    var pickerSelected = [];
-    var pickerPath = "";
-
-    // -----------------------------------------------------------------------
-    // Open the image picker modal and load the root images folder.
-    // -----------------------------------------------------------------------
+    // Browse images using the shared admin picker.
     function openImagePicker() {
-        pickerSelected = [];
-        pickerPath = "";
-        document.getElementById("gallery-picker-overlay").classList.add("is-open");
-        loadPickerFolder("");
-    }
-
-    // -----------------------------------------------------------------------
-    // Close the image picker modal.
-    // -----------------------------------------------------------------------
-    function closeImagePicker() {
-        document.getElementById("gallery-picker-overlay").classList.remove("is-open");
-    }
-
-    // -----------------------------------------------------------------------
-    // Load a folder in the image picker. Uses the existing images-list API
-    // to get all images and folders, then filters to the current path.
-    // -----------------------------------------------------------------------
-    function loadPickerFolder(folder) {
-        pickerPath = folder;
-        var pathEl = document.getElementById("gallery-picker-path");
-        pathEl.textContent = "images/" + (folder ? folder + "/" : "");
-
-        var grid = document.getElementById("gallery-picker-grid");
-        grid.innerHTML = "Loading...";
-
-        Utils.apiGet({ action: "images-list" })
-            .then(function (data) {
-                var allImages = data.images || [];
-                var allFolders = data.folders || [];
-                grid.innerHTML = "";
-
-                // Back button if we're in a subfolder
-                if (folder !== "") {
-                    var backBtn = document.createElement("div");
-                    backBtn.className = "gallery-picker-folder";
-                    backBtn.textContent = "\u2190 Back";
-                    backBtn.addEventListener("click", function () {
-                        var parent = folder.split("/").slice(0, -1).join("/");
-                        loadPickerFolder(parent);
-                    });
-                    grid.appendChild(backBtn);
-                }
-
-                // Show subfolders of the current path
-                allFolders.forEach(function (f) {
-                    var isChild = false;
-                    if (folder === "") {
-                        isChild = f.indexOf("/") === -1;
-                    } else {
-                        isChild = f.indexOf(folder + "/") === 0 && f.substring(folder.length + 1).indexOf("/") === -1;
-                    }
-                    if (!isChild) return;
-
-                    var folderBtn = document.createElement("div");
-                    folderBtn.className = "gallery-picker-folder";
-                    folderBtn.textContent = "\uD83D\uDCC1 " + f.split("/").pop();
-                    folderBtn.addEventListener("click", function () {
-                        loadPickerFolder(f);
-                    });
-                    grid.appendChild(folderBtn);
-                });
-
-                // Show images in the current folder
-                allImages.forEach(function (img) {
-                    var imgFolder = img.path.lastIndexOf("/") !== -1
-                        ? img.path.substring(0, img.path.lastIndexOf("/"))
-                        : "";
-
-                    if (imgFolder !== folder) return;
-
-                    var item = document.createElement("div");
-                    item.className = "gallery-picker-item";
-                    item.dataset.path = "images/" + img.path;
-
-                    // Mark as selected if already picked
-                    if (pickerSelected.indexOf("images/" + img.path) !== -1) {
-                        item.classList.add("is-selected");
-                    }
-
-                    var thumb = document.createElement("img");
-                    thumb.src = basePath + "/images/" + img.path;
-                    thumb.alt = img.name;
-                    item.appendChild(thumb);
-
-                    item.addEventListener("click", function () {
-                        var src = item.dataset.path;
-                        var idx = pickerSelected.indexOf(src);
-                        if (idx !== -1) {
-                            pickerSelected.splice(idx, 1);
-                            item.classList.remove("is-selected");
-                        } else {
-                            pickerSelected.push(src);
-                            item.classList.add("is-selected");
-                        }
-                    });
-
-                    grid.appendChild(item);
-                });
-
-                if (grid.children.length === 0) {
-                    grid.innerHTML = '<div class="gallery-list-empty">No images in this folder.</div>';
-                }
-            });
+        openMediaPicker({
+            title: "Add Images",
+            rootLabel: "images",
+            listAction: "images-list",
+            listKey: "images",
+            baseUrl: basePath + "/admin/staging/images/",
+            createFolderAction: "image-create-folder",
+            deleteFolderAction: "image-delete-folder",
+            showThumbnails: true,
+            multiple: true,
+            buttons: [{ label: "Add Selected", callback: addSelectedImages }],
+        });
     }
 
     // -----------------------------------------------------------------------
     // Add the selected images from the picker to the gallery editor.
     // -----------------------------------------------------------------------
-    function addSelectedImages() {
-        if (pickerSelected.length === 0) {
-            closeImagePicker();
-            return;
-        }
-
+    function addSelectedImages(paths) {
         // Get current images, add new ones, re-render
         var current = gatherImages();
-        pickerSelected.forEach(function (src) {
+        paths.forEach(function (path) {
+            var src = "images/" + path;
             // Skip if already in the gallery
             var exists = current.some(function (img) { return img.src === src; });
             if (!exists) {
@@ -366,7 +262,6 @@
         });
 
         renderImageCards(current);
-        closeImagePicker();
     }
 
     // -----------------------------------------------------------------------
@@ -379,17 +274,6 @@
         document.getElementById("gallery-delete-btn").addEventListener("click", deleteGallery);
         document.getElementById("gallery-save-btn").addEventListener("click", saveGallery);
         document.getElementById("gallery-add-btn").addEventListener("click", openImagePicker);
-
-        // Image picker buttons
-        document.getElementById("gallery-picker-close").addEventListener("click", closeImagePicker);
-        document.getElementById("gallery-picker-cancel").addEventListener("click", closeImagePicker);
-        document.getElementById("gallery-picker-add").addEventListener("click", addSelectedImages);
-
-        // Close picker on overlay click
-        var overlay = document.getElementById("gallery-picker-overlay");
-        overlay.addEventListener("click", function (e) {
-            if (e.target === overlay) closeImagePicker();
-        });
     }
 
     if (document.readyState === "loading") {

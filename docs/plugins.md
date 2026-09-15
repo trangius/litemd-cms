@@ -128,6 +128,35 @@ MailerLite catches subscription failures so account creation still succeeds.
 `email`. It fires only after successful registration, not login or a rejected
 registration. Plugins listening for it should declare a dependency on Users.
 
+## Admin media picker
+
+Plugin admin pages can reuse the shared picker. Include `file-browser.js` and
+`media-picker.js` before your page script in the admin page's `scripts` array.
+The admin layout loads `EditorUtils` for you.
+
+```js
+openMediaPicker({
+    title: "Add Images",
+    rootLabel: "images",
+    listAction: "images-list",
+    listKey: "images",
+    baseUrl: "/admin/staging/images/", // prepend the site's base path if needed
+    showThumbnails: true,
+    multiple: true,
+    buttons: [{ label: "Add Selected", callback: function (paths) { /* add images */ } }],
+});
+```
+
+With `multiple: true`, clicks toggle selection across folders and search results.
+The callback receives an array of paths relative to the media root, in selection
+order. Gallery adds the `images/` prefix when storing these paths, and keeps its
+own description fields and duplicate checks. The picker previews staged images.
+
+Without `multiple`, the callback receives `(path, description, width)` as before.
+Width controls are enabled with `showWidth: true`. Multiple selection hides the
+description and width fields. Cancelling never calls the callback; reopening
+starts with an empty selection.
+
 ## Dependencies
 
 If your plugin needs another plugin installed first, list it in `meta()`:

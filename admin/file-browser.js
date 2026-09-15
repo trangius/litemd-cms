@@ -10,6 +10,7 @@
 //       primaryAction:    "new",     // "new" = prompt for name, "upload" = file picker
 //       primaryLabel:     "+ New",
 //       fileAccept:       "image/*", // only for "upload" mode
+//       selectionMode:    "multiple", // optional picker mode: toggle clicks, keep selection across folders; "single" selects one
 //       showViewToggle:   false,     // show thumbs/list toggle
 //       sortStorageKey:   "key",     // show a sort dropdown (name/modified/menu)
 //                                    // and persist the choice in localStorage
@@ -34,6 +35,11 @@ function FileBrowser(config) {
     "use strict";
 
     const self = this;
+    const cleanup = [];
+    function listenGlobal(target, event, callback) {
+        target.addEventListener(event, callback);
+        cleanup.push(function () { target.removeEventListener(event, callback); });
+    }
 
     // State
     let files = [];
@@ -362,7 +368,9 @@ function FileBrowser(config) {
         // selection-using toolbar buttons read the selection synchronously
         // before this fires, so they still act on it. Bound at the document
         // level so a click outside the file explorer deselects too.
-        document.addEventListener('click', function (e) {
+        listenGlobal(document, 'click', function (e) {
+            // Picker selections survive clicks on descriptions, controls, and breadcrumbs.
+            if (config.selectionMode && e.target !== gridEl) return;
             if (e.target.closest('[data-path], .fb-folder-item, .fb-parent-item')) return;
             if (selectedPaths.length === 0 && selectedFolders.length === 0) return;
             self.clearSelection();
@@ -374,19 +382,19 @@ function FileBrowser(config) {
         gridEl.addEventListener('contextmenu', onGridContextMenu);
 
         // Dismiss the menu on an outside mousedown, Escape, list scroll, or resize
-        document.addEventListener('mousedown', function (e) {
+        listenGlobal(document, 'mousedown', function (e) {
             if (contextMenuEl && !contextMenuEl.hidden && !contextMenuEl.contains(e.target)) {
                 hideContextMenu();
             }
         });
-        document.addEventListener('keydown', function (e) {
+        listenGlobal(document, 'keydown', function (e) {
             if (e.key === 'Escape') hideContextMenu();
         });
         gridEl.addEventListener('scroll', hideContextMenu);
-        window.addEventListener('resize', hideContextMenu);
+        listenGlobal(window, 'resize', hideContextMenu);
 
         // Enable edge auto-scroll so drags can reach off-screen drop targets
-        setupDragAutoScroll();
+        cleanup.push(setupDragAutoScroll());
     }
 
     // ----------------------------------------------------------------------------
@@ -466,7 +474,7 @@ function FileBrowser(config) {
         // Leaving for a folder means we're browsing again — clear any search
         searchQuery = "";
         if (searchInput) searchInput.value = "";
-        self.clearSelection();
+        if (config.selectionMode !== "multiple") self.clearSelection();
         self.render();
         if (typeof config.onFolderChange === "function") {
             config.onFolderChange(currentFolder, getCurrentContents());
@@ -554,7 +562,7 @@ function FileBrowser(config) {
         // Hide delete/rename when the folder is completely empty; otherwise
         // enable only when there's a visible selection (files or folders)
         if (deleteBtnEl) {
-            deleteBtnEl.hidden = contents.files.length === 0 && contents.folders.length === 0;
+            deleteBtnEl.hidden = !config.onDelete || (contents.files.length === 0 && contents.folders.length === 0);
             deleteBtnEl.disabled = visibleSelected.length === 0 && selectedFolders.length === 0;
         }
 
@@ -632,7 +640,7 @@ function FileBrowser(config) {
         gridEl.querySelectorAll(".fb-folder-item[data-folder]").forEach(function (el) {
             el.addEventListener("click", function (e) {
                 const name = el.getAttribute("data-folder");
-                if (e.ctrlKey || e.metaKey || e.shiftKey) {
+                if (!config.selectionMode && (e.ctrlKey || e.metaKey || e.shiftKey)) {
                     const full = currentFolder ? currentFolder + "/" + name : name;
                     const idx = selectedFolders.indexOf(full);
                     if (idx !== -1) { selectedFolders.splice(idx, 1); } else { selectedFolders.push(full); }
@@ -654,13 +662,13 @@ function FileBrowser(config) {
                 const file = files.find(function (f) { return f.path === path; });
                 if (!file) return;
 
-                if (e.ctrlKey || e.metaKey) {
+                if (config.selectionMode === "multiple" || (config.selectionMode !== "single" && (e.ctrlKey || e.metaKey))) {
                     const idx = selectedPaths.indexOf(path);
                     if (idx !== -1) { selectedPaths.splice(idx, 1); } else { selectedPaths.push(path); }
                     lastClickedPath = path;
                     onSelectionChange(selectedPaths.slice(), selectedFolders.slice());
                     renderGrid();
-                } else if (e.shiftKey && lastClickedPath) {
+                } else if (config.selectionMode !== "single" && e.shiftKey && lastClickedPath) {
                     const filePaths = contents.files.map(function (f) { return f.path; });
                     const si = filePaths.indexOf(lastClickedPath);
                     const ei = filePaths.indexOf(path);
@@ -854,13 +862,14 @@ function FileBrowser(config) {
             if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
         }
 
-        document.addEventListener("dragover", function (e) {
+        listenGlobal(document, "dragover", function (e) {
             pointerX = e.clientX;
             pointerY = e.clientY;
             if (rafId === null) rafId = requestAnimationFrame(step);
         });
-        document.addEventListener("drop", stop);
-        document.addEventListener("dragend", stop);
+        listenGlobal(document, "drop", stop);
+        listenGlobal(document, "dragend", stop);
+        return stop;
     }
 
     // ----------------------------------------------------------------------------
@@ -1179,12 +1188,14 @@ function FileBrowser(config) {
             items.push({ label: total > 1 ? "Move " + total + " items…" : "Move…", onClick: openMovePicker });
         }
 
-        if (items.length > 0) items.push({ separator: true });
-        items.push({
-            label: total > 1 ? "Delete " + total + " items" : "Delete",
-            danger: true,
-            onClick: function () { onDelete(selectedPaths.slice(), selectedFolders.slice()); },
-        });
+        if (config.onDelete) {
+            if (items.length > 0) items.push({ separator: true });
+            items.push({
+                label: total > 1 ? "Delete " + total + " items" : "Delete",
+                danger: true,
+                onClick: function () { onDelete(selectedPaths.slice(), selectedFolders.slice()); },
+            });
+        }
         return items;
     }
 
@@ -1265,6 +1276,13 @@ function FileBrowser(config) {
     buildUI();
 
     // ---- Public API ----
+
+    // Temporary browsers release document handlers when their modal closes.
+    self.destroy = function () {
+        cleanup.splice(0).forEach(function (dispose) { dispose(); });
+        if (contextMenuEl) contextMenuEl.remove();
+        if (moveOverlay) { moveOverlay.hidden = true; moveOverlay.remove(); }
+    };
 
     self.setData = function (newFiles, newFolders, newNonEmptyFolders) {
         files = newFiles || [];

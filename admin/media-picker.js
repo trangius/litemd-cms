@@ -1,5 +1,5 @@
 // Shared media picker modal — opens a file browser in a popup for selecting
-// images or files to insert into the page editor.
+// images or files in the page editor and plugin admin pages.
 //
 // Usage:
 //   openMediaPicker({
@@ -12,6 +12,7 @@
 //       deleteFolderAction: "image-delete-folder",
 //       baseUrl: "content/images/",  // for thumbnails
 //       showThumbnails: true,
+//       multiple: true,             // optional; callbacks receive an ordered path array
 //       buttons: [                      // insert buttons shown at bottom
 //           { label: "Insert", icon: "...", callback: function(path, desc) { ... } }
 //       ],
@@ -22,10 +23,8 @@
 
     let overlay = null;
     let currentBrowser = null;
-    const currentState = { selectedPath: null };
 
     const escapeHtml = EditorUtils.escapeHtml;
-    const formatSize = EditorUtils.formatSize;
     const apiGet = EditorUtils.apiGet;
 
     // ----------------------------------------------------------------------------
@@ -86,14 +85,15 @@
 
     function closeMediaPicker() {
         if (overlay) overlay.hidden = true;
+        if (currentBrowser) currentBrowser.destroy();
         currentBrowser = null;
-        currentState.selectedPath = null;
     }
 
     // ----------------------------------------------------------------------------
     // Open the media picker with the given config.
     // ----------------------------------------------------------------------------
     window.openMediaPicker = function (config) {
+        closeMediaPicker();
         ensureModal();
 
         const title = config.title || "Select file";
@@ -103,9 +103,10 @@
         const baseUrl = config.baseUrl || "";
         const showThumbnails = config.showThumbnails || false;
         const buttons = config.buttons || [];
+        const multiple = config.multiple === true;
+        let selectedPaths = [];
+        let files = [];
         const apiUrl = (window.EDITOR_CONFIG || {}).apiUrl || "api";
-
-        currentState.selectedPath = null;
 
         // Set title
         overlay.querySelector(".modal-title").textContent = title;
@@ -122,6 +123,7 @@
         // Reset description
         const descInput = overlay.querySelector(".media-picker-desc");
         descInput.value = "";
+        overlay.querySelector(".media-picker-form").hidden = multiple;
 
         // Show or hide the width row, wire up the checkbox toggle.
         const widthForm   = overlay.querySelector(".media-picker-width-form");
@@ -129,7 +131,7 @@
         const widthInputs = overlay.querySelector(".media-picker-width-inputs");
         const widthNum    = overlay.querySelector(".media-picker-width-num");
         const widthUnit   = overlay.querySelector(".media-picker-width-unit");
-        if (config.showWidth) {
+        if (config.showWidth && !multiple) {
             widthForm.hidden = false;
             widthCheck.checked = false;
             widthInputs.hidden = true;
@@ -153,7 +155,7 @@
 
         // Returns width string like "250px" or "50%", or "" when not enabled.
         function getWidthString() {
-            if (!config.showWidth || !widthCheck.checked) return "";
+            if (multiple || !config.showWidth || !widthCheck.checked) return "";
             const val = widthNum.value.trim();
             return val ? val + widthUnit.value : "";
         }
@@ -169,8 +171,8 @@
             buttonEl.disabled = true;
             buttonEl.innerHTML = (btn.icon || "") + " " + escapeHtml(btn.label);
             buttonEl.addEventListener("click", function () {
-                if (currentState.selectedPath) {
-                    btn.callback(currentState.selectedPath, descInput.value.trim(), getWidthString());
+                if (selectedPaths.length) {
+                    btn.callback(multiple ? selectedPaths.slice() : selectedPaths[0], descInput.value.trim(), getWidthString());
                     closeMediaPicker();
                 }
             });
@@ -183,9 +185,10 @@
         const browserContainer = overlay.querySelector(".media-picker-browser");
         browserContainer.innerHTML = "";
 
-        currentBrowser = new FileBrowser({
+        const browser = new FileBrowser({
             containerEl: browserContainer,
             rootLabel: rootLabel,
+            selectionMode: multiple ? "multiple" : "single",
             apiUrl: apiUrl,
             primaryAction: "upload",
             primaryLabel: "Upload",
@@ -201,62 +204,65 @@
                 }
                 return EditorUtils.renderDocListItem(file, isSelected, isActive);
             },
-            onFileClick: function (file) { selectPickerFile(file); },
             onUpload: function (fileObj, folder) {
                 var fieldName = showThumbnails ? "image" : "file";
                 var uploadAction = showThumbnails ? "image-upload" : "file-upload";
                 return EditorUtils.uploadMedia(uploadAction, fieldName, fileObj, folder)
-                    .then(function (data) { loadPickerData(data.path); });
+                    .then(function (data) { return loadPickerData(data.path); });
             },
-            onSelectionChange: function () {},
+            onSelectionChange: updateSelection,
             onRefresh: function () { loadPickerData(); },
         });
 
-        // Select a file in the picker — shows preview and enables buttons
-        function selectPickerFile(file) {
-            currentState.selectedPath = file.path;
-            currentBrowser.setActivePath(file.path);
-            currentBrowser.setSelectedPaths([file.path]);
+        currentBrowser = browser;
 
-            previewRow.hidden = false;
-            const thumb = previewRow.querySelector(".media-picker-thumb");
-            const nameEl = previewRow.querySelector(".media-picker-selected-name");
-            nameEl.textContent = file.name;
-            if (showThumbnails) {
-                thumb.src = baseUrl + file.path;
-                thumb.hidden = false;
+        // Reflect the browser's selection in the preview and action buttons.
+        function updateSelection(paths) {
+            if (currentBrowser !== browser) return;
+            selectedPaths = paths;
+            previewRow.hidden = paths.length === 0;
+            previewThumb.hidden = multiple || !showThumbnails;
+            if (multiple) {
+                previewName.textContent = paths.length + " selected";
             } else {
-                thumb.hidden = true;
+                const file = files.find(function (f) { return f.path === paths[0]; });
+                previewName.textContent = file ? file.name : "";
+                previewThumb.src = file && showThumbnails ? baseUrl + file.path : "";
+                if (file && descInput.value.trim() === "") {
+                    descInput.value = file.name.replace(/\.[^.]+$/, "").replace(/[-_]/g, " ");
+                }
+                browser.setActivePath(file ? file.path : null);
             }
-
-            if (descInput.value.trim() === "") {
-                descInput.value = file.name.replace(/\.[^.]+$/, "").replace(/[-_]/g, " ");
-            }
-
-            actionsEl.querySelectorAll(".create-modal-btn-primary").forEach(function (b) {
-                b.disabled = false;
+            actionsEl.querySelectorAll(".create-modal-btn-primary").forEach(function (button) {
+                button.disabled = paths.length === 0;
             });
-
-            currentBrowser.render();
         }
 
         // Load data, optionally auto-selecting an uploaded file by path
         function loadPickerData(autoSelectPath) {
-            apiGet({ action: listAction }).then(function (response) {
-                const files = Array.isArray(response[listKey]) ? response[listKey] : [];
+            if (currentBrowser !== browser) return Promise.resolve();
+            return apiGet({ action: listAction }).then(function (response) {
+                // A closed or replaced picker must not receive an old response.
+                if (currentBrowser !== browser) return;
+                files = Array.isArray(response[listKey]) ? response[listKey] : [];
                 const folders = Array.isArray(response.folders) ? response.folders : [];
-                currentBrowser.setData(files, folders);
-                currentBrowser.render();
-
-                if (autoSelectPath) {
-                    const match = files.find(function (f) { return f.path === autoSelectPath; });
-                    if (match) selectPickerFile(match);
+                const available = new Set(files.map(function (file) { return file.path; }));
+                let paths = selectedPaths.filter(function (path) { return available.has(path); });
+                if (autoSelectPath && available.has(autoSelectPath)) {
+                    paths = multiple ? Array.from(new Set(paths.concat(autoSelectPath))) : [autoSelectPath];
                 }
-            }).catch(function () { EditorUtils.handleError(new Error("Failed to load files.")); });
+                browser.setData(files, folders);
+                browser.setSelectedPaths(paths);
+                updateSelection(paths);
+                browser.render();
+            }).catch(function () {
+                if (currentBrowser === browser) EditorUtils.handleError(new Error("Failed to load files."));
+            });
         }
 
         loadPickerData();
         overlay.hidden = false;
-        descInput.focus();
+        if (multiple) browserContainer.querySelector(".fb-search").focus();
+        else descInput.focus();
     };
 })();

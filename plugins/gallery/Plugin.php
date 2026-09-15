@@ -80,7 +80,7 @@ class Plugin
             'label'       => 'Galleries',
             'icon'        => '<rect x="2" y="2" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="11" y="2" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="2" y="11" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="11" y="11" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/>',
             'file'        => __DIR__ . '/admin/page.php',
-            'scripts'     => ['../plugins/gallery/admin/page.js'],
+            'scripts'     => ['file-browser.js', 'media-picker.js', '../plugins/gallery/admin/page.js'],
             'description' => 'Create and manage image galleries.',
         ]);
 
