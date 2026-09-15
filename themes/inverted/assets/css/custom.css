@@ -1,14 +1,7 @@
-/* ===========================================================================
-   Inverted theme — inverted layout (left sidebar + top bar) with warm,
-   earthy styling. On wide viewports the core .site-header and .course-sidebar are
-   hidden and the page is repainted as: vertical left sidebar (main menu
-   tree + controls) plus an optional horizontal top bar (active sub-menu).
-   On narrow viewports (< 1025px) every layout rule below is gated off and
-   the core layout wins, so the theme looks and behaves like ocean/papyrus
-   on mobile — only the colors and fonts carry over. The theme's header.php
-   and sidebar.php overrides emit BOTH the core markup and the console
-   markup; this stylesheet decides which one is visible.
-   =========================================================================== */
+/*
+ * Inverted: desktop main menu at left and submenu at top. Below 1025px, use core navigation
+ * with this theme's colors and fonts. CSS selects which markup is visible.
+ */
 
 /* Light mode tokens */
 :root {
@@ -40,12 +33,7 @@ body.theme-dark {
 /* Hide the terminal prompt character — layout stays, console feel goes */
 .console-prompt { display: none; }
 
-/* Soften the active menu item. Core CSS paints active tree-links with a
-   solid --primary-base background and white text; on this theme the deep
-   editorial red turns the menu item into a giant red bar with thin serif
-   text on top, which reads as harsh and hard to scan. Replace it with the
-   same soft-tinted-background + accent-colored-text idiom the desktop
-   layout uses, applied at all viewport sizes. */
+/* Use a soft accent tint for active menu items at all viewport sizes. */
 .tree-link.active,
 .tree-link.active:hover {
     background-color: var(--background-alt);
@@ -63,26 +51,16 @@ body.theme-dark {
     color: var(--primary-base);
 }
 
-/* ---------------------------------------------------------------------------
-   Mobile default: hide the console-specific markup entirely. On mobile the
-   core .site-header, .course-sidebar, and mobile-menu-panel handle the UI,
-   and the console-sidebar / console-topbar emitted alongside them sit idle
-   in the DOM. The desktop media query below flips these back on.
-   --------------------------------------------------------------------------- */
+/* Hide desktop navigation by default; the desktop query reveals it. */
 .console-sidebar,
 .console-topbar {
     display: none;
 }
 
-/* ===========================================================================
-   Desktop (>=1025px): the console restructured layout takes over. Every rule
-   below is gated by this media query so nothing leaks into mobile.
-   =========================================================================== */
+/* Desktop layout starts at 1025px. */
 @media (min-width: 1025px) {
 
-    /* Hide the core layout elements — the console-sidebar and console-topbar
-       replace them visually on desktop. The hamburger and mobile menu panel
-       are only meaningful on small screens, hide them here too. */
+    /* Hide core navigation where the desktop sidebar and top bar replace it. */
     .site-header,
     .course-sidebar,
     .mobile-menu-panel,
@@ -91,7 +69,7 @@ body.theme-dark {
         display: none !important;
     }
 
-    /* ----- Vertical left sidebar with logo + main menu ----- */
+    /* Vertical left sidebar with logo + main menu */
 
     .console-sidebar {
         display: block;
@@ -165,8 +143,7 @@ body.theme-dark {
         position: relative;
     }
 
-    /* Auth dropdown panel: fixed to the viewport so it escapes the sidebar's
-       overflow-y: auto clipping. top/left are set by JS based on button position. */
+    /* Fixed positioning escapes sidebar clipping; JS sets top/left. */
     .console-sidebar-controls .auth-dropdown {
         display: none;
         position: fixed;
@@ -179,7 +156,7 @@ body.theme-dark {
         box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
     }
 
-    /* navigation.js toggles aria-hidden on the dropdown; show it when false */
+    /* users.js toggles aria-hidden; show the dropdown when false. */
     .console-sidebar-controls .auth-dropdown[aria-hidden="false"] {
         display: block;
     }
@@ -335,11 +312,7 @@ body.theme-dark {
         color: var(--text-light);
     }
 
-    /* ----- Horizontal sub-menu top bar (only when active) -----
-       Supports arbitrary hierarchy. Top-level items render as horizontal
-       tabs. Items with children reveal a dropdown panel on hover; deeper
-       levels cascade to the right (like a classic menu bar). Works at any
-       depth via :hover > .console-topbar-sub { display: block }. */
+    /* Horizontal submenu tabs with cascading dropdowns. */
 
     .console-topbar {
         display: block;
@@ -462,13 +435,12 @@ body.theme-dark {
         background: rgba(154, 28, 28, 0.14);
     }
 
-    /* Parents inside dropdowns get a rightward-pointing arrow that hints at
-       a further cascade to the right, disambiguating leaves from parents */
+    /* Point right for nested dropdowns. */
     .console-topbar-sub .console-topbar-item.has-sub > a .console-topbar-arrow {
         color: var(--primary-light);
     }
 
-    /* ----- Adjust hardcoded .main-content for the new layout ----- */
+    /* Adjust hardcoded .main-content for the new layout */
 
     .main-content {
         margin-top: 0 !important;

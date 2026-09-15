@@ -39,8 +39,8 @@ class Plugin
         }
     }
 
-    // Explicit maintenance only: never move data during register() or rendering.
-    // Move each tree independently so unpublished edits never become public.
+    // Migrate each content tree independently during explicit maintenance; registration and
+    // rendering only read.
     public static function upgrade(): void
     {
         foreach ([Content::stagingDir(), Content::publicDir(), Content::root()] as $tree) {
@@ -137,7 +137,7 @@ class Plugin
             return '<!-- gallery "' . htmlspecialchars($slug, ENT_QUOTES, 'UTF-8') . '" not found or empty -->';
         }
 
-        // Remove /admin so public image URLs stay correct.
+        // Build image URLs from the install base.
         $base = BasePath::detect('/admin');
         $html = '<div class="litemd-gallery" data-gallery="' . htmlspecialchars($slug, ENT_QUOTES, 'UTF-8') . '">';
         $html .= '<div class="litemd-gallery-grid">';
@@ -241,15 +241,14 @@ class Plugin
         Http::jsonResponse(['ok' => true]);
     }
 
-    // Return the galleries folder path. Context-dependent: the admin reads and
-    // writes the staging tree; the live site reads the published snapshot.
+    // Resolve gallery storage in the current content tree.
     private static function galleryDir(?string $contentDir = null): string
     {
         $tree = $contentDir ?? Content::current();
         $private = Content::pluginDataDir('gallery', $tree);
         $legacy = $tree . '/galleries';
-        // Old installations and restored pre-migration publishes remain readable.
-        // The generic content access rule protects this location too.
+        // Read legacy storage for old installs and restored snapshots; content access rules
+        // protect it.
         return is_dir($legacy) || is_link($legacy) ? $legacy : $private;
     }
 

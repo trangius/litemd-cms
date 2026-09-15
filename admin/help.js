@@ -1,5 +1,4 @@
-// Help page: sub-tab switching, reusing the shared tab helpers from
-// editor-utils (same structure as the Advanced page).
+// Help tabs use the shared tab-switching helpers.
 
 (function () {
     "use strict";

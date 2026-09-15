@@ -1,8 +1,7 @@
 <?php
 require_once __DIR__ . '/bootstrap.php';
 
-// Auth must happen before the role check (editor_require_auth starts the
-// session and stores the authenticated user so editor_current_user works)
+// Authenticate before checking the session user's role.
 editor_require_auth();
 
 // Only admin and superadmin can access the Advanced page
@@ -186,7 +185,7 @@ $pageContent = function () use ($currentUserRole) {
         </section>
 
 <?php if ($currentUserRole === 'superadmin'): ?>
-        <!-- Admins panel (superadmin only) -->
+        <!-- Plugins panel -->
         <!-- Plugins panel: list available plugins, install/uninstall -->
         <section class="advanced-panel" id="panel-plugins" hidden>
             <div class="advanced-panel-inner">

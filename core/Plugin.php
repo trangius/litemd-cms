@@ -12,10 +12,7 @@ require_once __DIR__ . '/ActivityLog.php';
 require_once __DIR__ . '/Http.php';
 require_once __DIR__ . '/OperationException.php';
 
-// ----------------------------------------------------------------------------
-// Plugins register callbacks and resources here. Core and plugins use them
-// to render pages, handle requests, and announce events.
-// ----------------------------------------------------------------------------
+// Register plugin callbacks and resources for rendering, requests, and events.
 final class Plugin
 {
     /** @var array<string, callable[]> Named slots — each key maps to a list of callbacks */
@@ -49,12 +46,9 @@ final class Plugin
      *  that receive (value, ctx) and return a possibly-modified value. */
     private static array $filters = [];
 
-    // === Plugins call these to register themselves ===
+    // Registration
 
-    // ----------------------------------------------------------------------------
-    // Add a callback to a named slot. When core renders that slot, this callback
-    // runs and its return value is printed as HTML.
-    // ----------------------------------------------------------------------------
+    // Register a slot callback whose return value is rendered as HTML.
     public static function addToSlot(string $name, callable $callback): void
     {
         self::$slots[$name][] = $callback;
@@ -66,26 +60,19 @@ final class Plugin
         self::$listeners[$name][] = $callback;
     }
 
-    // ----------------------------------------------------------------------------
-    // Claim a URL. When someone visits this path, the plugin handles it instead
-    // of the normal markdown page lookup.
-    // ----------------------------------------------------------------------------
+    // Register an exact URL path before Markdown routing.
     public static function addRoute(string $pattern, callable $handler): void
     {
         self::$routes[$pattern] = $handler;
     }
 
-    // ----------------------------------------------------------------------------
     // Add a page to the admin. Shows up in the admin nav bar.
-    // ----------------------------------------------------------------------------
     public static function addAdminPage(array $page): void
     {
         self::$adminPages[] = $page;
     }
 
-    // ----------------------------------------------------------------------------
     // Add a JS or CSS file to the page. Core prints the <script> or <link> tag.
-    // ----------------------------------------------------------------------------
     public static function addAsset(string $type, string $url): void
     {
         if ($type === 'js' || $type === 'css') {
@@ -93,29 +80,20 @@ final class Plugin
         }
     }
 
-    // ----------------------------------------------------------------------------
-    // Provide a shared service other plugins can use. MySQL plugin registers
-    // 'database', and any plugin that needs a DB calls getService('database').
-    // ----------------------------------------------------------------------------
+    // Register a service provider, called by getService(name).
     public static function addService(string $name, callable $provider): void
     {
         self::$services[$name] = $provider;
     }
 
-    // ----------------------------------------------------------------------------
-    // Add a custom markdown tag. Same format as core/custom-tags.php — either a
-    // wrapper tag (name/open/close) or a handler tag (name/pattern/handler).
-    // ----------------------------------------------------------------------------
+    // Register a wrapper (name/open/close) or handler (name/pattern/handler) Markdown tag.
     public static function addCustomTag(array $tag): void
     {
         self::$customTags[] = $tag;
     }
 
-    // ----------------------------------------------------------------------------
-    // Add an API action that admin JS can call via apiGet/apiPost. The action
-    // name is matched in admin/api.php, and the handler runs with admin auth
-    // and CSRF already checked.
-    // ----------------------------------------------------------------------------
+    // Register an admin API action with method and allowed roles. admin/api.php checks
+    // authentication and POST CSRF before dispatch.
     public static function addApiAction(string $action, callable $handler, string $method = 'GET', array $roles = ['editor', 'admin', 'superadmin']): void
     {
         self::$apiActions[$action] = ['handler' => $handler, 'method' => $method, 'roles' => $roles];
@@ -126,33 +104,22 @@ final class Plugin
         return isset(self::$apiActions[$action]) && in_array($role, self::$apiActions[$action]['roles'], true);
     }
 
-    // ----------------------------------------------------------------------------
-    // Add a sub-tab to the Advanced admin page. Shows up alongside Settings,
-    // Theme, Plugins, and Admins. Used for plugin settings panels.
-    // ----------------------------------------------------------------------------
+    // Register a plugin settings tab on the Advanced page.
     public static function addAdvancedTab(array $tab): void
     {
         self::$advancedTabs[] = $tab;
     }
 
-    // ----------------------------------------------------------------------------
-    // Register a filter callback. When core calls applyFilters($name, $value, $ctx)
-    // the callback receives ($value, $ctx) and must return the (possibly modified)
-    // value. Filters run in registration order; each one's output is the next
-    // one's input. Lets plugins observe/transform values without core knowing
-    // about them (e.g. members-only substitution).
-    // ----------------------------------------------------------------------------
+    // Register callback(value, ctx); its return value feeds the next filter in registration
+    // order.
     public static function addFilter(string $name, callable $callback): void
     {
         self::$filters[$name][] = $callback;
     }
 
-    // === Core calls these to use what plugins registered ===
+    // Dispatch and lookup
 
-    // ----------------------------------------------------------------------------
-    // Print the HTML for a slot. Runs every callback registered for that name.
-    // Does nothing if no plugin registered for it.
-    // ----------------------------------------------------------------------------
+    // Print each registered slot callback's HTML.
     public static function renderSlot(string $name, array $ctx = []): void
     {
         if (empty(self::$slots[$name])) {
@@ -163,8 +130,7 @@ final class Plugin
         }
     }
 
-    // Notify listeners synchronously. Exceptions propagate to the caller;
-    // listeners should handle failures that must not interrupt the operation.
+    // Notify listeners synchronously; exceptions propagate to the caller.
     public static function dispatchEvent(string $name, array $ctx = []): void
     {
         foreach (self::$listeners[$name] ?? [] as $callback) {
@@ -172,10 +138,7 @@ final class Plugin
         }
     }
 
-    // ----------------------------------------------------------------------------
-    // Check if any plugin wants to handle this URL. Returns true if one did,
-    // false if not (so normal markdown routing continues).
-    // ----------------------------------------------------------------------------
+    // Run the first exact path match, ignoring the query string. Return whether handled.
     public static function dispatchRoute(string $requestUri): bool
     {
         // Strip query string for matching
@@ -189,34 +152,25 @@ final class Plugin
         return false;
     }
 
-    // ----------------------------------------------------------------------------
     // Get all plugin admin pages (for rendering the admin nav).
-    // ----------------------------------------------------------------------------
     public static function adminPages(): array
     {
         return self::$adminPages;
     }
 
-    // ----------------------------------------------------------------------------
     // Get all plugin sub-tabs for the Advanced admin page.
-    // ----------------------------------------------------------------------------
     public static function advancedTabs(): array
     {
         return self::$advancedTabs;
     }
 
-    // ----------------------------------------------------------------------------
     // Get all plugin JS or CSS URLs.
-    // ----------------------------------------------------------------------------
     public static function assets(string $type): array
     {
         return self::$assets[$type] ?? [];
     }
 
-    // ----------------------------------------------------------------------------
-    // Get a shared service by name (e.g. 'database' returns a PDO connection).
-    // Returns $default if nobody registered that service.
-    // ----------------------------------------------------------------------------
+    // Call the named service provider, or return default if unregistered.
     public static function getService(string $name, $default = null)
     {
         if (!isset(self::$services[$name])) {
@@ -225,19 +179,13 @@ final class Plugin
         return call_user_func(self::$services[$name]);
     }
 
-    // ----------------------------------------------------------------------------
-    // Get all custom tags registered by plugins (merged into the tag list
-    // alongside core and user tags in MarkdownRenderer::convertCustomTags).
-    // ----------------------------------------------------------------------------
+    // Return plugin tags for merging with core and user tags.
     public static function customTags(): array
     {
         return self::$customTags;
     }
 
-    // ----------------------------------------------------------------------------
-    // Try to run a plugin API action. Returns true if the action was handled.
-    // Called from admin/api.php as a fallback after core actions.
-    // ----------------------------------------------------------------------------
+    // Dispatch a plugin API action after core routing. Return true if handled.
     public static function dispatchApiAction(string $action, string $method, array $payload = [], string $role = ''): bool
     {
         if (!isset(self::$apiActions[$action])) {
@@ -254,12 +202,8 @@ final class Plugin
         return true;
     }
 
-    // ----------------------------------------------------------------------------
-    // Run every callback registered for $name through a reducer. Each callback
-    // receives the current $value plus $ctx and returns the next $value. If no
-    // callbacks are registered, $value passes through unchanged. The mixed
-    // type lets callers filter strings, arrays, or any other shape they want.
-    // ----------------------------------------------------------------------------
+    // Pass value through each filter in order with ctx. Return it unchanged when none
+    // exist.
     public static function applyFilters(string $name, $value, array $ctx = [])
     {
         if (empty(self::$filters[$name])) {

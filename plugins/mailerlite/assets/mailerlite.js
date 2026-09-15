@@ -1,6 +1,4 @@
-// Newsletter plugin: handles the subscription checkbox toggle in the
-// auth dropdown. Posts to the newsletter-toggle API action via the
-// admin API endpoint (for CSRF-free public use, we use a dedicated route).
+// POST subscription changes from the auth dropdown to the public /newsletter-toggle route.
 (function () {
     "use strict";
 

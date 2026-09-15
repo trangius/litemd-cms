@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-// Load polyfills first so all PHP compat functions are available everywhere
+// Load compatibility helpers first.
 require_once __DIR__ . '/core/polyfills.php';
 
-// Load core dependencies: config, utilities, menu system, markdown parser, menu HTML renderer, theme overlay resolver
+// Load core dependencies.
 require_once __DIR__ . '/core/ConfigLoader.php';
 require_once __DIR__ . '/core/BasePath.php';
 require_once __DIR__ . '/core/Http.php';
@@ -26,21 +26,11 @@ use LiteMD\BasePath;
 use LiteMD\Plugin;
 use LiteMD\PluginLoader;
 
-// Detect the base path (subdirectory) where the site is installed, so that all
-// URLs can be generated correctly whether the site lives at the web root or in
-// a subdirectory. Normalizes slashes and strips the document root prefix.
-// $siteBasePath always points at the install root and is used for static
-// assets; $basePath additionally carries the preview prefix in staging mode
-// so all content links and media stay inside the preview URL space.
+// Keep the install path for static assets; basePath gains /admin/staging for preview links.
 $basePath = BasePath::detect();
 $siteBasePath = $basePath;
 
-// ----------------------------------------------------------------------------
-// Staging preview: /admin/staging[/...] renders the site from the staging
-// tree for logged-in admins, so drafts can be reviewed exactly as they will
-// look before publishing. Everything below runs unchanged — only the content
-// tree and the link base differ.
-// ----------------------------------------------------------------------------
+// Detect the admin staging preview route.
 $previewProbe = rawurldecode(parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/');
 if ($basePath !== '' && strpos($previewProbe, $basePath) === 0) {
     $previewProbe = substr($previewProbe, strlen($basePath));
@@ -48,21 +38,19 @@ if ($basePath !== '' && strpos($previewProbe, $basePath) === 0) {
 $stagingPreview = preg_match('#^/admin/staging(/|$)#', $previewProbe) === 1;
 
 if ($stagingPreview) {
-    // The admin bootstrap defines the session helpers, points
-    // Content::current() at the staging tree, and loads plugins (idempotent)
+    // Initialize staging paths, admin session helpers, and plugins.
     require_once __DIR__ . '/admin/bootstrap.php';
     editor_start_session();
     if (editor_current_user() === null) {
-        // Not signed in — send to the admin login, returning here afterwards
+        // Redirect anonymous preview requests to login with a return URL.
         header('Location: ' . $siteBasePath . '/admin/login?next=' . rawurlencode($basePath . $previewProbe));
         exit;
     }
-    // Links, media, and the <base href> all resolve under the preview prefix
+    // Resolve preview content links under /admin/staging.
     $basePath .= '/admin/staging';
 }
 
-// Load installed plugins — each plugin's register() runs here, populating
-// the slot, route, asset, admin page, and service registries
+// Register installed plugins once per request.
 PluginLoader::loadInstalled();
 if (PluginLoader::errors() !== []) {
     http_response_code(503);
@@ -81,13 +69,10 @@ try {
     exit;
 }
 
-// The public site serves the published snapshot (content/public/), never the
-// staging tree the admin edits — content only arrives there via Publish.
-// The staging preview serves the staging tree directly.
+// Read staging for previews and public for live requests.
 $contentDir = $stagingPreview ? \LiteMD\Content::stagingDir() : \LiteMD\Content::publicDir();
 
-// Before the first publish the snapshot doesn't exist yet — show a plain
-// notice instead of a bare 404 so a fresh install isn't mistaken for broken.
+// Show a setup notice when no public snapshot exists.
 if (!$stagingPreview && !is_dir($contentDir)) {
     http_response_code(503);
     header('Content-Type: text/html; charset=UTF-8');
@@ -100,8 +85,7 @@ if (!$stagingPreview && !is_dir($contentDir)) {
     exit;
 }
 
-// Discover and parse all menu files from the content directory, separating
-// the header menu (top nav) from sidebar menus (collapsible tree panels)
+// Discover and load header and sidebar menus.
 $menuDefs = MenuLoader::discoverMenus($contentDir);
 $loadedMenus = [];
 $mainMenu = [];
@@ -114,10 +98,7 @@ foreach ($menuDefs as $key => $def) {
     }
     $items = MenuLoader::load($menuFile, $contentDir, $basePath);
 
-    // Let plugins decorate menu items (e.g. the users plugin tags items
-    // whose linked page requires membership when the visitor is anonymous,
-    // so the renderer prepends a lock icon). Core stays unaware of any
-    // particular gating concept — it just renders whatever flags arrive.
+    // Let plugins modify menu items before rendering.
     $items = Plugin::applyFilters('menu_items', $items, [
         'menuKey'     => $key,
         'menuDef'     => $def,
@@ -138,8 +119,7 @@ foreach ($menuDefs as $key => $def) {
     }
 }
 
-// Parse the incoming request URI into a clean path, stripping the base path
-// prefix and query string so we have a site-relative path to resolve
+// Decode the request into a site-relative path without its query string.
 $requestUri = $_SERVER['REQUEST_URI'] ?? '/';
 $requestPath = parse_url($requestUri, PHP_URL_PATH) ?: '/';
 $requestPath = rawurldecode($requestPath);
@@ -155,8 +135,7 @@ if ($requestPath === '') {
     $requestPath = '/' . $requestPath;
 }
 
-// Let plugins handle the URL before markdown routing. If a plugin claims this
-// path (e.g. /auth, /reset-password, /newsletter-toggle), it runs and we stop here.
+// Give plugin routes priority over Markdown pages.
 if (Plugin::dispatchRoute($requestPath)) {
     exit;
 }
@@ -165,8 +144,7 @@ if (Plugin::dispatchRoute($requestPath)) {
 $slug = trim($requestPath, '/');
 $slug = $slug === '' ? 'index' : $slug;
 
-// Resolve the slug to a markdown file on disk. First try "<slug>.md", then
-// fall back to "<slug>/index.md" for directory-style URLs. The first match wins.
+// Try <slug>.md, then <slug>/index.md.
 $candidatePaths = [];
 $candidatePaths[] = $slug . '.md';
 
@@ -178,17 +156,14 @@ $pageExists = false;
 $mdRelative = null;
 $mdFile = null;
 
-// Resolve the content directory once for use as the containment prefix.
-// Any candidate whose realpath does not live inside this prefix is rejected.
+// Resolve the content boundary for the file checks below.
 $contentReal = realpath($contentDir);
 $contentPrefix = $contentReal !== false ? rtrim($contentReal, '/') . '/' : '';
 
 foreach ($candidatePaths as $candidate) {
     $candidate = ltrim($candidate, '/');
 
-    // Skip underscore-prefixed system templates (_404.md, _newpage.md,
-    // _membersonly.md, etc.) at any depth — these are admin-only templates
-    // and must not be reachable through the public router.
+    // Keep underscore-prefixed files and folders out of public page routing.
     if ($candidate === '' || $candidate[0] === '_' || strpos($candidate, '/_') !== false) {
         continue;
     }
@@ -196,9 +171,7 @@ foreach ($candidatePaths as $candidate) {
     $candidateFile = $contentDir . '/' . $candidate;
     $realCandidate = realpath($candidateFile);
 
-    // Reject anything that doesn't resolve to a real file inside contentDir.
-    // realpath() collapses ".." and symlinks, so any traversal payload
-    // (e.g. encoded ../) ends up either outside the prefix or non-existent.
+    // Require a real file inside the content tree, resolving traversal and symlinks first.
     if ($realCandidate === false || !is_file($realCandidate)) {
         continue;
     }
@@ -216,8 +189,7 @@ foreach ($candidatePaths as $candidate) {
     break;
 }
 
-// Render the markdown file into HTML. If the page was not found, return a 404
-// response using a custom 404.md fallback page or a hardcoded default message.
+// Render the page, or return 404 using _404.md or a built-in message.
 $renderer = new MarkdownRenderer();
 $meta = [];
 
@@ -241,10 +213,7 @@ if ($pageExists && $mdFile !== null) {
 
 $meta = $rendered['meta'] ?? [];
 
-// Let plugins observe and transform the rendered page before output. Filters
-// can substitute content (e.g. the users plugin replaces member-only pages
-// when the visitor is not logged in), modify the title, or extend the meta.
-// Core stays ignorant of any plugin-specific concerns this enables.
+// Let plugins replace or modify the rendered page, title, and metadata.
 $rendered = Plugin::applyFilters('page_render', $rendered, [
     'meta'        => $meta,
     'isLoggedIn'  => $isLoggedIn,
@@ -256,20 +225,14 @@ $contentHtml = (string) ($rendered['html'] ?? '');
 $pageTitle   = $rendered['title'] ?? null;
 $meta        = $rendered['meta'] ?? $meta;
 
-// Rewrite absolute URLs in the rendered content HTML (href and src attributes)
-// to include the base path prefix, so links work when the site is installed in
-// a subdirectory. Skips URLs that already contain the prefix. Runs after the
-// page_render filter so plugin-substituted HTML also gets URL rewriting.
+// Prefix root-relative links after filters so plugin HTML is included.
 $contentHtml = BasePath::applyToHtml($contentHtml, $basePath);
 
-// Prefix fragment-only links (href="#foo") with the current page's URL path so
-// in-page anchors jump on this page instead of being sent to the site root by
-// the <base href> tag. Build the page path from the base path and request path.
+// Keep #fragment links on this page despite <base href>.
 $pageUrlPath = rtrim($basePath, '/') . ($requestPath === '/' ? '/' : $requestPath);
 $contentHtml = BasePath::applyFragmentLinks($contentHtml, $pageUrlPath);
 
-// Determine the active slug from the resolved markdown file path and mark the
-// corresponding menu items as active in all loaded menus
+// Derive the active slug from the resolved Markdown path.
 $activeSlug = null;
 if ($pageExists && $mdRelative !== null) {
     $activeSlug = preg_replace('/\.md$/i', '', ltrim($mdRelative, '/')) ?: null;
@@ -281,7 +244,7 @@ foreach ($loadedMenus as $key => &$items) {
 }
 unset($items);
 
-// Sync the marked-active data back into $mainMenu and $sidebarMenus
+// Copy active flags back to header and sidebar menus.
 foreach ($menuDefs as $key => $def) {
     if (!isset($loadedMenus[$key])) {
         continue;
@@ -293,8 +256,7 @@ foreach ($menuDefs as $key => $def) {
     }
 }
 
-// Find the matching menu item for the current page. If the markdown file did
-// not provide a title, fall back to the menu item's title for the page heading.
+// Use the matching menu title if the Markdown supplies none.
 $matchedMenuItem = null;
 foreach ($loadedMenus as $items) {
     $matchedMenuItem = MenuLoader::findBySlug($items, $activeSlug);
@@ -307,19 +269,16 @@ if ($pageTitle === null && $matchedMenuItem !== null) {
     $pageTitle = $matchedMenuItem['title'] ?? null;
 }
 
-// Build template variables: document title, asset URL prefix, and the fully
-// qualified base href for the HTML <base> tag
+// Build the document title and base URL.
 $siteName = ConfigLoader::get('site_name', 'LiteMD');
 $documentTitle = $pageTitle ? $pageTitle . ' - ' . $siteName : $siteName;
-// Static assets (CSS, JS, themes) live at the install root, never under the
-// staging preview prefix — so the asset prefix uses the unshifted base path
+// Static assets use the install path, including in staging previews.
 $assetPrefix = $siteBasePath;
 $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
 $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
 $baseHref = rtrim($scheme . '://' . $host . ($basePath === '' ? '' : $basePath), '/') . '/';
 
-// Determine whether to show a sidebar menu. The page's front-matter "submenu"
-// meta can name a specific menu key (e.g. submenu: course). Default is no sidebar.
+// Select the front matter's submenu key; default to no sidebar.
 $sidebarPreference = strtolower($meta['submenu'] ?? 'none');
 $activeSidebarKey = null;
 $activeSidebarMenu = [];
@@ -332,8 +291,7 @@ if ($sidebarPreference !== 'none' && isset($sidebarMenus[$sidebarPreference])) {
 
 $showSidebar = !empty($activeSidebarMenu);
 
-// Assemble CSS body classes: "has-sidebar" when a sidebar menu is visible,
-// plus any custom class specified via the page's front-matter "body_class" meta
+// Combine sidebar state with the page's body_class.
 $bodyClasses = [];
 if ($showSidebar) {
     $bodyClasses[] = 'has-sidebar';
@@ -345,8 +303,7 @@ if (!empty($meta['body_class'])) {
 
 $bodyClassAttr = implode(' ', array_filter($bodyClasses));
 
-// Derive a page identifier string for use in templates (e.g. "home" for the
-// index page, or a hyphenated slug like "about-us" for nested paths)
+// Use home for index and replace slashes with hyphens for other page IDs.
 $currentPage = '';
 if ($pageExists && $activeSlug !== null) {
     if ($activeSlug === 'index') {
@@ -369,20 +326,16 @@ if ($pageExists && $activeSlug !== null) {
     <meta name="robots" content="noindex, nofollow">
 <?php endif; ?>
 <?php
-    // Cache-bust the base stylesheet by its modification time so edits to
-    // styles.css show up without a manual hard refresh.
+    // Version the base stylesheet by its modification time.
     $baseCssFile = __DIR__ . '/core/assets/css/styles.css';
     $baseCssVer = is_file($baseCssFile) ? '?v=' . filemtime($baseCssFile) : '';
 ?>
     <link rel="stylesheet" href="<?= htmlspecialchars($assetPrefix . '/core/assets/css/styles.css' . $baseCssVer, ENT_QUOTES, 'UTF-8') ?>">
 <?php
-    // Set the active theme. All visual tokens (colors, fonts, border radius)
-    // are defined in the theme's custom.css — no inline <style> emission needed.
+    // Initialize the theme; its CSS supplies visual tokens.
     Theme::initFromConfig();
 
-    // Admin-only theme preview: ?_preview_theme=xxx&_pt=token temporarily
-    // overrides the active theme for this request. The token is generated by
-    // the admin API (theme-preview-token) and stored in a short-lived file.
+    // Apply a temporary theme override when the admin-issued preview token is valid.
     if (isset($_GET['_preview_theme'], $_GET['_pt']) && $_GET['_preview_theme'] !== '') {
         $ptFile = __DIR__ . '/admin/.sessions/.theme-preview.json';
         if (is_file($ptFile)) {
@@ -403,10 +356,7 @@ if ($pageExists && $activeSlug !== null) {
 
 ?>
 <?php
-    // If the active theme's CSS uses Google Fonts, emit a <link> tag to load
-    // them. Checks both font_heading and font_body from the theme's :root
-    // tokens against the known Google Font map. Deduplicates so a font used
-    // for both heading and body only loads once.
+    // Load known Google Fonts from heading/body defaults, once per font.
     $themeTokens = Theme::tokens();
     $googleFontFamilies = [];
     foreach (['font_heading', 'font_body'] as $fontKey) {
@@ -423,26 +373,14 @@ if ($pageExists && $activeSlug !== null) {
     }
 ?>
 <?php
-    // Load theme, site, and design-overrides CSS files. Cache-busted so browsers
-    // never serve a stale version of the admin design overrides.
+    // Load theme, site, content, and design CSS with fresh cache suffixes.
     $activeTheme = Theme::getActive();
     foreach (Theme::collectCssHrefs($assetPrefix, true) as $cssHref):
 ?>
     <link rel="stylesheet" href="<?= htmlspecialchars($cssHref, ENT_QUOTES, 'UTF-8') ?>">
 <?php endforeach; ?>
 <?php
-    // ------------------------------------------------------------------------
-    // SEO meta tags: description, canonical URL, Open Graph, and Twitter cards.
-    // Front matter fields recognized per page:
-    //   description  — meta description (also used for og: and twitter:)
-    //   og_image     — image URL for social previews (alias: image)
-    //   og_type      — Open Graph type (default "website", e.g. "article")
-    //   canonical    — explicit canonical URL override
-    // Site-level fallback for og_image can be set via $og_image in config.php.
-    // ------------------------------------------------------------------------
-    // Load the root index.md's front matter so its description and og_image
-    // can serve as site-wide fallbacks for pages that don't define their own.
-    // Skipped when the current page IS index.md — no point falling back to self.
+    // Read homepage front matter for description and social-image fallbacks.
     $indexMeta = [];
     if ($activeSlug !== 'index') {
         $indexFile = $contentDir . '/index.md';
@@ -454,19 +392,14 @@ if ($pageExists && $activeSlug !== null) {
         }
     }
 
-    // Description cascade: page's own (description/desc) → root index.md's
-    // (description/desc) → auto-generated from body (the block below).
+    // Use page description/desc, then homepage description/desc, then generated body text.
     $rawDescription = $meta['description'] ?? $meta['desc'] ?? '';
     if (!is_string($rawDescription) || trim($rawDescription) === '') {
         $rawDescription = $indexMeta['description'] ?? $indexMeta['desc'] ?? '';
     }
     $seoDescription = is_string($rawDescription) ? trim($rawDescription) : '';
 
-    // Auto-generate a description from the rendered HTML when front matter
-    // omits one. Strips <h1>-<h6> (the page title is already in <title>),
-    // converts block-element boundaries into sentence breaks so paragraphs
-    // don't run together, strips remaining tags, decodes entities, collapses
-    // whitespace, and truncates at a word boundary near 160 chars.
+    // Generate a description from body text, excluding headings and separating blocks.
     if ($seoDescription === '') {
         $autoBody = (string) $contentHtml;
         $autoBody = preg_replace('#<h[1-6][^>]*>.*?</h[1-6]>#is', ' ', $autoBody);
@@ -476,9 +409,8 @@ if ($pageExists && $activeSlug !== null) {
         $autoBody = preg_replace('/\s+/u', ' ', $autoBody);
         $autoBody = trim($autoBody);
 
-        // Truncate to ~160 chars at the last word boundary so we never cut a
-        // word in half. The 60-char floor protects against pathological cases
-        // where the first 160 chars contain no space at all.
+        // Truncate at 160 characters, backing up to a space only if it falls after
+        // character 60.
         $maxLen = 160;
         if (mb_strlen($autoBody, 'UTF-8') > $maxLen) {
             $autoBody = mb_substr($autoBody, 0, $maxLen, 'UTF-8');
@@ -495,9 +427,8 @@ if ($pageExists && $activeSlug !== null) {
     $seoTitle = ($pageTitle !== null && $pageTitle !== '') ? (string) $pageTitle : $siteName;
     $seoOgType = !empty($meta['og_type']) ? trim((string) $meta['og_type']) : 'website';
 
-    // Build the canonical URL. An explicit front-matter "canonical" wins. Otherwise
-    // we append the active slug to $baseHref (which already has a trailing slash).
-    // The homepage canonicalizes to $baseHref alone; 404 responses get no canonical.
+    // Use an explicit canonical URL, or build one for an existing page. The homepage uses
+    // baseHref.
     $seoCanonical = '';
     if (!empty($meta['canonical'])) {
         $seoCanonical = trim((string) $meta['canonical']);
@@ -507,9 +438,8 @@ if ($pageExists && $activeSlug !== null) {
             : $baseHref . ltrim($activeSlug, '/');
     }
 
-    // Resolve og:image to an absolute URL. Cascade: page's own (og_image/image)
-    // → root index.md's (og_image/image) → site-wide $og_image in config.php.
-    // Relative paths are prefixed with $baseHref; absolute URLs pass through.
+    // Choose og_image/image from page, homepage, then config's og_image. Prefix non-HTTP(S)
+    // paths with baseHref.
     $rawOgImage = $meta['og_image'] ?? $meta['image'] ?? '';
     if (!is_string($rawOgImage) || trim($rawOgImage) === '') {
         $rawOgImage = $indexMeta['og_image'] ?? $indexMeta['image'] ?? '';
@@ -552,10 +482,7 @@ if ($pageExists && $activeSlug !== null) {
     <meta name="twitter:image" content="<?= htmlspecialchars($seoOgImage, ENT_QUOTES, 'UTF-8') ?>">
 <?php endif; ?>
 <?php
-    // Injection slot before </head>: runs the active theme's head-extra.php
-    // first (if any) and then the site's head-extra.php (if any). Both fire
-    // when both exist, so a theme can preload a webfont AND a site can fire
-    // its analytics on the same page. Silent no-op when neither file exists.
+    // Run theme and site head-extra.php injections in that order.
     Theme::includeStack('head-extra.php');
 ?>
 <?php
@@ -565,13 +492,8 @@ if ($pageExists && $activeSlug !== null) {
 <?php endforeach; ?>
 <?php Plugin::renderSlot('head-extras'); ?>
 <?php if ($stagingPreview):
-    // Banner styling is emitted inline only in preview mode — it must never
-    // ship in the public site's CSS. Placed at the END of <head> so it loads
-    // after the core/theme stylesheets and wins their equal-specificity rules
-    // (e.g. .site-header { top: 0 }). The banner is fixed above the viewport
-    // top, and everything that pins against the top of the viewport (fixed
-    // header, course sidebar, main content offset, anchor-jump margins) is
-    // shifted down by the banner height so nothing gets covered.
+    // Load preview-only CSS last, offsetting fixed elements and anchor targets below the
+    // staging banner.
 ?>
     <style>
         :root { --staging-banner-h: 2.2rem; }
@@ -600,15 +522,13 @@ if ($pageExists && $activeSlug !== null) {
         <a href="<?= htmlspecialchars($siteBasePath . '/', ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener">View public site</a></div>
 <?php endif; ?>
 <?php
-    // Prepare shared state for included template partials and render the header,
-    // mobile menu panel, and (conditionally) the sidebar
+    // Prepare shared template state.
     $activeSlugForIncludes = $activeSlug;
     $menuMeta = [
         'activeSlug' => $activeSlugForIncludes,
         'pageExists' => $pageExists,
     ];
-    // Render core layout partials through the Theme resolver, so any of them
-    // can be shadowed by a same-named file in custom/includes/ without editing core
+    // Resolve layout partials through site, theme, and core.
     Theme::include('header.php');
     Theme::include('mobile-menu.php');
 
@@ -623,8 +543,7 @@ if ($pageExists && $activeSlug !== null) {
 <?php Plugin::renderSlot('page-after-content'); ?>
     <script src="<?= htmlspecialchars($assetPrefix . '/core/assets/js/navigation.js', ENT_QUOTES, 'UTF-8') ?>"></script>
 <?php
-    // If an active theme ships its own custom.js, load it before the site-level
-    // custom.js so the site script runs after and can override theme behavior
+    // Load theme JS before site JS.
     if ($activeTheme !== null && is_file(__DIR__ . '/themes/' . $activeTheme . '/assets/js/custom.js')):
 ?>
     <script src="<?= htmlspecialchars($assetPrefix . '/themes/' . $activeTheme . '/assets/js/custom.js', ENT_QUOTES, 'UTF-8') ?>"></script>
@@ -633,11 +552,7 @@ if ($pageExists && $activeSlug !== null) {
     <script src="<?= htmlspecialchars($assetPrefix . '/custom/assets/js/custom.js', ENT_QUOTES, 'UTF-8') ?>"></script>
 <?php endif; ?>
 <?php
-    // Injection slot before </body>: runs the active theme's body-end.php
-    // first (if any) and then the site's body-end.php (if any). Both fire
-    // when both exist, so a theme can drop in late-loading scripts AND a
-    // site can attach its chat widget on the same page. Silent no-op when
-    // neither file exists.
+    // Run theme and site body-end.php injections in that order.
     Theme::includeStack('body-end.php');
 ?>
 <?php

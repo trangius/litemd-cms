@@ -1,14 +1,9 @@
-// Glossary tooltips — tap-to-toggle for touch devices (no hover there),
-// and keep the tooltip bubble inside the viewport at screen edges.
+// Toggle tooltips on touch and keep them inside the viewport.
 
 (function () {
     "use strict";
 
-    // -----------------------------------------------------------------------
-    // Shift the tooltip horizontally if its default centered position would
-    // overflow the viewport. visibility:hidden elements still have layout,
-    // so measuring works before the tooltip is shown.
-    // -----------------------------------------------------------------------
+    // Shift the tooltip horizontally into the viewport; hidden elements remain measurable.
     function clampTip(term) {
         var tip = term.querySelector(".glossary-tip");
         if (!tip) return;
@@ -36,10 +31,8 @@
         if (term) clampTip(term);
     });
 
-    // -----------------------------------------------------------------------
     // Tap toggles the tooltip; tapping anywhere else closes any open one.
     // Harmless on desktop (hover already shows it).
-    // -----------------------------------------------------------------------
     document.addEventListener("click", function (e) {
         var term = e.target.closest(".glossary-term");
 

@@ -85,8 +85,7 @@ function editor_action_menu_get(array $payload, string $contentDir): void
 
     $menuItems = MenuLoader::parseRaw($menuFile);
 
-    // Collect pages referenced in all OTHER menus so the editor can
-    // exclude them from the "add item" list by default
+    // Collect pages in other menus for the add-item filter.
     $otherMenuPages = [];
     $allMenus = MenuLoader::discoverMenus($contentDir);
     foreach ($allMenus as $otherKey => $otherDef) {

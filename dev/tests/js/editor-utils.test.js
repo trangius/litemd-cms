@@ -1,6 +1,4 @@
-// ----------------------------------------------------------------------------
 // Unit tests for admin/editor-utils.js (window.EditorUtils).
-// ----------------------------------------------------------------------------
 
 const { loadScripts, setupEditorConfig, setupMockFetch, createEl } = require("./setup");
 
@@ -12,9 +10,7 @@ beforeEach(() => {
     delete window.EDITOR_CONFIG;
 });
 
-// ============================================================================
 // escapeHtml
-// ============================================================================
 describe("EditorUtils.escapeHtml", () => {
     beforeEach(() => {
         setupEditorConfig();
@@ -46,9 +42,7 @@ describe("EditorUtils.escapeHtml", () => {
     });
 });
 
-// ============================================================================
 // formatSize
-// ============================================================================
 describe("EditorUtils.formatSize", () => {
     beforeEach(() => {
         setupEditorConfig();
@@ -72,9 +66,7 @@ describe("EditorUtils.formatSize", () => {
     });
 });
 
-// ============================================================================
 // handleError
-// ============================================================================
 describe("EditorUtils.handleError", () => {
     beforeEach(() => {
         setupEditorConfig();
@@ -97,9 +89,7 @@ describe("EditorUtils.handleError", () => {
     });
 });
 
-// ============================================================================
 // apiGet
-// ============================================================================
 describe("EditorUtils.apiGet", () => {
     beforeEach(() => {
         setupEditorConfig({ apiUrl: "/api" });
@@ -139,9 +129,7 @@ describe("EditorUtils.apiGet", () => {
     });
 });
 
-// ============================================================================
 // apiPost
-// ============================================================================
 describe("EditorUtils.apiPost", () => {
     beforeEach(() => {
         setupEditorConfig({ apiUrl: "/api" });
@@ -172,9 +160,7 @@ describe("EditorUtils.apiPost", () => {
     });
 });
 
-// ============================================================================
 // deleteMediaWithCheck
-// ============================================================================
 describe("EditorUtils.deleteMediaWithCheck", () => {
     beforeEach(() => {
         setupEditorConfig({ apiUrl: "/api", csrfToken: "tok" });
@@ -284,9 +270,7 @@ describe("EditorUtils.deleteMediaWithCheck", () => {
     });
 });
 
-// ============================================================================
 // apiPost CSRF retry logic
-// ============================================================================
 describe("EditorUtils.apiPost CSRF retry", () => {
     beforeEach(() => {
         setupEditorConfig({ apiUrl: "/api", csrfToken: "old-token" });
@@ -406,9 +390,7 @@ describe("EditorUtils.apiPost CSRF retry", () => {
     });
 });
 
-// ============================================================================
 // formatSize edge cases
-// ============================================================================
 describe("EditorUtils.formatSize edge cases", () => {
     beforeEach(() => {
         setupEditorConfig();
@@ -438,10 +420,8 @@ describe("EditorUtils.formatSize edge cases", () => {
     });
 });
 
-// ============================================================================
 // Logout button (initUserMenu) — verifies POST + CSRF token to defeat the
 // <img src="...?action=logout"> CSRF logout attack.
-// ============================================================================
 describe("EditorUtils logout button", () => {
     beforeEach(() => {
         setupEditorConfig({ apiUrl: "/admin/api.php", csrfToken: "logout-csrf-123" });
@@ -449,8 +429,7 @@ describe("EditorUtils logout button", () => {
         createEl("button", "user-menu-toggle");
         createEl("div", "user-menu-dropdown");
         createEl("button", "user-menu-logout");
-        // jsdom throws when you assign to window.location.href; stub it so the
-        // .finally() handler that navigates to the login page is harmless.
+        // Stub navigation because jsdom cannot load the login page.
         Object.defineProperty(window, "location", {
             configurable: true,
             value: { href: "" },

@@ -6,9 +6,7 @@ namespace LiteMD;
 
 final class MenuRenderer
 {
-    // ----------------------------------------------------------------------------
     // Escape a string for safe HTML output using UTF-8 and ENT_QUOTES.
-    // ----------------------------------------------------------------------------
     private static function esc(string $value): string
     {
         return htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
@@ -20,12 +18,8 @@ final class MenuRenderer
         return Plugin::applyFilters('menu_label', self::esc($item['title'] ?? ''), ['item' => $item]);
     }
 
-    // ----------------------------------------------------------------------------
-    // Render a menu item's anchor tag: escaped URL, decorated label, active
-    // class, aria-current on the active page, plus
-    // an optional extra class and extra attributes (used by sidebar triggers).
-    // Shared by the header and tree renderers so the link markup never drifts.
-    // ----------------------------------------------------------------------------
+    // Render an escaped link with filtered label, active state, and optional
+    // classes/attributes.
     private static function renderAnchor(array $item, string $linkClass, string $extraClass = '', string $extraAttributes = ''): string
     {
         if (!empty($item['isActive'])) {
@@ -40,21 +34,14 @@ final class MenuRenderer
         return '<a href="' . $url . '" class="' . $linkClass . '"' . $ariaCurrent . $extraAttributes . '>' . $title . '</a>';
     }
 
-    // ----------------------------------------------------------------------------
-    // Render a single child link (<li> with anchor) used by both dropdown and
-    // submenu rendering in the header nav.
-    // ----------------------------------------------------------------------------
+    // Render a child anchor with the nav-link class.
     private static function renderChildLink(array $child): string
     {
         return self::renderAnchor($child, 'nav-link');
     }
 
-    // ----------------------------------------------------------------------------
-    // Render a flat, single-level header navigation bar as an unordered list.
-    // Each top-level item may contain a dropdown if it has children.
-    // ----------------------------------------------------------------------------
     /**
-     * Render the main navigation menu as an unordered list.
+     * Render header links with nested dropdowns.
      *
      * @param array<int, array<string, mixed>> $items
      */
@@ -75,15 +62,11 @@ final class MenuRenderer
         return $html;
     }
 
-    // ----------------------------------------------------------------------------
-    // Render a collapsible tree menu (sidebar / mobile nav) with configurable
-    // CSS classes and expand-on-active behaviour.
-    // ----------------------------------------------------------------------------
     /**
-     * Render a hierarchical tree menu suitable for mobile and sidebar navigation.
+     * Render a sidebar/mobile tree with configurable classes and active expansion.
      *
      * @param array<int, array<string, mixed>> $items
-     * @param array<string, string>            $config
+     * @param array<string, mixed>            $config
      */
     public static function renderTreeMenu(array $items, array $config = []): string
     {
@@ -103,12 +86,8 @@ final class MenuRenderer
         return self::renderTreeLevel($items, $config['listClass'], $config);
     }
 
-    // ----------------------------------------------------------------------------
-    // Render a single header nav item. Items with children get a link + dropdown
-    // arrow button; leaf items become plain anchor links.
-    // ----------------------------------------------------------------------------
     /**
-     * Recursively build header navigation items.
+     * Render a header link, adding an arrow and dropdown for children.
      *
      * @param array<string, mixed> $item
      */
@@ -147,12 +126,8 @@ final class MenuRenderer
         return $html;
     }
 
-    // ----------------------------------------------------------------------------
-    // Recursively render nested dropdown sub-menus inside the header nav.
-    // Produces a <ul class="dropdown-menu"> for each level of children.
-    // ----------------------------------------------------------------------------
     /**
-     * Render nested dropdown levels for the header.
+     * Render nested header dropdown lists.
      *
      * @param array<string, mixed> $item
      */
@@ -176,11 +151,9 @@ final class MenuRenderer
         return $html;
     }
 
-    // ----------------------------------------------------------------------------
-    // Render one level of the tree menu as a <ul>, delegating each child
-    // to renderTreeItem for individual item markup.
-    // ----------------------------------------------------------------------------
     /**
+     * Render one tree level as a list.
+     *
      * @param array<int, array<string, mixed>> $items
      */
     private static function renderTreeLevel(array $items, string $listClass, array $config): string
@@ -196,12 +169,10 @@ final class MenuRenderer
         return $html;
     }
 
-    // ----------------------------------------------------------------------------
-    // Render a single tree menu item. Parent items get a link + toggle button
-    // wrapper; leaf items get a plain link. Handles active/ancestor CSS classes,
-    // expand state, and optional sidebar-trigger data attributes.
-    // ----------------------------------------------------------------------------
     /**
+     * Render a tree link, adding a toggle for children and optional sidebar-trigger
+     * attributes.
+     *
      * @param array<string, mixed> $item
      */
     private static function renderTreeItem(array $item, array $config): string

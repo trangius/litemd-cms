@@ -1,35 +1,10 @@
-// Shared file browser module — provides a full sidebar UI with toolbar
-// buttons, breadcrumb navigation, folder browsing, multi-select (Ctrl/Shift),
-// drag & drop between folders, and folder create/delete.
-//
-// Usage:
-//   var browser = new FileBrowser({
-//       containerEl:      document.getElementById("my-sidebar"),
-//       rootLabel:        "content",
-//       apiUrl:           "api",
-//       primaryAction:    "new",     // "new" = prompt for name, "upload" = file picker
-//       primaryLabel:     "+ New",
-//       fileAccept:       "image/*", // only for "upload" mode
-//       selectionMode:    "multiple", // optional picker mode: toggle clicks, keep selection across folders; "single" selects one
-//       showViewToggle:   false,     // show thumbs/list toggle
-//       sortStorageKey:   "key",     // show a sort dropdown (name/modified/menu)
-//                                    // and persist the choice in localStorage
-//                                    // (files need .modified and .menuRank)
-//       moveAction:       "page-move",
-//       createFolderAction: "page-create-folder",
-//       deleteFolderAction: "page-delete-folder",
-//       renderFileItem:   function(file, isSelected, viewMode) { return "<html>"; },
-//       onFileClick:      function(file) { ... },
-//       onPrimaryAction:  function(name, folder) { ... }, // "new" mode: called with entered name
-//       onUpload:         function(fileObj, folder) { return Promise; }, // "upload" mode: must return a Promise
-//       onSelectionChange: function(selectedPaths) { ... },
-//       onFolderChange:   function(folder, contents) { ... }, // called after navigating to a folder
-//       onFileMoved:      function(fromPath, toPath) { ... }, // called after each successful move
-//       onDelete:         function(selectedPaths) { ... },
-//       onRefresh:        function() { ... },
-//   });
-//   browser.setData(files, folders);
-//   browser.render();
+// Shared file browser: navigation, search, sorting, selection, and file/folder actions.
+// Configure containerEl, rootLabel, primaryAction (new/upload), and API actions.
+// renderFileItem(file, isSelected, viewMode, isActive) returns row HTML.
+// onPrimaryAction(name, folder) creates files; onUpload(file, folder) returns a Promise.
+// selectionMode (single/multiple) enables picker selection across folders.
+// sortStorageKey persists name/modified/menu sorting; files supply modified and menuRank.
+// Call setData(files, folders), then render().
 
 function FileBrowser(config) {
     "use strict";
@@ -44,14 +19,11 @@ function FileBrowser(config) {
     // State
     let files = [];
     let folders = [];
-    // Folders that contain entries the browser doesn't list (typically
-    // plugin-managed data files). Used to hide the delete-folder button —
-    // the OS would reject rmdir on these even though the grid looks empty.
+    // Folders with unlisted entries cannot use the empty-folder delete button.
     let nonEmptyFolders = [];
     let currentFolder = "";
     let selectedPaths = [];
-    // Folders added to the selection via Ctrl/Cmd-click (full paths relative
-    // to the browser root) — moved and deleted together with selected files
+    // Selected folder paths, moved or deleted with selected files.
     let selectedFolders = [];
     let lastClickedPath = null;
     let activePath = null;
@@ -101,9 +73,7 @@ function FileBrowser(config) {
         } catch (e) {}
     }
 
-    // Restore the last-open folder from localStorage so a refresh keeps the user
-    // in the folder they were working in. Validated against the real folder list
-    // in render() — a folder that was since deleted falls back to the root.
+    // Restore the last folder; render() falls back to root if it no longer exists.
     if (folderStorageKey) {
         try {
             const savedFolder = localStorage.getItem(folderStorageKey);
@@ -131,9 +101,7 @@ function FileBrowser(config) {
 
     const apiPost = window.EditorUtils ? window.EditorUtils.apiPost : async function () {};
 
-    // ----------------------------------------------------------------------------
     // Build the static UI skeleton inside the container.
-    // ----------------------------------------------------------------------------
     function buildUI() {
         let html = '';
 
@@ -162,22 +130,19 @@ function FileBrowser(config) {
         html += '<svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M1 4a1 1 0 0 1 1-1h4l1.5 1.5H13a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V4z" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M13 14h4l-.7 4H13.7L13 14z" fill="none" stroke="currentColor" stroke-width="1.3"/><line x1="11" y1="14" x2="19" y2="14" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M14.5 14v-1.5a.75.75 0 0 1 .75-.75h1.5a.75.75 0 0 1 .75.75V14" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>';
         html += '</button>';
 
-        // Delete selected files button (disabled until files are selected)
+        // Delete selected files and folders.
         html += '<button type="button" class="sidebar-action-btn fb-delete-btn" data-hint="Delete selected" disabled>';
         html += '<svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M5 6h10l-1 11H6L5 6z" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="3" y1="6" x2="17" y2="6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M8 6V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
         html += '</button>';
 
-        // Rename button: renames a single selected file (onRename) or a single
-        // selected folder (renameFolderAction). Shown if either is configured;
-        // enabled per-selection in renderGrid.
+        // Offer rename when file or folder renaming is configured.
         if (onRename || renameFolderAction) {
             html += '<button type="button" class="sidebar-action-btn fb-rename-btn" data-hint="Rename" disabled>';
             html += '<svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M13.586 3.586a2 2 0 1 1 2.828 2.828l-9.5 9.5-3.5 1 1-3.5 9.172-9.172z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
             html += '</button>';
         }
 
-        // Move-selected button (opens a folder picker to move the selection
-        // anywhere in the tree). Disabled until something is selected.
+        // Move the selection through a destination picker.
         if (showMoveButton && moveAction) {
             html += '<button type="button" class="sidebar-action-btn fb-move-btn" data-hint="Move selected" disabled>';
             html += '<svg class="toolbar-icon" viewBox="0 0 20 20"><path d="M10 16H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h4l2 2h6a1 1 0 0 1 1 1v2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 14h7M14 11l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -197,9 +162,7 @@ function FileBrowser(config) {
         // Hint bar — shows data-hint text on hover, sits below the toolbar
         html += '<div class="fb-toolbar-hint"></div>';
 
-        // Breadcrumb row: the path on the left, the sort dropdown (when
-        // enabled) on the right. The sort control lives here, not in the icon
-        // toolbar, so the toolbar stays on one line.
+        // Put the sort dropdown beside breadcrumbs to keep the toolbar on one line.
         html += '<div class="fb-breadcrumb-row">';
         html += '<div class="fb-breadcrumb images-breadcrumb"></div>';
         if (sortStorageKey) {
@@ -211,8 +174,8 @@ function FileBrowser(config) {
         }
         html += '</div>';
 
-        // Search input: empty = browse the current folder; non-empty = search
-        // every file in the whole tree by path
+        // Search all file paths when the query is nonempty; otherwise browse the current
+        // folder.
         html += '<input type="text" class="fb-search" placeholder="Search files…" aria-label="Search files">';
 
         // Grid
@@ -266,8 +229,7 @@ function FileBrowser(config) {
             newBtn.addEventListener('click', function () { onPrimaryAction(currentFolder); });
         }
 
-        // Handle file selection — supports multiple files, uploads sequentially
-        // and shows progress in the hint bar ("Uploading 2 of 5...")
+        // Upload selected files sequentially and show progress.
         if (uploadInput) {
             uploadInput.addEventListener('change', async function () {
                 if (uploading) return;
@@ -320,8 +282,7 @@ function FileBrowser(config) {
 
         if (renameBtnEl) {
             renameBtnEl.addEventListener('click', function () {
-                // renderGrid only enables this for exactly one file (no folders)
-                // or exactly one folder (no files), so just dispatch on which.
+                // Rename the single selected file or folder.
                 if (selectedFolders.length === 1 && selectedPaths.length === 0 && renameFolderAction) {
                     renameFolder(selectedFolders[0]);
                 } else if (selectedPaths.length === 1 && onRename) {
@@ -361,13 +322,8 @@ function FileBrowser(config) {
             viewMode = "list";
         }
 
-        // Clicking anywhere that isn't a file, folder, or the ".." row clears
-        // the current selection — inside the grid's empty space or anywhere
-        // else on the page. Those items have their own click handlers (which
-        // run first, during bubbling), so the closest() guard skips them; the
-        // selection-using toolbar buttons read the selection synchronously
-        // before this fires, so they still act on it. Bound at the document
-        // level so a click outside the file explorer deselects too.
+        // Clear selection on clicks outside file/folder rows. Toolbar handlers use the
+        // selection before this event bubbles here.
         listenGlobal(document, 'click', function (e) {
             // Picker selections survive clicks on descriptions, controls, and breadcrumbs.
             if (config.selectionMode && e.target !== gridEl) return;
@@ -377,8 +333,7 @@ function FileBrowser(config) {
             renderGrid();
         });
 
-        // Right-click a file, folder, or empty space to open a context menu
-        // with the same actions as the toolbar (rename, move, delete, new…).
+        // Open the context menu for files, folders, or empty space.
         gridEl.addEventListener('contextmenu', onGridContextMenu);
 
         // Dismiss the menu on an outside mousedown, Escape, list scroll, or resize
@@ -397,9 +352,7 @@ function FileBrowser(config) {
         cleanup.push(setupDragAutoScroll());
     }
 
-    // ----------------------------------------------------------------------------
     // Get subfolders and files for the current folder.
-    // ----------------------------------------------------------------------------
     function getCurrentContents() {
         const prefix = currentFolder === "" ? "" : currentFolder + "/";
         const subfolderSet = {};
@@ -425,11 +378,8 @@ function FileBrowser(config) {
             return a.localeCompare(b, undefined, { sensitivity: "base" });
         });
 
-        // Sort files per the active sort mode, always falling back to name as
-        // the tiebreaker:
-        //   "modified" — newest edit first
-        //   "menu"     — order pages appear across menus; pages in no menu
-        //                (no numeric rank) sort to the bottom, then by name
+        // Sort by newest modification or menu rank, then name. Unranked pages follow ranked
+        // pages.
         currentFiles.sort(function (a, b) {
             if (sortMode === "modified") {
                 const diff = (b.modified || 0) - (a.modified || 0);
@@ -491,13 +441,7 @@ function FileBrowser(config) {
         navigateToFolder(currentFolder ? currentFolder + "/" + folderName : folderName);
     }
 
-    // ----------------------------------------------------------------------------
-    // Every file whose path matches the query (case-insensitive), across the
-    // whole tree, sorted by path. Matching the full path means both a bare name
-    // ("intro") and a folder-qualified query ("course/intro") work. Used when
-    // the search box is non-empty so a file can be found without knowing which
-    // folder holds it.
-    // ----------------------------------------------------------------------------
+    // Find case-insensitive full-path matches across all folders, sorted by path.
     function getSearchResults(q) {
         return files
             .filter(function (f) { return f.path.toLowerCase().indexOf(q) !== -1; })
@@ -506,12 +450,7 @@ function FileBrowser(config) {
             });
     }
 
-    // ----------------------------------------------------------------------------
-    // Render a search result row: filename on top, its folder beneath in a muted
-    // line, so a long full path stays readable in the narrow sidebar (each line
-    // ellipsises on its own). The full path is the hover title and stays in
-    // data-path for click/select. Files at the root show no folder line.
-    // ----------------------------------------------------------------------------
+    // Show filename above folder, keeping the full path as the title and click target.
     function renderSearchResult(file, isSelected, isActive) {
         const slash = file.path.lastIndexOf("/");
         const dir = slash === -1 ? "" : file.path.slice(0, slash);
@@ -533,11 +472,9 @@ function FileBrowser(config) {
         const q = searchQuery.trim().toLowerCase();
         const searching = q !== "";
 
-        // Browse mode = the current folder's own contents. Search mode = a flat
-        // list of matches from the whole tree (no folders / no ".." row).
+        // Browse the current folder or search files across the whole tree.
         const contents = getCurrentContents();
-        // The current folder's real (pre-search) emptiness drives the
-        // delete-this-folder button, independent of any active search.
+        // Use actual folder contents, not search results, to test emptiness.
         const realEmpty = contents.folders.length === 0 && contents.files.length === 0;
 
         if (searching) {
@@ -546,10 +483,8 @@ function FileBrowser(config) {
         }
         const isEmpty = contents.folders.length === 0 && contents.files.length === 0;
 
-        // Show delete-folder button only inside a truly empty subfolder, and
-        // never while searching (the list isn't this folder's contents then).
-        // Also hide when the server flagged the folder as containing entries we
-        // don't list (e.g. plugin data files) — rmdir would fail anyway.
+        // Offer folder deletion only in an empty subfolder with no unlisted entries,
+        // outside search mode.
         if (deleteFolderBtn) {
             const hasHiddenContent = nonEmptyFolders.indexOf(currentFolder) !== -1;
             deleteFolderBtn.hidden = searching || currentFolder === "" || !realEmpty || hasHiddenContent;
@@ -559,24 +494,21 @@ function FileBrowser(config) {
         var visiblePaths = contents.files.map(function (f) { return f.path; });
         var visibleSelected = selectedPaths.filter(function (p) { return visiblePaths.indexOf(p) !== -1; });
 
-        // Hide delete/rename when the folder is completely empty; otherwise
-        // enable only when there's a visible selection (files or folders)
+        // Hide actions in empty folders; otherwise enable them for a visible selection.
         if (deleteBtnEl) {
             deleteBtnEl.hidden = !config.onDelete || (contents.files.length === 0 && contents.folders.length === 0);
             deleteBtnEl.disabled = visibleSelected.length === 0 && selectedFolders.length === 0;
         }
 
         if (renameBtnEl) {
-            // Visible whenever the folder has any entries; enabled for a single
-            // selected file (rename file) or a single selected folder (rename folder)
+            // Show rename for nonempty folders; enable it for one selected file or folder.
             renameBtnEl.hidden = contents.files.length === 0 && contents.folders.length === 0;
             var canRenameFile = onRename && visibleSelected.length === 1 && selectedFolders.length === 0;
             var canRenameFolder = renameFolderAction && selectedFolders.length === 1 && visibleSelected.length === 0;
             renameBtnEl.disabled = !(canRenameFile || canRenameFolder);
         }
 
-        // Move-selected mirrors delete: shown unless the folder is empty,
-        // enabled only when something is selected
+        // Show move in nonempty folders and enable it for a selection.
         if (moveBtnEl) {
             moveBtnEl.hidden = contents.files.length === 0 && contents.folders.length === 0;
             moveBtnEl.disabled = visibleSelected.length === 0 && selectedFolders.length === 0;
@@ -615,10 +547,7 @@ function FileBrowser(config) {
             html += '</div>';
         });
 
-        // Files. While searching, render a two-line result (filename + folder)
-        // so long full paths stay readable; otherwise use the browser's own
-        // item renderer. Either way data-path is the real path, so click,
-        // select, rename, move and delete all keep working.
+        // Search rows show filename and folder; browse rows use the configured renderer.
         contents.files.forEach(function (file) {
             const isSelected = selectedPaths.indexOf(file.path) !== -1;
             const isActive = file.path === activePath;
@@ -634,9 +563,7 @@ function FileBrowser(config) {
             el.addEventListener("click", goUp);
         });
 
-        // Bind folder clicks: a plain click enters the folder; Ctrl/Cmd (or
-        // Shift) toggles it into the selection instead, so folders can be
-        // moved and deleted together with files
+        // Click enters a folder; Ctrl/Cmd or Shift toggles its selection.
         gridEl.querySelectorAll(".fb-folder-item[data-folder]").forEach(function (el) {
             el.addEventListener("click", function (e) {
                 const name = el.getAttribute("data-folder");
@@ -689,10 +616,8 @@ function FileBrowser(config) {
             });
         });
 
-        // Drag & drop. A drag carries {files, folders}: dragging a selected
-        // item takes the whole selection along; dragging an unselected item
-        // takes just that item. Folders are draggable directly — no selection
-        // needed — when a folder-move action is configured.
+        // Drag a selected item to move the selection; drag an unselected item to move only
+        // it.
         if (moveAction) {
             fileElements.forEach(function (el) {
                 bindDragStart(el, el.getAttribute("data-path"), false);
@@ -714,8 +639,7 @@ function FileBrowser(config) {
                     if (!raw) return;
                     let payload;
                     try { payload = JSON.parse(raw); } catch (_) { payload = null; }
-                    // Plain arrays (or anything else dropped from outside) are
-                    // treated as file lists; objects carry files and folders
+                    // Accept legacy file arrays or {files, folders} drag payloads.
                     const dropFiles = Array.isArray(payload) ? payload
                         : (payload && Array.isArray(payload.files) ? payload.files : []);
                     const dropFolders = (payload && !Array.isArray(payload) && Array.isArray(payload.folders)) ? payload.folders : [];
@@ -745,11 +669,8 @@ function FileBrowser(config) {
         }
     }
 
-    // ----------------------------------------------------------------------------
-    // Build the drag payload for one file or folder: dragging a selected item
-    // takes the whole selection (files and folders) along, dragging an
-    // unselected one takes just that item.
-    // ----------------------------------------------------------------------------
+    // Return the full selection if the dragged item is selected; otherwise return that
+    // item.
     function dragPayload(itemPath, isFolder) {
         const inSelection = isFolder
             ? selectedFolders.indexOf(itemPath) !== -1
@@ -760,11 +681,7 @@ function FileBrowser(config) {
         return isFolder ? { files: [], folders: [itemPath] } : { files: [itemPath], folders: [] };
     }
 
-    // ----------------------------------------------------------------------------
-    // Wire dragstart/dragend on a row: set the payload, show the multi-item
-    // ghost when more than one item is dragged, and fade every dragged row —
-    // not just the one under the cursor.
-    // ----------------------------------------------------------------------------
+    // Attach drag events, show a group preview, and fade dragged rows.
     function bindDragStart(el, itemPath, isFolder) {
         el.setAttribute("draggable", "true");
         el.addEventListener("dragstart", function (e) {
@@ -797,14 +714,8 @@ function FileBrowser(config) {
         });
     }
 
-    // ----------------------------------------------------------------------------
-    // Build a temporary drag image listing the dragged item names (first five,
-    // then "… and N more"; folders carry a trailing slash), so a multi-item
-    // drag shows everything being moved instead of just the row under the
-    // cursor. setDragImage needs the element rendered in the DOM, so it is
-    // parked off-screen and removed on the next tick (the browser snapshots
-    // it synchronously).
-    // ----------------------------------------------------------------------------
+    // Create an off-screen drag preview with up to five names. Remove it next tick after
+    // the browser snapshots it.
     function setMultiDragImage(e, names) {
         if (!e.dataTransfer || typeof e.dataTransfer.setDragImage !== "function") return;
 
@@ -825,16 +736,8 @@ function FileBrowser(config) {
         setTimeout(function () { ghost.remove(); }, 0);
     }
 
-    // ----------------------------------------------------------------------------
-    // Auto-scroll the grid while dragging near its top or bottom edge, so a
-    // selection can be dropped onto a folder that is scrolled out of view (the
-    // grid is the scroll container). A requestAnimationFrame loop reads the last
-    // drag pointer position and nudges scrollTop while the pointer sits in an
-    // edge zone, speeding up the closer it gets to the edge. The pointer is
-    // tracked at the document level so moving off the grid stops the scroll
-    // instead of running away on a stale position; the loop ends on drop/dragend.
-    // Bound once in buildUI — gridEl is replaced by innerHTML, never reassigned.
-    // ----------------------------------------------------------------------------
+    // Auto-scroll near grid edges while dragging. Track the pointer outside the grid too,
+    // and stop on drop or dragend.
     function setupDragAutoScroll() {
         const EDGE = 48;   // px-from-edge zone that triggers scrolling
         const MAX = 16;    // max px/frame at the very edge
@@ -872,11 +775,7 @@ function FileBrowser(config) {
         return stop;
     }
 
-    // ----------------------------------------------------------------------------
-    // Move files and folders into a destination folder, one API call per item.
-    // Collects errors plus any page/menu references the server rewrote, and
-    // reports them in combined alerts after the batch.
-    // ----------------------------------------------------------------------------
+    // Move items one at a time, then report errors and rewritten references together.
     async function moveItems(filePaths, folderPaths, destFolder) {
         const errors = [];
         const allUpdatedPages = [];
@@ -931,19 +830,13 @@ function FileBrowser(config) {
         onRefresh();
     }
 
-    // ========================================================================
-    // Move-selected picker — a modal folder tree for moving the current
-    // selection anywhere in the hierarchy, not just to a visible folder.
-    // ========================================================================
+    // Folder picker for moving the current selection.
     let moveOverlay = null;
-    // Snapshot of what is being moved and from where, captured when the modal
-    // opens (the live selection is cleared once the move runs)
+    // Snapshot the selection when opening the move dialog.
     let moveSnapshot = null;
     let movePickerDest = null;   // chosen destination folder ("" = root)
 
-    // ----------------------------------------------------------------------------
     // Create the move-picker modal once and reuse it.
-    // ----------------------------------------------------------------------------
     function ensureMoveModal() {
         if (moveOverlay) return;
         moveOverlay = window.EditorUtils.createModalOverlay({
@@ -978,12 +871,8 @@ function FileBrowser(config) {
         movePickerDest = null;
     }
 
-    // ----------------------------------------------------------------------------
-    // Open the picker for the current selection. All selected items share the
-    // current folder as their parent (selection is cleared on navigation), so
-    // the current folder is offered as the "current location" and disabled —
-    // along with every selected folder and its subtree (can't move into self).
-    // ----------------------------------------------------------------------------
+    // Open the destination picker, disabling the current folder and selected folder
+    // subtrees.
     function openMovePicker() {
         const files = selectedPaths.slice();
         const folders = selectedFolders.slice();
@@ -1003,11 +892,8 @@ function FileBrowser(config) {
         moveOverlay.hidden = false;
     }
 
-    // ----------------------------------------------------------------------------
-    // Render the destination folder tree: the root plus every folder, indented
-    // by depth. Disables the items' current folder and any selected folder /
-    // its descendants.
-    // ----------------------------------------------------------------------------
+    // Render destinations by depth; disable the current folder and selected folder
+    // subtrees.
     function renderMoveTree() {
         const movingFolders = moveSnapshot.folders;
         function isBlocked(folder) {
@@ -1038,9 +924,7 @@ function FileBrowser(config) {
         moveOverlay.querySelector(".fb-move-tree").innerHTML = html;
     }
 
-    // ----------------------------------------------------------------------------
     // Run the move for the snapshot selection into the chosen destination.
-    // ----------------------------------------------------------------------------
     function confirmMovePicker() {
         if (!moveSnapshot || movePickerDest === null) return;
         const snap = moveSnapshot;
@@ -1067,12 +951,8 @@ function FileBrowser(config) {
         }
     }
 
-    // ----------------------------------------------------------------------------
-    // Rename a selected folder in place. Prompts for a new leaf name, sanitizes
-    // it the same way as folder creation, calls the rename API, then reports any
-    // page/menu references the server rewrote. The selection is cleared and the
-    // list reloaded so the renamed folder shows under its new name.
-    // ----------------------------------------------------------------------------
+    // Prompt for a folder name, rename it, report rewritten references, and reload the
+    // list.
     async function renameFolder(folderPath) {
         if (!renameFolderAction) return;
         var current = folderPath.split("/").pop();
@@ -1118,13 +998,7 @@ function FileBrowser(config) {
         }
     }
 
-    // ========================================================================
-    // Right-click context menu — mirrors the toolbar actions for the item (or
-    // selection) under the cursor: rename / move / delete; or new page / new
-    // folder on empty space. Built lazily, reused, positioned at the cursor and
-    // clamped to stay inside the viewport. The menu items call the very same
-    // functions the toolbar buttons do.
-    // ========================================================================
+    // Reuse toolbar actions in a context menu positioned within the viewport.
     function ensureContextMenu() {
         if (contextMenuEl) return;
         contextMenuEl = document.createElement('div');
@@ -1137,8 +1011,7 @@ function FileBrowser(config) {
         if (contextMenuEl) contextMenuEl.hidden = true;
     }
 
-    // Trigger the primary "new" action (prompt for a new page, or open the
-    // upload picker) — used by the empty-space context menu.
+    // Run the primary new/upload action from the context menu.
     function primaryTrigger() {
         if (primaryAction === "upload") {
             if (uploadInput) uploadInput.click();
@@ -1147,11 +1020,8 @@ function FileBrowser(config) {
         }
     }
 
-    // ----------------------------------------------------------------------------
-    // Build the menu item list for the current selection. items are
-    // [{label, danger, onClick} | {separator:true}]. isEmptySpace true means the
-    // right-click landed on no item, so only creation actions are offered.
-    // ----------------------------------------------------------------------------
+    // Build {label, danger, onClick} or {separator: true} entries. Empty space offers
+    // creation actions only.
     function buildContextItems(isEmptySpace) {
         const items = [];
         const fileCount = selectedPaths.length;
@@ -1176,8 +1046,7 @@ function FileBrowser(config) {
             items.push({ label: "Rename", onClick: function () { renameFolder(selectedFolders[0]); } });
         }
 
-        // Duplicate applies to a single file (delegated to the page, which
-        // reloads and selects the copy in the way that suits it)
+        // Delegate duplication of a single file to the page.
         if (fileCount === 1 && folderCount === 0 && onDuplicate) {
             items.push({ label: "Duplicate", onClick: function () { onDuplicate(selectedPaths[0]); } });
         }
@@ -1199,9 +1068,7 @@ function FileBrowser(config) {
         return items;
     }
 
-    // ----------------------------------------------------------------------------
     // Render items into the menu and show it at (x, y), nudged to stay on screen.
-    // ----------------------------------------------------------------------------
     function showContextMenu(x, y, items) {
         ensureContextMenu();
         contextMenuEl.innerHTML = "";
@@ -1234,12 +1101,8 @@ function FileBrowser(config) {
         contextMenuEl.style.top = top + 'px';
     }
 
-    // ----------------------------------------------------------------------------
-    // Handle a right-click in the grid: make the pointed-at item the selection
-    // (unless it is already part of a multi-selection, which is kept so the menu
-    // can act on the group), then build and show the menu. The ".." row and any
-    // empty selection with nothing to offer fall through to the native menu.
-    // ----------------------------------------------------------------------------
+    // Select the right-clicked item unless already selected, then open the menu. Leave
+    // unsupported targets to the browser.
     function onGridContextMenu(e) {
         if (e.target.closest('.fb-parent-item')) { hideContextMenu(); return; }
 
@@ -1272,10 +1135,10 @@ function FileBrowser(config) {
         showContextMenu(e.clientX, e.clientY, items);
     }
 
-    // ---- Build the UI on construction ----
+    // Build the UI on construction
     buildUI();
 
-    // ---- Public API ----
+    // Public API
 
     // Temporary browsers release document handlers when their modal closes.
     self.destroy = function () {
@@ -1291,14 +1154,11 @@ function FileBrowser(config) {
     };
 
     self.render = function () {
-        // Drop a remembered folder that no longer exists (deleted or renamed
-        // out from under us) so we don't render an empty, dead breadcrumb.
+        // Fall back to root if the remembered folder no longer exists.
         if (currentFolder !== "" && folders.indexOf(currentFolder) === -1) {
             currentFolder = "";
         }
-        // Persist the current folder so a page refresh resumes here. render()
-        // runs after every navigation, create, and delete, so this one spot
-        // covers all the ways currentFolder can change.
+        // Persist the folder after navigation or file operations.
         if (folderStorageKey) {
             try { localStorage.setItem(folderStorageKey, currentFolder); } catch (e) {}
         }

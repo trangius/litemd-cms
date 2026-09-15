@@ -7,11 +7,9 @@ use LiteMD\MarkdownRenderer;
 
 require_once dirname(__DIR__, 2) . '/core/MarkdownRenderer.php';
 
-// ----------------------------------------------------------------------------
-// Render a markdown string to HTML for the live preview pane. Applies the
-// same base-path rewriting used by the front-end site.
-// ----------------------------------------------------------------------------
 /**
+ * Render preview Markdown and rewrite URLs for staging.
+ *
  * @param array<string, mixed> $payload
  */
 function render_preview(array $payload): void
@@ -37,7 +35,7 @@ function editor_action_save(array $payload, string $contentDir): void
     editor_json_response($result, !empty($result['conflict']) ? 409 : 200);
 }
 
-// Move a .md file to a different folder within content/
+// Move a Markdown file within staging.
 function editor_action_page_move(array $payload, string $contentDir): void
 {
     $from = (string) ($payload['from'] ?? '');
@@ -56,8 +54,7 @@ function editor_action_page_move(array $payload, string $contentDir): void
         editor_error_response('File not found.', 404, 'moving page ' . $from);
         return;
     }
-    // The root index.md is the homepage — it must stay at the content
-    // root, so it can never be moved (mirrors the delete guard)
+    // Keep the homepage at the content root.
     if (ltrim(normalize_slashes($from), '/') === 'index.md') {
         editor_error_response('Cannot move the home page (index.md).', 400, 'moving page ' . $from);
         return;
@@ -101,8 +98,7 @@ function editor_action_page_rename(array $payload, string $contentDir): void
         return;
     }
 
-    // The root index.md is the homepage — renaming it would leave the
-    // site without a front page, so it is blocked (mirrors the delete guard)
+    // Keep the homepage at index.md.
     if ($resolved['relative'] === 'index.md') {
         editor_error_response('Cannot rename the home page (index.md).', 400, 'renaming page ' . $resolved['relative']);
         return;
@@ -157,8 +153,7 @@ function editor_action_page_duplicate(array $payload, string $contentDir): void
         editor_error_response('File not found.', 404, 'duplicating page ' . $path);
         return;
     }
-    // System templates (_*.md) must not be duplicated — the copy would be an
-    // unreachable, undeletable system file too.
+    // Block system-template copies, which would also be inaccessible as pages.
     if (strpos(basename($resolved['relative']), '_') === 0) {
         editor_error_response('System files cannot be duplicated.', 400, 'duplicating page ' . $resolved['relative']);
         return;
@@ -168,7 +163,7 @@ function editor_action_page_duplicate(array $payload, string $contentDir): void
     editor_json_response(['ok' => true, 'from' => $result['from'], 'to' => $result['to']]);
 }
 
-// Create a subfolder under content/ (delegates to shared helper with empty subdir)
+// Create a folder in staging.
 function editor_action_page_create_folder(array $payload, string $contentDir): void
 {
     editor_json_response(editor_create_media_folder($contentDir, '', (string) ($payload['path'] ?? '')));
@@ -180,25 +175,20 @@ function editor_action_page_folder_delete_check(array $payload, string $contentD
     editor_json_response(editor_folder_delete_check($contentDir, '', (string) ($payload['path'] ?? ''), ['md'], editor_page_folder_file_blocker()));
 }
 
-// Delete a page folder and everything inside it (every page is recorded
-// in the version store first). Blocked while any page inside is a system
-// file or referenced in a menu, or the folder holds files the page
-// browser doesn't show.
+// Delete a page folder after checking system files, menu references, and unlisted files.
+// Record each file before deletion.
 function editor_action_page_delete_folder(array $payload, string $contentDir): void
 {
     editor_json_response(editor_delete_folder($contentDir, '', (string) ($payload['path'] ?? ''), ['md'], editor_page_folder_file_blocker()));
 }
 
-// Move a whole folder of pages into another folder. Menu references to
-// every page inside are updated to the new location, like page-rename
-// does for single files.
+// Move a page folder and update its menu references.
 function editor_action_page_move_folder(array $payload, string $contentDir): void
 {
     $from = normalize_slashes(trim((string) ($payload['from'] ?? ''), '/'));
     $to = normalize_slashes(trim((string) ($payload['to'] ?? ''), '/'));
 
-    // The media roots live inside content/ but belong to the Images and
-    // Files editors — they can neither be moved nor receive page folders
+    // Keep media roots out of page-folder moves.
     foreach (['images', 'files'] as $mediaRoot) {
         if ($from === $mediaRoot || strpos($from, $mediaRoot . '/') === 0
             || $to === $mediaRoot || strpos($to, $mediaRoot . '/') === 0) {
@@ -218,14 +208,12 @@ function editor_action_page_move_folder(array $payload, string $contentDir): voi
     editor_json_response(['ok' => true, 'from' => $result['from'], 'to' => $result['to'], 'updatedMenus' => $updatedMenus]);
 }
 
-// Rename a page folder in place. Menu references to every page inside are
-// rewritten to the new folder, like page-move-folder does for moves.
+// Rename a page folder and update its menu references.
 function editor_action_page_rename_folder(array $payload, string $contentDir): void
 {
     $from = normalize_slashes(trim((string) ($payload['from'] ?? ''), '/'));
 
-    // The media roots belong to the Images and Files editors — they cannot
-    // be renamed through the page browser (mirrors the page-move-folder guard)
+    // Keep media roots out of page-folder renames.
     foreach (['images', 'files'] as $mediaRoot) {
         if ($from === $mediaRoot || strpos($from, $mediaRoot . '/') === 0) {
             editor_error_response('The media folders cannot be renamed here.', 400, 'renaming folder ' . $from);
@@ -274,7 +262,7 @@ function editor_action_delete_check(array $payload, string $contentDir): void
     editor_json_response(['ok' => true]);
 }
 
-// Delete a .md file after checking it is not referenced in any menu
+// Delete a page after checking all deletion blockers.
 function editor_action_delete(array $payload, string $contentDir): void
 {
     editor_json_response(delete_file($payload, $contentDir));
@@ -283,13 +271,10 @@ function editor_action_delete(array $payload, string $contentDir): void
 // Handle list requests.
 function editor_action_list(array $payload, string $contentDir): void
 {
-    // List all .md files and all subdirectories under content/
+    // List staged Markdown pages and page folders.
     $files = editor_list_md_files($contentDir);
 
-    // Per-file metadata (keyed by relative path): the modified time
-    // powers the "Modified" sort, menuRank (position across all menus,
-    // or null when the page is in no menu) powers the "Menu order" sort,
-    // and published marks pages whose content is live on the public site.
+    // Return modification times, menu ranks, and publish state for the file browser.
     $menuOrder = editor_build_menu_order($contentDir);
     $publishedFiles = publish_last_manifest()['files'] ?? [];
     $fileTimes = [];
@@ -303,10 +288,7 @@ function editor_action_list(array $payload, string $contentDir): void
     }
 
     $pageFolders = [];
-    // Folders that hold files the page browser doesn't show (typically
-    // plugin-managed data files). Reported so the client can hide the
-    // "Delete this folder" button — otherwise the folder would look empty
-    // to the user but rmdir would fail at the OS level.
+    // Flag folders with unlisted files so the browser hides their delete button.
     $nonEmptyFolders = [];
     $prefixLen = strlen(rtrim($contentDir, '/')) + 1;
     $dirIter = new RecursiveIteratorIterator(
@@ -319,8 +301,7 @@ function editor_action_list(array $payload, string $contentDir): void
         if (strpos($abs, '/.') !== false || \LiteMD\Content::isPluginDataPath(substr($abs, strlen($contentDir) + 1))) continue;
         $rel = substr($abs, $prefixLen);
         if ($rel === false || $rel === '') continue;
-        // The media roots belong to the Images and Files tabs, not the
-        // page browser
+        // Keep media roots out of the page browser.
         if ($rel === 'images' || strpos($rel, 'images/') === 0
             || $rel === 'files' || strpos($rel, 'files/') === 0) {
             continue;
@@ -362,8 +343,7 @@ function editor_action_get(array $payload, string $contentDir): void
         'ok' => true,
         'path' => $resolved['relative'],
         'content' => $fileContents,
-        // sha1 of the content the client is now based on — echoed back on
-        // save as `baseHash` so the server can detect a mid-air collision.
+        // Return the content hash for the client's next save-conflict check.
         'contentHash' => sha1($fileContents),
         'updatedAt' => date(DATE_ATOM, filemtime($resolved['absolute']) ?: time()),
     ]);

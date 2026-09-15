@@ -1,27 +1,17 @@
 <?php
 declare(strict_types=1);
 
-// Console theme sidebar override. Renders BOTH the core .course-sidebar
-// markup (for mobile fallback) AND the console-specific horizontal topbar
-// (for desktop). Core sidebar.php self-returns when there is no active
-// submenu, so requiring it is safe — it silently no-ops when not needed.
-//
-// On mobile, core CSS hides .course-sidebar and surfaces the submenu via
-// the mobile-menu-panel slide-in. On desktop, console CSS hides both the
-// core .course-sidebar and the mobile panel, and shows the .console-topbar
-// rendered below.
+// Inverted sidebar: render the core sidebar and desktop submenu bar. CSS selects the
+// layout; omit both when no submenu is active.
 require dirname(__DIR__, 3) . '/core/includes/sidebar.php';
 
-// Only render the horizontal topbar when there actually is a submenu for
-// this page — otherwise there's nothing to show.
+// Skip the desktop bar when there is no submenu.
 $activeSidebarMenu = $activeSidebarMenu ?? [];
 if (empty($activeSidebarMenu)) {
     return;
 }
 
-// Recursive renderer. Emits one <ul> for this level with one <li> per item;
-// each item recurses into its children (if any), producing arbitrarily deep
-// nested <ul>s that CSS can turn into cascading dropdown panels.
+// Render nested lists for cascading dropdowns.
 $renderLevel = function (array $items, int $depth = 0) use (&$renderLevel): string {
     $ulClass = $depth === 0 ? 'console-topbar-list' : 'console-topbar-sub';
     $html = '<ul class="' . $ulClass . '">';
@@ -47,8 +37,7 @@ $renderLevel = function (array $items, int $depth = 0) use (&$renderLevel): stri
         $html .= '<a href="' . $url . '"' . (!empty($item['isActive']) ? ' aria-current="page"' : '') . '>';
         $html .= '<span class="console-topbar-label">' . $title . '</span>';
 
-        // Arrow glyph: downward chevron for the top row, rightward for deeper
-        // levels, hinting at the direction the dropdown will cascade
+        // Point down for top-level dropdowns and right for nested ones.
         if ($hasChildren) {
             $arrow = $depth === 0 ? '&#9662;' : '&#9656;';
             $html .= '<span class="console-topbar-arrow" aria-hidden="true">' . $arrow . '</span>';
@@ -67,7 +56,7 @@ $renderLevel = function (array $items, int $depth = 0) use (&$renderLevel): stri
     return $html;
 };
 ?>
-<!-- Console theme: horizontal sub-menu top bar, full tree with cascading dropdowns -->
+<!-- Inverted theme: desktop submenu bar with cascading dropdowns. -->
 <nav class="console-topbar" aria-label="Section navigation">
     <?= $renderLevel($activeSidebarMenu) ?>
     <?php \LiteMD\Plugin::renderSlot('sidebar-extras'); ?>

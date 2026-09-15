@@ -7,10 +7,7 @@ namespace LiteMD\Tests\Unit;
 use LiteMD\MarkdownRenderer;
 use PHPUnit\Framework\TestCase;
 
-// ----------------------------------------------------------------------------
-// Tests for MarkdownRenderer: front matter extraction, title detection,
-// hero wrapping, custom tags, and section wrapping.
-// ----------------------------------------------------------------------------
+// Test front matter, titles, custom tags, and heading sections.
 final class MarkdownRendererTest extends TestCase
 {
     private MarkdownRenderer $renderer;
@@ -22,9 +19,7 @@ final class MarkdownRendererTest extends TestCase
         $this->fixturesDir = dirname(__DIR__) . '/fixtures/markdown';
     }
 
-    // ========================================================================
     // Front matter tests
-    // ========================================================================
 
     public function test_render_extracts_front_matter_title(): void
     {
@@ -72,9 +67,7 @@ final class MarkdownRendererTest extends TestCase
         $this->assertSame('Foo', $result['meta']['title']);
     }
 
-    // ----------------------------------------------------------------------------
     // Front matter body_class and member keys should be accessible in meta.
-    // ----------------------------------------------------------------------------
     public function test_render_extracts_all_meta_from_fixture(): void
     {
         $md = file_get_contents($this->fixturesDir . '/frontmatter.md');
@@ -87,9 +80,7 @@ final class MarkdownRendererTest extends TestCase
         $this->assertSame('custom-class', $result['meta']['body_class']);
     }
 
-    // ========================================================================
     // Title detection tests
-    // ========================================================================
 
     public function test_render_detects_title_from_h1(): void
     {
@@ -115,14 +106,9 @@ final class MarkdownRendererTest extends TestCase
         $this->assertNull($result['title']);
     }
 
-    // ========================================================================
-    // Hero wrapping tests
-    // ========================================================================
+    // Heading rendering
 
-    // ----------------------------------------------------------------------------
-    // A leading # heading renders as a plain <h1> (auto-hero wrapping was removed;
-    // users should use the <hero> custom tag explicitly).
-    // ----------------------------------------------------------------------------
+    // A leading # heading renders as h1; hero markup requires an explicit tag.
     public function test_render_leading_h1_is_plain_heading(): void
     {
         $md = "# Big Title\nSubtitle text";
@@ -145,15 +131,13 @@ final class MarkdownRendererTest extends TestCase
         $md = "# Title\nSubtitle\n\n## Next Section\nMore content.";
         $result = $this->renderer->render($md);
 
-        // No auto-hero wrapping — leading h1 is just a plain heading
+        // A leading h1 does not create a hero.
         $this->assertStringNotContainsString('class="hero"', $result['html']);
         // Section wrapping still works for h2
         $this->assertStringContainsString('content-section', $result['html']);
     }
 
-    // ========================================================================
     // Custom tag tests
-    // ========================================================================
 
     public function test_render_btn_tag_with_href(): void
     {
@@ -204,9 +188,7 @@ final class MarkdownRendererTest extends TestCase
         $this->assertStringContainsString('href="/contact"', $result['html']);
     }
 
-    // ----------------------------------------------------------------------------
     // Custom tags nested inside each other should be resolved via multi-pass.
-    // ----------------------------------------------------------------------------
     public function test_render_nested_custom_tags(): void
     {
         $md = '<leftimage src="img.jpg" width="300px"><btn href="/go">Go</btn></leftimage>';
@@ -216,13 +198,9 @@ final class MarkdownRendererTest extends TestCase
         $this->assertStringContainsString('resource-link', $result['html']);
     }
 
-    // ========================================================================
     // Section wrapping tests
-    // ========================================================================
 
-    // ----------------------------------------------------------------------------
-    // ## headings after a hero should each be wrapped in content-section.
-    // ----------------------------------------------------------------------------
+    // Wrap each ## heading in a content-section.
     public function test_render_wraps_h2_headings_in_sections(): void
     {
         $md = "# Title\nIntro\n\n## First\nFirst content.\n\n## Second\nSecond content.";
@@ -233,9 +211,7 @@ final class MarkdownRendererTest extends TestCase
         $this->assertGreaterThanOrEqual(2, $count);
     }
 
-    // ========================================================================
     // Edge cases
-    // ========================================================================
 
     public function test_render_empty_string(): void
     {
@@ -253,10 +229,8 @@ final class MarkdownRendererTest extends TestCase
         $this->assertSame('Win', $result['meta']['title']);
     }
 
-    // ----------------------------------------------------------------------------
     // Full fixture file test: verifies the complete rendering pipeline
     // processes custom tags end-to-end.
-    // ----------------------------------------------------------------------------
     public function test_render_full_custom_tags_fixture(): void
     {
         $md = file_get_contents($this->fixturesDir . '/custom-tags.md');
@@ -268,9 +242,7 @@ final class MarkdownRendererTest extends TestCase
         $this->assertStringContainsString('resources-section', $result['html']);
     }
 
-    // ----------------------------------------------------------------------------
     // The leftimage tag should default to 300px width when none is specified.
-    // ----------------------------------------------------------------------------
     public function test_render_leftimage_default_width(): void
     {
         $md = '<leftimage src="img.jpg">Text</leftimage>';
@@ -279,9 +251,7 @@ final class MarkdownRendererTest extends TestCase
         $this->assertStringContainsString('width: 300px', $result['html']);
     }
 
-    // ----------------------------------------------------------------------------
     // The resource tag with no valid links inside should produce empty output.
-    // ----------------------------------------------------------------------------
     public function test_render_resource_tag_with_no_links(): void
     {
         $md = "<resource>\nJust plain text, no links\n</resource>";
@@ -291,13 +261,9 @@ final class MarkdownRendererTest extends TestCase
         $this->assertStringNotContainsString('resource-links', $result['html']);
     }
 
-    // ========================================================================
     // convertCustomTags() — additional coverage
-    // ========================================================================
 
-    // ----------------------------------------------------------------------------
     // The <hero> wrapper tag should produce a <section class="hero"> wrapper.
-    // ----------------------------------------------------------------------------
     public function test_convertCustomTags_hero_wrapper(): void
     {
         $md = "<hero>\n# Banner Title\nIntro text\n</hero>";
@@ -307,10 +273,8 @@ final class MarkdownRendererTest extends TestCase
         $this->assertStringContainsString('Banner Title', $result['html']);
     }
 
-    // ----------------------------------------------------------------------------
     // The <cards> and <card> wrapper tags should produce the module-overview
     // and module-card divs respectively.
-    // ----------------------------------------------------------------------------
     public function test_convertCustomTags_cards_and_card_wrappers(): void
     {
         $md = "<cards>\n<card>\nCard A\n</card>\n<card>\nCard B\n</card>\n</cards>";
@@ -322,9 +286,7 @@ final class MarkdownRendererTest extends TestCase
         $this->assertStringContainsString('Card B', $result['html']);
     }
 
-    // ----------------------------------------------------------------------------
     // The <section> wrapper tag should produce a content-section wrapper.
-    // ----------------------------------------------------------------------------
     public function test_convertCustomTags_section_wrapper(): void
     {
         $md = "<section>\n## Wrapped Heading\nWrapped body.\n</section>";
@@ -334,9 +296,7 @@ final class MarkdownRendererTest extends TestCase
         $this->assertStringContainsString('Wrapped Heading', $result['html']);
     }
 
-    // ----------------------------------------------------------------------------
     // The <btn> tag with an href attribute should render as a styled anchor.
-    // ----------------------------------------------------------------------------
     public function test_convertCustomTags_btn_with_href_attribute(): void
     {
         $md = '<btn href="https://test.com/path">Go There</btn>';
@@ -347,9 +307,7 @@ final class MarkdownRendererTest extends TestCase
         $this->assertStringContainsString('Go There', $result['html']);
     }
 
-    // ----------------------------------------------------------------------------
     // The <btn> tag with a markdown link inside should extract href and text.
-    // ----------------------------------------------------------------------------
     public function test_convertCustomTags_btn_with_markdown_link_inside(): void
     {
         $md = '<btn>[Download PDF](https://example.com/file.pdf)</btn>';
@@ -360,9 +318,7 @@ final class MarkdownRendererTest extends TestCase
         $this->assertStringContainsString('class="resource-link"', $result['html']);
     }
 
-    // ----------------------------------------------------------------------------
     // The <btn> tag should HTML-escape special characters in content.
-    // ----------------------------------------------------------------------------
     public function test_convertCustomTags_btn_escapes_special_characters(): void
     {
         $md = '<btn href="/search?q=a&b=c">Search & Find</btn>';
@@ -372,10 +328,8 @@ final class MarkdownRendererTest extends TestCase
         $this->assertStringContainsString('Search &amp; Find', $result['html']);
     }
 
-    // ----------------------------------------------------------------------------
     // The <resource> tag should extract multiple markdown links and render
     // them as a row of styled resource-link anchors.
-    // ----------------------------------------------------------------------------
     public function test_convertCustomTags_resource_extracts_multiple_links(): void
     {
         $md = "<resource>\n[Link A](/a)\n[Link B](/b)\n[Link C](/c)\n</resource>";
@@ -388,9 +342,7 @@ final class MarkdownRendererTest extends TestCase
         $this->assertStringContainsString('href="/c"', $result['html']);
     }
 
-    // ----------------------------------------------------------------------------
     // The <resource-links> alias should work identically to <resource>.
-    // ----------------------------------------------------------------------------
     public function test_convertCustomTags_resource_links_alias(): void
     {
         $md = "<resource-links>\n[Help](/help)\n</resource-links>";
@@ -400,10 +352,8 @@ final class MarkdownRendererTest extends TestCase
         $this->assertStringContainsString('href="/help"', $result['html']);
     }
 
-    // ----------------------------------------------------------------------------
     // The <leftimage> tag should produce a content-image-row div with an
     // <img> element using the specified src and width.
-    // ----------------------------------------------------------------------------
     public function test_convertCustomTags_leftimage_with_src_and_width(): void
     {
         $md = '<leftimage src="images/cat.jpg" width="500px">A cute cat.</leftimage>';
@@ -415,9 +365,7 @@ final class MarkdownRendererTest extends TestCase
         $this->assertStringContainsString('A cute cat.', $result['html']);
     }
 
-    // ----------------------------------------------------------------------------
     // The <rightimage> tag should add the --reverse modifier class.
-    // ----------------------------------------------------------------------------
     public function test_convertCustomTags_rightimage_reverse_class(): void
     {
         $md = '<rightimage src="images/dog.jpg">A good dog.</rightimage>';
@@ -428,9 +376,7 @@ final class MarkdownRendererTest extends TestCase
         $this->assertStringContainsString('A good dog.', $result['html']);
     }
 
-    // ----------------------------------------------------------------------------
     // Custom tags should be case-insensitive — <BTN> should work like <btn>.
-    // ----------------------------------------------------------------------------
     public function test_convertCustomTags_case_insensitive(): void
     {
         $md = '<BTN href="/page">UPPERCASE</BTN>';
@@ -440,14 +386,9 @@ final class MarkdownRendererTest extends TestCase
         $this->assertStringContainsString('UPPERCASE', $result['html']);
     }
 
-    // ========================================================================
     // wrapSectionsAroundHeadings() — additional coverage
-    // ========================================================================
 
-    // ----------------------------------------------------------------------------
-    // Content that starts with ## headings (no hero) should each get wrapped
-    // in a content-section.
-    // ----------------------------------------------------------------------------
+    // Wrap ## headings in sections without requiring a hero.
     public function test_wrapSections_multiple_h2_headings(): void
     {
         $md = "# Hero\nIntro\n\n## First Section\nFirst body.\n\n## Second Section\nSecond body.\n\n## Third Section\nThird body.";
@@ -458,23 +399,18 @@ final class MarkdownRendererTest extends TestCase
         $this->assertGreaterThanOrEqual(3, $count);
     }
 
-    // ----------------------------------------------------------------------------
-    // Content with only a hero and no ## headings should produce no
-    // content-section wrappers from the section-wrapping logic.
-    // ----------------------------------------------------------------------------
+    // No ## headings means no generated content sections.
     public function test_wrapSections_no_h2_produces_no_sections(): void
     {
         $md = "# Hero Only\nJust an intro paragraph with no subheadings.";
         $result = $this->renderer->render($md);
 
-        // No auto-hero, and no h2 means no content-section wrappers either
+        // No generated hero or sections.
         $this->assertStringNotContainsString('class="hero"', $result['html']);
         $this->assertStringNotContainsString('content-section', $result['html']);
     }
 
-    // ----------------------------------------------------------------------------
     // The ## heading text itself should appear inside the content-section wrapper.
-    // ----------------------------------------------------------------------------
     public function test_wrapSections_heading_text_inside_section(): void
     {
         $md = "# Title\nIntro\n\n## My Heading\nBody paragraph.";
@@ -484,14 +420,10 @@ final class MarkdownRendererTest extends TestCase
         $this->assertStringContainsString('content-section', $result['html']);
     }
 
-    // ========================================================================
     // normalizeHtmlIndentation() — additional coverage
-    // ========================================================================
 
-    // ----------------------------------------------------------------------------
     // Indented HTML tags should have leading whitespace stripped so Parsedown
     // does not treat them as code blocks.
-    // ----------------------------------------------------------------------------
     public function test_normalizeHtmlIndentation_strips_leading_whitespace(): void
     {
         $md = "    <div>indented</div>";
@@ -502,9 +434,7 @@ final class MarkdownRendererTest extends TestCase
         $this->assertStringNotContainsString('<code>', $result['html']);
     }
 
-    // ----------------------------------------------------------------------------
     // Tab-indented HTML should also be normalized.
-    // ----------------------------------------------------------------------------
     public function test_normalizeHtmlIndentation_strips_tabs(): void
     {
         $md = "\t\t<p>tabbed paragraph</p>";
@@ -514,9 +444,7 @@ final class MarkdownRendererTest extends TestCase
         $this->assertStringNotContainsString('<code>', $result['html']);
     }
 
-    // ----------------------------------------------------------------------------
     // Non-HTML indented lines should NOT be affected (they may be code blocks).
-    // ----------------------------------------------------------------------------
     public function test_normalizeHtmlIndentation_preserves_non_html_indentation(): void
     {
         $md = "    console.log('hello');";
@@ -526,14 +454,10 @@ final class MarkdownRendererTest extends TestCase
         $this->assertStringContainsString('<code>', $result['html']);
     }
 
-    // ========================================================================
     // enableMarkdownInDivs() — additional coverage
-    // ========================================================================
 
-    // ----------------------------------------------------------------------------
     // Divs with overflow style should get markdown="1" added so ParsedownExtra
     // processes markdown content inside them.
-    // ----------------------------------------------------------------------------
     public function test_enableMarkdownInDivs_adds_markdown_attribute(): void
     {
         $md = '<div style="overflow-x: auto;">**bold text**</div>';
@@ -544,9 +468,7 @@ final class MarkdownRendererTest extends TestCase
         $this->assertStringContainsString('overflow', $result['html']);
     }
 
-    // ----------------------------------------------------------------------------
     // Divs without overflow style should not get the markdown attribute.
-    // ----------------------------------------------------------------------------
     public function test_enableMarkdownInDivs_ignores_non_overflow_divs(): void
     {
         $md = '<div style="color: red;">Plain text</div>';
@@ -556,14 +478,10 @@ final class MarkdownRendererTest extends TestCase
         $this->assertStringNotContainsString('markdown="1"', $result['html']);
     }
 
-    // ========================================================================
     // detectFirstHeading() — additional coverage
-    // ========================================================================
 
-    // ----------------------------------------------------------------------------
     // detectFirstHeading is used as fallback when no front matter title exists.
     // It should find the first # heading in the markdown.
-    // ----------------------------------------------------------------------------
     public function test_detectFirstHeading_from_h1(): void
     {
         $md = "Some intro text.\n\n# The Real Title\n\nMore text.";
@@ -573,9 +491,7 @@ final class MarkdownRendererTest extends TestCase
         $this->assertSame('The Real Title', $result['title']);
     }
 
-    // ----------------------------------------------------------------------------
     // If there is no # heading at all, title should be null.
-    // ----------------------------------------------------------------------------
     public function test_detectFirstHeading_returns_null_without_h1(): void
     {
         $md = "## Only H2\nNo h1 heading here.";
@@ -584,9 +500,7 @@ final class MarkdownRendererTest extends TestCase
         $this->assertNull($result['title']);
     }
 
-    // ----------------------------------------------------------------------------
     // The first # heading should be used, not subsequent ones.
-    // ----------------------------------------------------------------------------
     public function test_detectFirstHeading_uses_first_h1_only(): void
     {
         $md = "# First Title\n\n# Second Title";
@@ -595,9 +509,7 @@ final class MarkdownRendererTest extends TestCase
         $this->assertSame('First Title', $result['title']);
     }
 
-    // ----------------------------------------------------------------------------
     // Leading/trailing whitespace in the heading text should be trimmed.
-    // ----------------------------------------------------------------------------
     public function test_detectFirstHeading_trims_whitespace(): void
     {
         $md = "#   Padded Title   \nBody.";
@@ -606,9 +518,7 @@ final class MarkdownRendererTest extends TestCase
         $this->assertSame('Padded Title', $result['title']);
     }
 
-    // ----------------------------------------------------------------------------
     // An indented # line should still be detected as a heading.
-    // ----------------------------------------------------------------------------
     public function test_detectFirstHeading_with_leading_whitespace_on_line(): void
     {
         $md = "  # Indented Heading\nBody.";

@@ -1,7 +1,5 @@
 <?php
-// Shared theme toggle partial: light/dark mode switch button.
-// Included by both the core header and theme header overrides.
-// Only rendered when the active theme has dark mode colors defined.
+// Show the shared light/dark toggle when dark defaults or overrides exist.
 if (empty(\LiteMD\Theme::darkDefaults())
     && empty(\LiteMD\Theme::darkDesignOverrides())) {
     return;

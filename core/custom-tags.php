@@ -1,12 +1,7 @@
 <?php
 
-// ----------------------------------------------------------------------------
-// Turn the first markdown link ("[text](href)") in a string into an escaped
-// resource-link anchor, or return null when the string holds no link.
-// Shared by the <btn> and <resource> handlers below. A closure rather than a
-// named function because this file is re-required on every render — a named
-// function would be redeclared and fatal.
-// ----------------------------------------------------------------------------
+// Convert the first Markdown link to an escaped resource-link, or null. Use a closure
+// because this file is required on each render.
 $markdownLinkButton = function (string $text): ?string {
     if (!preg_match('/\[([^\]]+)\]\(([^)]+)\)/', $text, $m)) {
         return null;
@@ -20,67 +15,35 @@ $markdownLinkButton = function (string $text): ?string {
 
 return [
 
-    // -----------------------------------------------------------------------
-    // Hero: wraps content in a hero banner section.
-    // Usage:
-    //   <hero>
-    //   # Page Title
-    //   Intro paragraph here
-    //   </hero>
-    // -----------------------------------------------------------------------
+    // Wrap Markdown in a hero banner section.
     [
         'name'  => 'hero',
         'open'  => '<section class="hero" markdown="1">',
         'close' => '</section>',
     ],
 
-    // -----------------------------------------------------------------------
-    // Cards container: wraps a group of <card> elements in a grid layout.
-    // Usage:
-    //   <cards>
-    //   <card>First card content</card>
-    //   <card>Second card content</card>
-    //   </cards>
-    // -----------------------------------------------------------------------
+    // Card grid: <cards><card>First</card><card>Second</card></cards>.
     [
         'name'  => 'cards',
         'open'  => '<div class="module-overview" markdown="1">',
         'close' => '</div>',
     ],
 
-    // -----------------------------------------------------------------------
-    // Card: a single card inside a <cards> container.
-    // Usage:
-    //   <card>
-    //   #### Card Title
-    //   Card description text.
-    //   </card>
-    // -----------------------------------------------------------------------
+    // One card inside a <cards> grid; supports Markdown.
     [
         'name'  => 'card',
         'open'  => '<div class="module-card" markdown="1">',
         'close' => '</div>',
     ],
 
-    // -----------------------------------------------------------------------
-    // Section: wraps content in a content section.
-    // Usage:
-    //   <section>
-    //   ## Section Heading
-    //   Section body text.
-    //   </section>
-    // -----------------------------------------------------------------------
+    // Wrap Markdown in a content section.
     [
         'name'  => 'section',
         'open'  => '<section class="content-section" markdown="1">',
         'close' => '</section>',
     ],
 
-    // -----------------------------------------------------------------------
-    // Button: creates a styled link. Supports two forms:
-    //   <btn href="https://example.com">Click me</btn>
-    //   <btn>[Click me](https://example.com)</btn>
-    // -----------------------------------------------------------------------
+    // Styled link: <btn href="/page">Text</btn> or <btn>[Text](/page)</btn>.
     [
         'name'    => 'btn',
         'pattern' => '/<\s*btn(?:\s+href="([^"]+)")?\s*>(.*?)<\s*\/\s*btn\s*>/is',
@@ -104,19 +67,8 @@ return [
         },
     ],
 
-    // -----------------------------------------------------------------------
-    // Resource links: extracts markdown links from the content and renders
-    // them as a row of styled buttons.
-    //
-    // Usage:
-    //   <resource>
-    //   [Video Library](/library/videos)
-    //   [Retreat Info](/retreats)
-    //   [Contact Us](/contact)
-    //   </resource>
-    //
-    // Also works as <resource-links>...</resource-links>.
-    // -----------------------------------------------------------------------
+    // Render Markdown links as a button row: <resource>[One](/one) [Two](/two)</resource>.
+    // Alias: resource-links.
     [
         'name'    => 'resource',
         'pattern' => '/<\s*(resource|resource-links)\s*>(.*?)<\s*\/\s*\1\s*>/is',
@@ -141,25 +93,9 @@ return [
         },
     ],
 
-    // -----------------------------------------------------------------------
-    // Left/Right/Center Image: places an image in the content flow.
-    //   leftimage   = image on the left, text on the right
-    //   rightimage  = image on the right, text on the left
-    //   centerimage = image centered on its own, with no side text
-    //
-    // Usage:
-    //   <leftimage src="images/photo.jpg" width="300px">
-    //   Description text here (supports markdown).
-    //   </leftimage>
-    //
-    //   <rightimage src="images/photo.jpg">
-    //   Text on the left side.
-    //   </rightimage>
-    //
-    //   <centerimage src="images/photo.jpg" width="400px"></centerimage>
-    //
-    // The width attribute is optional and defaults to 300px.
-    // -----------------------------------------------------------------------
+    // leftimage/rightimage place an image beside text; centerimage centers it alone.
+    // Example: <leftimage src="images/photo.jpg" width="300px">Markdown text</leftimage>.
+    // Width defaults to 300px.
     [
         'name'    => 'leftimage',
         'pattern' => '/<\s*(leftimage|rightimage|centerimage)\s+src="([^"]+)"(?:\s+width="([^"]+)")?\s*>(.*?)<\s*\/\s*\1\s*>/is',
@@ -167,8 +103,7 @@ return [
             $type = strtolower($matches[1]);
             $src = htmlspecialchars($matches[2], ENT_QUOTES, 'UTF-8');
             $width = !empty($matches[3]) ? htmlspecialchars($matches[3], ENT_QUOTES, 'UTF-8') : '300px';
-            // Content is NOT escaped — it may contain HTML from inner tags
-            // (e.g. <btn>) and will be processed by Parsedown via markdown="1"
+            // Keep nested HTML for Parsedown to process through markdown="1".
             $content = trim($matches[4]);
 
             // Center variant has no side text — render as a standalone centered image block

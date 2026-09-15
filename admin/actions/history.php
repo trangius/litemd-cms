@@ -2,8 +2,7 @@
 
 declare(strict_types=1);
 
-// Restore an old version: record the current file in the version store
-// first, then overwrite it with the old version's content.
+// Record the current file, then restore the selected version.
 function editor_action_history_restore(array $payload, string $contentDir): void
 {
     $path = (string) ($payload['path'] ?? '');
@@ -23,7 +22,7 @@ function editor_action_history_restore(array $payload, string $contentDir): void
         return;
     }
 
-    // Record the current version before overwriting, so nothing is lost
+    // Record the current version before overwriting.
     if (history_record($resolved['absolute'], $resolved['relative']) === null) {
         editor_error_response('Could not record current version before restoring.', 500, 'restoring ' . $resolved['relative']);
         return;
@@ -40,22 +39,19 @@ function editor_action_history_restore(array $payload, string $contentDir): void
         'ok' => true,
         'path' => $resolved['relative'],
         'content' => $oldContent,
-        // The staging file is now this content — hand back its hash so the
-        // editor can update its conflict baseline (avoids a false conflict
-        // on the next save).
+        // Return the restored content's hash as the next save baseline.
         'contentHash' => sha1($oldContent),
     ]);
 }
 
-// Restore a deleted file from the trash: write its last journaled content
-// back to its original path. Non-destructive — refuses if the path exists.
+// Restore the last deleted version to its original path; refuse to overwrite an existing
+// file.
 function editor_action_deleted_restore(array $payload, string $contentDir): void
 {
     $path = (string) ($payload['path'] ?? '');
     $hash = (string) ($payload['hash'] ?? '');
 
-    // Conservative path validation (same character rules as uploads/moves);
-    // the charset plus the .. check keeps the target inside staging
+    // Reject paths that could escape staging.
     if ($path === '' || $path[0] === '/' || strpos($path, '..') !== false || preg_match('#[^a-zA-Z0-9._/-]#', $path)) {
         editor_error_response('Invalid file path.', 400, 'restoring deleted file');
         return;
@@ -70,8 +66,7 @@ function editor_action_deleted_restore(array $payload, string $contentDir): void
         return;
     }
 
-    // Copy the blob back into place (binary-safe, tmp + rename), then
-    // journal the restoration so the page's timeline shows it came back
+    // Restore the blob atomically and journal the restoration.
     if (!publish_install_file(history_blob_path($hash), $absolute)) {
         editor_error_response('Could not restore file.', 500, 'restoring deleted ' . $path);
         return;
@@ -82,7 +77,7 @@ function editor_action_deleted_restore(array $payload, string $contentDir): void
     editor_json_response(['ok' => true, 'path' => $path]);
 }
 
-// List all stored versions for a specific .md file, newest first
+// List a page's current, saved, and published versions, newest first.
 function editor_action_history_list(array $payload, string $contentDir): void
 {
     $requestedPath = (string) ($_GET['path'] ?? '');
@@ -92,10 +87,7 @@ function editor_action_history_list(array $payload, string $contentDir): void
         return;
     }
 
-    // One timeline per page: journal entries (saves/deletes/rollbacks)
-    // merged with publish checkpoints — the file's content at each publish,
-    // which the journal alone wouldn't hold (it records pre-change
-    // versions, so the version that went live may never appear in it).
+    // Combine pre-change versions with publish checkpoints in one timeline.
     $versions = [];
     foreach (history_journal_entries($resolved['relative']) as $entry) {
         $versions[] = [
@@ -127,13 +119,8 @@ function editor_action_history_list(array $payload, string $contentDir): void
         return $b['ts'] - $a['ts'];
     });
 
-    // Mark the file's current state. The journal only records pre-change
-    // snapshots, so the newest (possibly unpublished) version would
-    // otherwise never appear in the timeline. When the newest stored
-    // version already holds the current content (common right after a
-    // publish or a restore), it is tagged instead of duplicated.
-    // 'published' tells the client whether this exact content is what
-    // the last publish put live.
+    // Include the current staging version, merging it with the newest stored version if
+    // equal. Mark whether it matches the latest publish.
     $currentRaw = file_get_contents($resolved['absolute']);
     if ($currentRaw !== false) {
         $currentHash = sha1($currentRaw);
@@ -163,9 +150,7 @@ function editor_action_history_list(array $payload, string $contentDir): void
     ]);
 }
 
-// List deleted files that can be restored: paths whose latest journal
-// entry is a delete and which no longer exist in staging. Powers the
-// "Deleted files" trash modal.
+// List missing staging files whose latest journal entry is a delete.
 function editor_action_deleted_list(array $payload, string $contentDir): void
 {
     // Walk the journal oldest-first so the last entry per path wins

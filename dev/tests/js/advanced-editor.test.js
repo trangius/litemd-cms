@@ -1,14 +1,9 @@
-// ----------------------------------------------------------------------------
-// Unit tests for admin/advanced-editor.js — the IIFE that handles the
-// advanced settings tab switching, settings load/save, and admin management.
-// ----------------------------------------------------------------------------
+// Test Advanced tabs, settings, and admin account controls.
 
 const { loadScripts, setupEditorConfig, createEl } = require("./setup");
 
-// ----------------------------------------------------------------------------
 // Build all DOM elements that the advanced-editor IIFE queries at init time:
 // tab buttons, panels, settings form, and save buttons.
-// ----------------------------------------------------------------------------
 function createAdvancedEditorDOM() {
     createEl("div", "status-message");
 
@@ -51,9 +46,7 @@ function createAdvancedEditorDOM() {
     document.body.appendChild(adminsPanel);
 }
 
-// ----------------------------------------------------------------------------
 // Build a mock fetch that responds to advanced settings API calls.
-// ----------------------------------------------------------------------------
 function setupAdvancedFetch(options) {
     const opts = options || {};
     const settings = opts.settings || { site_name: "My Site", tagline: "Welcome", per_page: 10 };
@@ -92,9 +85,7 @@ beforeEach(() => {
     jest.restoreAllMocks();
 });
 
-// ============================================================================
 // Tab switching
-// ============================================================================
 describe("Advanced editor: tab switching", () => {
     test("clicking admins tab hides settings panel and shows admins panel", async () => {
         setupEditorConfig();
@@ -154,9 +145,7 @@ describe("Advanced editor: tab switching", () => {
     });
 });
 
-// ============================================================================
 // Settings load
-// ============================================================================
 describe("Advanced editor: settings load", () => {
     test("settings are loaded and populated into form fields on init", async () => {
         setupEditorConfig();
@@ -203,9 +192,7 @@ describe("Advanced editor: settings load", () => {
     });
 });
 
-// ============================================================================
 // Settings save
-// ============================================================================
 describe("Advanced editor: settings save", () => {
     test("clicking save sends form values to API", async () => {
         setupEditorConfig({ apiUrl: "/api", csrfToken: "tok" });

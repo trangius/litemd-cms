@@ -1,5 +1,4 @@
-/* Glossary tooltip — a dotted-underlined word with a popup description.
-   Shown on hover and keyboard focus; glossary.js adds .is-open for touch. */
+/* Show glossary tooltips on hover/focus, or .is-open for touch. */
 
 .glossary-term {
     position: relative;

@@ -8,12 +8,8 @@ window.PageEditor.createMerge = function (options) {
     const { escapeHtml } = EditorUtils;
     let conflictOverlay = null;
     let conflict = null;
-    // ----------------------------------------------------------------------------
-    // Build the 3-pane merge editor once (reused across conflicts). Top: your
-    // version and the server's, each clash line group carrying a checkbox to send
-    // it into the result. Bottom: the assembled Result, with per-clash
-    // yours/server/both buttons and editable slots. Listeners are delegated.
-    // ----------------------------------------------------------------------------
+    // Build the reusable three-pane resolver: yours, server, and an editable result with
+    // per-conflict choices.
     function ensureMergeModal() {
         if (conflictOverlay) {
             return;
@@ -98,18 +94,14 @@ window.PageEditor.createMerge = function (options) {
         serverEl.addEventListener("scroll", mirror(serverEl, yoursEl));
     }
 
-    // ----------------------------------------------------------------------------
-    // Open the 3-pane editor for a tab: build per-clash state from the merge
-    // regions (default to your version), render all three panes, and show it.
-    // ----------------------------------------------------------------------------
+    // Initialize conflict choices, render all three panes, and open the resolver.
     function openMergeEditor(tab, serverHash, regions, serverContent) {
         ensureMergeModal();
         const clashes = [];
         for (let i = 0; i < regions.length; i++) {
             if (regions[i].clash) {
-                // Incoming = only the server changed these lines (you didn't), so
-                // default to keeping it (matches the old silent auto-merge); a real
-                // clash defaults to keeping yours so their version is opt-in.
+                // Default server-only changes to the server version; default overlapping
+                // edits to yours.
                 const incoming = regions[i].incoming === true;
                 clashes.push({
                     mine: regions[i].clash.mine,
@@ -128,8 +120,7 @@ window.PageEditor.createMerge = function (options) {
         conflictOverlay.hidden = false;
     }
 
-    // The resolved lines for clash k: the manual edit if any, else the checked
-    // sides joined (yours then server).
+    // Use manual conflict text when present; otherwise join selected sides, yours first.
     function clashResolvedLines(k) {
         const c = conflict.clashes[k];
         if (c.edited !== null) return c.edited === "" ? [] : c.edited.split("\n");
@@ -143,19 +134,14 @@ window.PageEditor.createMerge = function (options) {
         return '<div class="merge3-line merge3-line--ctx">' + escapeHtml(line) + '</div>';
     }
 
-    // ----------------------------------------------------------------------------
-    // Render one top pane (side = "mine" | "server"): the full content for that
-    // side — agreed lines as context, each clash's lines as a highlighted group
-    // with a checkbox that sends them into the result.
-    // ----------------------------------------------------------------------------
+    // Render one version with shared context and selectable conflict groups.
     function renderSidePane(side) {
         const el = conflictOverlay.querySelector(side === "mine" ? "#merge3-yours" : "#merge3-server");
         let html = "", k = -1;
         for (let r = 0; r < conflict.regions.length; r++) {
             const region = conflict.regions[r];
             if (region.ok) {
-                // Show this side's actual lines (server/mine can differ from the
-                // merged result where only one side changed those lines).
+                // Show each side's original lines.
                 const okLines = side === "mine" ? region.mine : region.server;
                 for (let i = 0; i < okLines.length; i++) html += ctxLineHtml(okLines[i]);
                 continue;
@@ -175,10 +161,7 @@ window.PageEditor.createMerge = function (options) {
         el.innerHTML = html;
     }
 
-    // ----------------------------------------------------------------------------
-    // Render the Result pane: agreed lines as context, each clash as an editable
-    // slot (filled from the checked sides) with yours/server/both buttons.
-    // ----------------------------------------------------------------------------
+    // Render agreed lines and editable conflict groups with yours/server/both choices.
     function renderResultPane() {
         const el = conflictOverlay.querySelector("#merge3-result");
         let html = "", k = -1;
@@ -210,8 +193,7 @@ window.PageEditor.createMerge = function (options) {
         el.innerHTML = html;
     }
 
-    // Reflect the current take state onto the top-pane checkboxes without a full
-    // re-render (keeps their scroll position).
+    // Update checkboxes without rebuilding panes or losing scroll position.
     function syncSideChecks() {
         if (!conflict) return;
         const checks = conflictOverlay.querySelectorAll(".merge3-check");
@@ -222,11 +204,8 @@ window.PageEditor.createMerge = function (options) {
         }
     }
 
-    // ----------------------------------------------------------------------------
-    // Longest-common-subsequence of two line arrays, returned as matched [i,j]
-    // index pairs (the unchanged anchor lines). A common prefix/suffix is trimmed
-    // first and a guard caps the DP table so very large files degrade gracefully.
-    // ----------------------------------------------------------------------------
+    // Return longest-common-subsequence line pairs [i, j]. Trim matching ends; skip the
+    // middle table above one million cells.
     function lcsPairs(A, B) {
         const n = A.length, m = B.length;
         const pairs = [];
@@ -259,9 +238,7 @@ window.PageEditor.createMerge = function (options) {
         return pairs;
     }
 
-    // ----------------------------------------------------------------------------
     // Shallow array equality (line arrays).
-    // ----------------------------------------------------------------------------
     function arraysEqual(x, y) {
         if (x.length !== y.length) return false;
         for (let i = 0; i < x.length; i++) {
@@ -270,16 +247,9 @@ window.PageEditor.createMerge = function (options) {
         return true;
     }
 
-    // ----------------------------------------------------------------------------
-    // Three-way line merge of base (the version you started from), server (current
-    // on disk), and mine (your edits). Lines unchanged in both base→server and
-    // base→mine are stable anchors; between anchors, if only one side changed we
-    // take that side, and if both changed differently it is a clash. A segment
-    // only the server changed (you left those lines as the base) is also returned
-    // as a clash, flagged `incoming: true` (with mine === the base lines), so it
-    // can be reviewed rather than merged in silently. Returns an array of regions:
-    // { ok: [lines] } or { clash: { server: [lines], mine: [lines] }, incoming? }.
-    // ----------------------------------------------------------------------------
+    // Merge base, server, and local lines. Return {ok, server, mine} regions or {clash:
+    // {server, mine}} regions. Server-only changes also need review and carry incoming:
+    // true.
     function diff3(baseText, serverText, mineText) {
         const O = baseText.split("\n");
         const A = serverText.split("\n");
@@ -289,11 +259,8 @@ window.PageEditor.createMerge = function (options) {
         lcsPairs(O, B).forEach(function (p) { oToB[p[0]] = p[1]; });
 
         const regions = [];
-        // An ok region carries the agreed result plus what each side actually has
-        // there. They differ when only one side changed those lines: e.g. a
-        // line only you changed has result = your line but server = the base
-        // line — so the side panes must render server/mine, not ok, to show each
-        // version truthfully.
+        // Keep each side's original lines alongside the result so the side panes show their
+        // actual content.
         function pushOk(resultLines, serverLines, mineLines) {
             if (resultLines.length === 0 && serverLines.length === 0 && mineLines.length === 0) return;
             const last = regions[regions.length - 1];
@@ -311,8 +278,8 @@ window.PageEditor.createMerge = function (options) {
             const aSeg = A.slice(prevA + 1, nextA);
             const bSeg = B.slice(prevB + 1, nextB);
             if (aSeg.length === 0 && bSeg.length === 0) return;
-            if (arraysEqual(aSeg, oSeg)) pushOk(bSeg, aSeg, bSeg);   // only you changed → result=yours; server still has aSeg (= base)
-            else if (arraysEqual(bSeg, oSeg)) regions.push({ clash: { server: aSeg, mine: bSeg }, incoming: true }); // only the server changed these lines — surface it for review (mine === base)
+            if (arraysEqual(aSeg, oSeg)) pushOk(bSeg, aSeg, bSeg);   // Local-only change.
+            else if (arraysEqual(bSeg, oSeg)) regions.push({ clash: { server: aSeg, mine: bSeg }, incoming: true }); // Review server-only changes.
             else if (arraysEqual(aSeg, bSeg)) pushOk(aSeg, aSeg, bSeg);  // same change both sides
             else regions.push({ clash: { server: aSeg, mine: bSeg } });
         }
@@ -329,9 +296,7 @@ window.PageEditor.createMerge = function (options) {
         return regions;
     }
 
-    // ----------------------------------------------------------------------------
     // True if the merge has any clash region needing manual resolution.
-    // ----------------------------------------------------------------------------
     function regionsHaveClash(regions) {
         for (let i = 0; i < regions.length; i++) {
             if (regions[i].clash) return true;
@@ -339,11 +304,8 @@ window.PageEditor.createMerge = function (options) {
         return false;
     }
 
-    // ----------------------------------------------------------------------------
-    // Handle a save conflict (the server's 409 payload). Three-way merge base +
-    // server + yours: if nothing overlaps, apply and save silently; otherwise open
-    // the 3-pane resolver.
-    // ----------------------------------------------------------------------------
+    // Resolve a 409 using base, server, and local content. Save directly only if no region
+    // needs review, including server-only changes.
     function handleSaveConflict(tab, payload, mine) {
         if (!tab) return;
         // Legacy drafts lack a trustworthy ancestor; require an explicit choice.
@@ -351,7 +313,7 @@ window.PageEditor.createMerge = function (options) {
             ? [{ clash: { mine: mine.split("\n"), server: (payload.serverContent || "").split("\n") } }]
             : diff3(tab.baseline, payload.serverContent || "", mine || "");
         if (!regionsHaveClash(regions)) {
-            // Non-overlapping — merge the server's changes in and save quietly.
+            // No review needed: assemble the merged content and save.
             const out = [];
             for (let i = 0; i < regions.length; i++) {
                 for (let j = 0; j < regions[i].ok.length; j++) out.push(regions[i].ok[j]);
@@ -369,10 +331,7 @@ window.PageEditor.createMerge = function (options) {
         conflict = null;
     }
 
-    // ----------------------------------------------------------------------------
-    // Assemble the final text from the regions and each clash's resolution, then
-    // save it against the server's version.
-    // ----------------------------------------------------------------------------
+    // Assemble resolved content and save against the returned server baseline.
     function resolveConflictSave() {
         if (!conflict) {
             closeConflict();

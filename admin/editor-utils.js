@@ -1,14 +1,11 @@
-// Shared utility functions used by all admin editor pages.
-// Loaded before page-specific scripts. Exposes globals on window.EditorUtils.
+// Shared admin utilities, exposed as window.EditorUtils before page scripts load.
 
 (function () {
     "use strict";
 
     const config = window.EDITOR_CONFIG || {};
 
-    // ----------------------------------------------------------------------------
     // Escape a string for safe insertion into HTML.
-    // ----------------------------------------------------------------------------
     function escapeHtml(value) {
         return String(value)
             .replace(/&/g, "&amp;")
@@ -18,9 +15,7 @@
             .replace(/'/g, "&#039;");
     }
 
-    // ----------------------------------------------------------------------------
     // Perform a GET request to the editor API. Returns parsed JSON or throws.
-    // ----------------------------------------------------------------------------
     async function apiGet(params) {
         const searchParams = new URLSearchParams(params);
         const response = await fetch(config.apiUrl + "?" + searchParams.toString(), {
@@ -36,11 +31,7 @@
         return payload;
     }
 
-    // ----------------------------------------------------------------------------
-    // Low-level POST to the editor API. Returns [response, payload] without
-    // any error throwing, so callers can inspect the status before deciding
-    // whether to retry.
-    // ----------------------------------------------------------------------------
+    // Return [response, payload]; turn invalid JSON into an error payload.
     async function rawApiPost(action, body) {
         const response = await fetch(config.apiUrl + "?action=" + encodeURIComponent(action), {
             method: "POST",
@@ -57,15 +48,8 @@
         return [response, payload];
     }
 
-    // ----------------------------------------------------------------------------
-    // Perform a POST request to the editor API. Refreshes the log after every
-    // call. If the server rejects the request with an Invalid CSRF token error
-    // (can happen when the editor tab has been idle long enough for the
-    // session-stored token to be rotated or GC'd), transparently fetch a fresh
-    // token, update the request body and the shared EDITOR_CONFIG, and retry
-    // the call once so the user never loses their draft. Returns parsed JSON
-    // or throws.
-    // ----------------------------------------------------------------------------
+    // POST to the API, retry once with a fresh token on CSRF failure, and refresh the log.
+    // Return JSON or throw.
     async function apiPost(action, body) {
         const requestBody = body || {};
         let [response, payload] = await rawApiPost(action, requestBody);
@@ -98,14 +82,12 @@
         if (typeof loadLogTail === "function") loadLogTail();
         if (!response.ok || !payload.ok) {
             let errorMessage = payload.error || "Request failed.";
-            // Friendlier message if the retry also failed — the draft is still
-            // in the editor, so we tell the user it's safe to refresh
+            // Show a clearer error if CSRF recovery also fails.
             if (response.status === 403 && /csrf/i.test(errorMessage)) {
                 errorMessage = "Your session expired. Refresh the page to continue — your draft is still in the editor, so copy it first if you want to be safe.";
             }
-            // Attach the HTTP status and parsed body so callers can branch on
-            // specific outcomes (e.g. a 409 save conflict) instead of only the
-            // message. Existing callers that read err.message keep working.
+            // Expose status and response data for callers handling errors such as save
+            // conflicts.
             const err = new Error(errorMessage);
             err.status = response.status;
             err.payload = payload;
@@ -114,46 +96,29 @@
         return payload;
     }
 
-    // ----------------------------------------------------------------------------
     // Generic error handler — shows an alert with the error message.
-    // ----------------------------------------------------------------------------
     function handleError(error) {
         alert(error && error.message ? error.message : "Unexpected error.");
     }
 
-    // ----------------------------------------------------------------------------
     // Format file size in human-readable units.
-    // ----------------------------------------------------------------------------
     function formatSize(bytes) {
         if (bytes < 1024) return bytes + " B";
         if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
         return (bytes / (1024 * 1024)).toFixed(1) + " MB";
     }
 
-    // ----------------------------------------------------------------------------
-    // Generic delete-with-safety-check flow for files and folders. Checks each
-    // item via its safety-check API action, alerts about blocked ones, confirms
-    // with the user, then deletes the safe ones. Returns the successfully
-    // deleted paths as { files: [...], folders: [...] }.
-    //
-    // opts:
-    //   checkAction:        API action for the per-file pre-delete check
-    //   deleteAction:       API action for the actual file delete
-    //   folderCheckAction:  API action for the per-folder pre-delete check
-    //   folderDeleteAction: API action for the actual folder delete
-    //   files:              array of relative file paths to delete
-    //   folders:            array of relative folder paths to delete
-    //   label:              human-readable noun for messages (e.g. "page", "image")
-    //   confirmNote:        text shown after the item list
-    //   extraCheckPayload:  optional object merged into the file-check payload
-    //                       (e.g. { subdir: "images" })
-    // ----------------------------------------------------------------------------
+    // Check each file/folder, confirm safe deletions, and return deleted paths as {files,
+    // folders}.
+    // opts supplies files, folders, checkAction/deleteAction,
+    // folderCheckAction/folderDeleteAction, label, confirmNote, and optional
+    // extraCheckPayload.
     async function deleteWithCheck(opts) {
         var files = opts.files || [];
         var folders = opts.folders || [];
         if (files.length === 0 && folders.length === 0) return { files: [], folders: [] };
 
-        // Phase 1: check every file and folder for references
+        // Check file and folder deletion blockers.
         var blocked = [];
         var safeFiles = [];
         var safeFolders = [];
@@ -183,8 +148,7 @@
         var safeTotal = safeFiles.length + safeFolders.length;
         if (safeTotal === 0) return { files: [], folders: [] };
 
-        // Phase 2: confirm deletion of the safe items. Folder names carry a
-        // trailing slash; a mixed selection is counted in "items".
+        // Confirm safe deletions; mark folder names with a trailing slash.
         var noun = safeFolders.length > 0 ? "item" : opts.label;
         var names = safeFolders.map(function (p) { return p.split("/").pop() + "/"; })
             .concat(safeFiles.map(function (p) { return p.split("/").pop(); }));
@@ -194,7 +158,7 @@
             : "Delete " + safeTotal + " " + noun + "s?\n\n" + names.join("\n") + "\n\n" + note;
         if (!window.confirm(msg)) return { files: [], folders: [] };
 
-        // Phase 3: delete each safe item
+        // Delete confirmed items.
         var deleted = { files: [], folders: [] };
         for (var j = 0; j < safeFiles.length; j++) {
             try {
@@ -216,10 +180,7 @@
         return deleted;
     }
 
-    // ----------------------------------------------------------------------------
-    // Convenience wrapper for media items (images and generic files), deriving
-    // the four API action names from the singular noun.
-    // ----------------------------------------------------------------------------
+    // Derive media check/delete actions from the singular noun.
     function deleteMediaWithCheck(subdir, singular, files, folders) {
         return deleteWithCheck({
             checkAction: "media-delete-check",
@@ -234,19 +195,8 @@
         });
     }
 
-    // ----------------------------------------------------------------------------
-    // Shared rename flow for media files (images and generic files). Prompts for
-    // a new filename, calls the rename API, clears the browser selection, reloads
-    // the file list, and re-selects the renamed file. Returns null if the user
-    // cancels, or the API result on success.
-    //
-    //   subdir:       "images" or "files"
-    //   renameAction: API action name (e.g. "image-rename")
-    //   path:         relative path of the file to rename
-    //   label:        human-readable noun for messages (e.g. "image", "file")
-    //   browser:      FileBrowser instance (for selection management)
-    //   reloadFn:     async function to reload the file list after rename
-    // ----------------------------------------------------------------------------
+    // Prompt for a media filename, rename, reload, and select it. Return the API result, or
+    // null on cancellation, no change, or failure.
     async function renameMediaFile(subdir, renameAction, path, label, browser, reloadFn) {
         var currentName = path.split("/").pop();
         var dotIndex = currentName.lastIndexOf(".");
@@ -291,18 +241,8 @@
         }
     }
 
-    // ----------------------------------------------------------------------------
-    // Shared duplicate flow for a file (page or media). Calls the duplicate API,
-    // reloads the list via reloadFn, then selects — but does not open/activate —
-    // the new copy, so it's highlighted next to the original while the editor's
-    // open file (pages) or preview (media) stays put. Returns the API result, or
-    // null on failure (after alerting).
-    //
-    //   action:   API action name (e.g. "page-duplicate", "image-duplicate")
-    //   path:     relative path of the file to duplicate
-    //   browser:  FileBrowser instance (for selection)
-    //   reloadFn: async function that reloads the list and re-renders
-    // ----------------------------------------------------------------------------
+    // Duplicate a file, reload, and select the copy without opening it. Return the API
+    // result, or alert and return null on failure.
     async function duplicateFile(action, path, browser, reloadFn) {
         try {
             var result = await apiPost(action, { path: path, csrf: config.csrfToken || "" });
@@ -318,15 +258,8 @@
         }
     }
 
-    // ----------------------------------------------------------------------------
-    // Render a masked password input with Save and Cancel buttons inside the
-    // given container. Clears the container first and restores its previous
-    // content on cancel. Used by both the admins table and the user menu.
-    //
-    //   container:  DOM element to render into
-    //   onSave:     function(password) — called with the new password
-    //   onCancel:   (optional) function() — called when Cancel is clicked
-    // ----------------------------------------------------------------------------
+    // Show password, Save, and Cancel controls. Call onSave(password, restore); Cancel
+    // restores the container and calls optional onCancel().
     function renderPasswordInput(container, onSave, onCancel) {
         var original = container.innerHTML;
 
@@ -365,10 +298,7 @@
         input.focus();
     }
 
-    // ----------------------------------------------------------------------------
-    // Initialize the user menu dropdown in the header. Handles toggling the
-    // dropdown, changing own password, and logging out.
-    // ----------------------------------------------------------------------------
+    // Initialize the admin menu, password controls, and logout.
     function initUserMenu() {
         var toggle = document.getElementById("user-menu-toggle");
         var dropdown = document.getElementById("user-menu-dropdown");
@@ -414,9 +344,7 @@
             });
         }
 
-        // Logout — clear the server session, then navigate to the login page.
-        // POST + CSRF is required server-side so a third-party page cannot
-        // force-logout an admin via a cross-origin request.
+        // Log out with POST and CSRF, then open the login page.
         var logoutBtn = document.getElementById("user-menu-logout");
         if (logoutBtn) {
             logoutBtn.addEventListener("click", function () {
@@ -425,24 +353,15 @@
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ csrf: config.csrfToken || "" }),
                 }).finally(function () {
-                    // Relative "login" resolves to /admin/login regardless of
-                    // which admin page we were on (all share /admin/ as base).
+                    // Resolve login relative to the admin directory.
                     window.location.href = "login";
                 });
             });
         }
     }
 
-    // ----------------------------------------------------------------------------
-    // Initialize overflow detection and scroll arrows for any scrollable nav.
-    // Takes a container element that must contain .scroll-track, .scroll-arrow--left,
-    // and .scroll-arrow--right. Shows/hides arrow buttons based on the track's
-    // scroll position. Attaches listeners for scroll, resize, and click events.
-    // Used by the top nav, advanced sub-tabs, theme sub-sub-tabs, and the editor
-    // file tabs. Returns its updateArrows function so callers that change the
-    // track's contents dynamically (e.g. opening/closing editor tabs) can
-    // re-evaluate arrow visibility without a scroll/resize event.
-    // ----------------------------------------------------------------------------
+    // Wire .scroll-track and .scroll-arrow--left/right. Return an arrow updater for callers
+    // that change the track's contents.
     function initScrollableNav(container) {
         if (!container) return function () {};
 
@@ -473,7 +392,7 @@
 
         track.addEventListener("scroll", updateArrows, { passive: true });
 
-        // Debounced resize handler — viewport changes can affect overflow
+        // Throttle resize updates that may change overflow.
         var resizeTimer;
         window.addEventListener("resize", function () {
             clearTimeout(resizeTimer);
@@ -484,11 +403,7 @@
         return updateArrows;
     }
 
-    // ----------------------------------------------------------------------------
-    // Initialize the dark/light theme toggle. Reads the saved preference from
-    // localStorage and toggles the data-theme attribute on <html>. The inline
-    // script in <head> already applies the initial value to prevent flicker.
-    // ----------------------------------------------------------------------------
+    // Toggle data-theme and save the preference. The head script applies it before paint.
     function initThemeToggle() {
         var btn = document.getElementById("theme-toggle");
         if (!btn) return;
@@ -513,20 +428,9 @@
         onReady();
     }
 
-    // -----------------------------------------------------------------------
-    // Generic tab switcher. Binds click handlers to buttons matching
-    // btnSelector, toggles panels matching panelSelector by id convention,
-    // and persists the active tab to localStorage. Returns a function that
-    // restores the last-active tab (or returns false if none was saved).
-    //
-    // Parameters:
-    //   btnSelector   — CSS selector for tab buttons (e.g. ".advanced-tab")
-    //   panelSelector — CSS selector for panels (e.g. ".advanced-panel")
-    //   tabAttr       — data attribute on buttons (e.g. "data-tab")
-    //   panelPrefix   — id prefix on panels (e.g. "panel-")
-    //   storageKey    — localStorage key for persisting the active tab
-    //   onSwitch      — callback(target) called after each tab switch
-    // -----------------------------------------------------------------------
+    // Switch panels and persist the active tab. Return a function that restores it, or
+    // false if none is saved.
+    // opts: btnSelector, panelSelector, tabAttr, panelPrefix, storageKey, onSwitch(target).
     function initTabSwitcher(opts) {
         var tabButtons = document.querySelectorAll(opts.btnSelector);
         tabButtons.forEach(function (btn) {
@@ -559,17 +463,8 @@
         };
     }
 
-    // ----------------------------------------------------------------------------
-    // Upload a file via FormData to the editor API. Used by the media editors
-    // and the media picker to avoid duplicating the fetch+FormData pattern.
-    //
-    //   action:    API action name (e.g. "image-upload", "file-upload")
-    //   fieldName: form field name for the file (e.g. "image", "file")
-    //   fileObj:   the File object to upload
-    //   folder:    target folder path (empty string for root)
-    //
-    // Returns the parsed JSON payload on success, or throws on failure.
-    // ----------------------------------------------------------------------------
+    // Upload fileObj via FormData using action, fieldName, and target folder (empty for
+    // root). Return JSON or throw.
     async function uploadMedia(action, fieldName, fileObj, folder) {
         var formData = new FormData();
         formData.append(fieldName, fileObj);
@@ -585,23 +480,15 @@
         return payload;
     }
 
-    // ----------------------------------------------------------------------------
-    // Small amber up-arrow marking a file whose staging content is not what the
-    // last publish put live (i.e. it still needs publishing). The arrow shape
-    // keeps it distinct from the neutral "unsaved changes" dot on editor tabs.
-    // Returns "" for published files (and for listings that carry no publish
-    // state at all).
-    // ----------------------------------------------------------------------------
+    // Return an amber arrow for unpublished files, or an empty string when published or
+    // unknown.
     function unpublishedDot(file) {
         return file.published === false
             ? '<svg class="fb-unpub-arrow" width="12" height="12" viewBox="0 0 20 20" aria-hidden="true"><title>Not published yet</title><path d="M10 16V5M5 10l5-5 5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
             : "";
     }
 
-    // ----------------------------------------------------------------------------
-    // Render a file list item with a document icon. Used by the files editor
-    // and the media picker's list view for non-image files.
-    // ----------------------------------------------------------------------------
+    // Render a file row with a document icon.
     function renderDocListItem(file, isSelected, isActive) {
         var cls = "fb-file-item";
         if (isSelected) cls += " selected";
@@ -614,11 +501,7 @@
             + '</div>';
     }
 
-    // ----------------------------------------------------------------------------
-    // Render an image thumbnail item. Used by the images editor and the media
-    // picker when showing thumbnails. The unpublished dot floats over the
-    // thumbnail's top-right corner (positioned via CSS).
-    // ----------------------------------------------------------------------------
+    // Render an image thumbnail with selection, active-file, and publish indicators.
     function renderThumbItem(file, isSelected, isActive, baseUrl) {
         var cls = "image-thumb-item";
         if (isSelected) cls += " selected";
@@ -630,11 +513,7 @@
             + '</div>';
     }
 
-    // ----------------------------------------------------------------------------
-    // Bind standard modal-close behaviour to an overlay element: clicking the
-    // overlay background or pressing Escape closes the modal. Centralises the
-    // pattern shared by media-picker and menus-editor modals.
-    // ----------------------------------------------------------------------------
+    // Close the modal on backdrop click or Escape.
     function bindModalClose(overlayEl, closeFn) {
         overlayEl.addEventListener("click", function (e) {
             if (e.target === overlayEl) closeFn();
@@ -644,19 +523,9 @@
         });
     }
 
-    // ----------------------------------------------------------------------------
-    // Build a modal overlay with the standard header (title + × close button),
-    // append it to the body, and wire every close path (× button, backdrop
-    // click, Escape). Returns the overlay element. Callers fill in behavior
-    // via bodyHtml and set a per-open title through the .modal-title element.
-    // Used by the publish modal, the file history modal, and the media picker.
-    //
-    //   opts.overlayClass — extra class(es) on the overlay (optional)
-    //   opts.modalClass   — extra class(es) on the dialog box (optional)
-    //   opts.title        — initial header title text
-    //   opts.bodyHtml     — markup placed after the header
-    //   opts.onClose      — called for all close paths
-    // ----------------------------------------------------------------------------
+    // Append a modal overlay and call onClose for its close button, backdrop, or Escape.
+    // opts: title, bodyHtml, onClose, optional overlayClass and modalClass. Return the
+    // overlay.
     function createModalOverlay(opts) {
         var overlay = document.createElement("div");
         overlay.className = "create-modal-overlay" + (opts.overlayClass ? " " + opts.overlayClass : "");
@@ -676,11 +545,7 @@
         return overlay;
     }
 
-    // ----------------------------------------------------------------------------
-    // Render line-diff rows (as returned by the server's publish_text_diff:
-    // [{t:'ctx'|'add'|'del', s:line}]) into the .diff-line HTML used by the
-    // publishes diff viewer and the save-conflict dialog.
-    // ----------------------------------------------------------------------------
+    // Render diff rows shaped as {t: 'ctx'|'add'|'del', s: line}.
     function renderDiffRows(rows) {
         var html = "";
         for (var i = 0; i < rows.length; i++) {
@@ -692,17 +557,10 @@
         return html;
     }
 
-    // ----------------------------------------------------------------------------
-    // Publish modal (opened from the topnav button on every admin page).
-    // Shows what changed since the last publish as a color-coded file list,
-    // takes an optional message, runs the publish, and shows the result —
-    // all in one dialog. A full history browser comes later.
-    // ----------------------------------------------------------------------------
+    // Shared publish dialog: show pending changes, accept a message, and publish.
     var publishOverlay = null;
 
-    // ----------------------------------------------------------------------------
     // Create the publish modal DOM (once, reused across opens).
-    // ----------------------------------------------------------------------------
     function ensurePublishModal() {
         if (publishOverlay) return;
 
@@ -740,15 +598,8 @@
         if (publishOverlay) publishOverlay.hidden = true;
     }
 
-    // ----------------------------------------------------------------------------
-    // Render one changed-file line. kind is "added", "modified", or "deleted" —
-    // it picks the badge character and color class. With clickable=true the
-    // line carries data attributes and a hover style so a page can attach a
-    // click handler (the publish history page opens diffs this way). When menus
-    // is an array, a trailing tag shows which menu(s) the page is in (or "No
-    // menu" when empty); pass undefined to omit it (non-page files, history
-    // page). Used by the publish modal and the publish history page.
-    // ----------------------------------------------------------------------------
+    // Render an added/modified/deleted file row. clickable adds click targets; menus adds
+    // labels, with an empty array showing "No menu".
     function renderChangeLine(kind, path, clickable, menus) {
         var badge = { added: "+", modified: "~", deleted: "−" }[kind];
         var menuHtml = "";
@@ -765,10 +616,7 @@
             + '</div>';
     }
 
-    // ----------------------------------------------------------------------------
-    // Open the modal and load the publish status: last publish info plus the
-    // color-coded list of changes that would go live.
-    // ----------------------------------------------------------------------------
+    // Open the publish dialog and load pending changes.
     async function openPublishModal() {
         ensurePublishModal();
 
@@ -815,8 +663,7 @@
         var total = c.added.length + c.modified.length + c.deleted.length;
 
         if (total === 0) {
-            // Nothing new — offer a re-sync, which repairs the public copy
-            // if it has somehow drifted out of step
+            // Offer re-sync when no changes need recording.
             listEl.innerHTML = '<div class="history-empty">No changes since the last publish.</div>';
             messageWrap.hidden = true;
             confirmBtn.textContent = "Re-sync public site";
@@ -824,8 +671,7 @@
             return;
         }
 
-        // menus maps each changed .md page to the menu(s) it appears in; non-md
-        // files (and pages in no menu) are handled inside renderChangeLine.
+        // Map changed Markdown paths to menu labels.
         var menus = status.menus || {};
         var html = "";
         c.added.forEach(function (p) { html += renderChangeLine("added", p, false, menus[p]); });
@@ -838,9 +684,7 @@
         messageInput.focus();
     }
 
-    // ----------------------------------------------------------------------------
     // Run the publish and swap the modal body to a result summary.
-    // ----------------------------------------------------------------------------
     async function runPublish() {
         var listEl = publishOverlay.querySelector(".publish-list");
         var lastEl = publishOverlay.querySelector(".publish-last");
@@ -886,9 +730,7 @@
         cancelBtn.textContent = "Close";
     }
 
-    // ----------------------------------------------------------------------------
     // Wire the topnav Publish button to the modal.
-    // ----------------------------------------------------------------------------
     function initPublishButton() {
         var btn = document.getElementById("topnav-publish-btn");
         if (!btn) return;

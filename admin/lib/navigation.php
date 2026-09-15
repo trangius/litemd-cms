@@ -2,14 +2,8 @@
 
 declare(strict_types=1);
 
-// ----------------------------------------------------------------------------
-// Register a plugin nav tab for the admin top navigation bar.
-// Called by plugins during their register() phase. Each tab needs:
-//   slug  — URL segment (becomes the href and $activeTab value)
-//   label — display text
-//   icon  — SVG inner content for a 20×20 viewBox (same format as core tabs)
-//   role  — minimum role required: 'editor' (default), 'admin', or 'superadmin'
-// ----------------------------------------------------------------------------
+// Register an admin tab with slug, label, icon (inner 20x20 SVG), and minimum role
+// (defaults to editor).
 function editor_register_nav_tab(array $tab): void
 {
     global $_editor_plugin_nav_tabs;
@@ -19,10 +13,7 @@ function editor_register_nav_tab(array $tab): void
     $_editor_plugin_nav_tabs[] = $tab;
 }
 
-// ----------------------------------------------------------------------------
-// Return all registered plugin nav tabs. Merges manually registered tabs with
-// any admin pages plugins added via Plugin::addAdminPage().
-// ----------------------------------------------------------------------------
+// Combine manually registered tabs with Plugin::addAdminPage() entries.
 function editor_get_plugin_nav_tabs(): array
 {
     global $_editor_plugin_nav_tabs;

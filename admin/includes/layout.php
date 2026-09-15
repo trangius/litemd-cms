@@ -1,10 +1,6 @@
 <?php
-// Shared admin layout. Each page sets these before including:
-//   $pageTitle    — browser tab title and h1 heading
-//   $pageDesc     — subtitle text (can contain HTML)
-//   $activeTab    — which nav tab is active (editor/menus/images/members/help)
-//   $pageScripts  — array of script src paths to load after editor-utils.js
-//   $pageContent  — callback function that outputs the page body
+// Shared admin layout inputs: pageTitle (tab title and heading), pageDesc (HTML subtitle),
+// activeTab, pageScripts (after editor-utils.js), and pageContent (body callback).
 
 declare(strict_types=1);
 
@@ -22,8 +18,7 @@ $currentUserRole = $currentUser['role'] ?? 'editor';
 
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 
-// Collect custom tag names from built-in and user-defined tag files so the
-// editor can syntax-highlight them dynamically.
+// Collect built-in and user tags for syntax highlighting.
 $customTagNames = [];
 $builtinTagsFile = dirname(__DIR__, 2) . '/core/custom-tags.php';
 if (is_file($builtinTagsFile)) {
@@ -59,11 +54,7 @@ $editorConfig = array_merge([
     'customTagNames' => array_values(array_unique($customTagNames)),
 ], $extraConfig);
 
-// ----------------------------------------------------------------------------
-// Append a ?v=<mtime> cache-buster to a same-directory admin asset so edits to
-// CSS/JS show up without a manual hard refresh. Mirrors the base-stylesheet
-// cache-busting in index.php. Falls back to the bare path if the file is gone.
-// ----------------------------------------------------------------------------
+// Append the asset's modification time to refresh cached CSS/JS after edits.
 $adminAsset = function (string $relPath): string {
     $abs = __DIR__ . '/../' . $relPath;
     $ver = is_file($abs) ? '?v=' . filemtime($abs) : '';

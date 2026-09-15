@@ -4,11 +4,7 @@ declare(strict_types=1);
 
 const EDITOR_IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'];
 
-// ----------------------------------------------------------------------------
-// Handle file upload via multipart form data. Validates file type (if
-// $allowedExts is provided), sanitizes filename, and saves to
-// content/$subdir/. Used by both image and file uploads.
-// ----------------------------------------------------------------------------
+// Validate the upload extension, sanitize its name, and save under $contentDir/$subdir.
 function handle_media_upload(string $contentDir, string $subdir, ?array $allowedExts): void
 {
     $fieldName = $subdir === 'images' ? 'image' : 'file';
@@ -74,8 +70,7 @@ function handle_media_upload(string $contentDir, string $subdir, ?array $allowed
     ]);
 }
 
-// Check if a media file (image or generic file) can be safely deleted
-// by verifying it is not referenced in any .md page
+// Check page references before deleting media.
 function editor_action_media_delete_check(array $payload, string $contentDir): void
 {
     $path = (string) ($payload['path'] ?? '');
@@ -95,8 +90,7 @@ function editor_action_media_delete_check(array $payload, string $contentDir): v
     editor_json_response(['ok' => true]);
 }
 
-// List all image files in content/images/
-// List images or files using shared helper
+// List staged images with the shared media helper.
 function editor_action_images_list(array $payload, string $contentDir): void
 {
     $result = editor_list_media_dir($contentDir, 'images', EDITOR_IMAGE_EXTENSIONS);

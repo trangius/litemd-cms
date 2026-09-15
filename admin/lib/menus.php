@@ -6,10 +6,7 @@ require_once dirname(__DIR__, 2) . '/core/Menu.php';
 
 use LiteMD\MenuLoader;
 
-// ----------------------------------------------------------------------------
-// Check if a relative .md path is referenced in any discovered menu file.
-// Returns the menu label if found, or null if not referenced.
-// ----------------------------------------------------------------------------
+// Return the first menu label referencing a page, or null.
 function file_referenced_in_menu(string $relativePath): ?string
 {
     $contentDir = editor_content_dir();
@@ -30,11 +27,7 @@ function file_referenced_in_menu(string $relativePath): ?string
     return null;
 }
 
-// ----------------------------------------------------------------------------
-// Normalize a raw menu item path to a content-relative .md path: strip any
-// leading slash and ensure a .md extension. Shared by menu membership checks
-// and menu-order building so both interpret menu paths identically.
-// ----------------------------------------------------------------------------
+// Normalize menu paths to content-relative .md paths for membership and ordering.
 function editor_normalize_menu_item_path(string $path): string
 {
     $normalized = ltrim($path, '/');
@@ -44,10 +37,7 @@ function editor_normalize_menu_item_path(string $path): string
     return $normalized;
 }
 
-// ----------------------------------------------------------------------------
-// Recursively check whether any item in a raw menu tree references the given
-// relative .md path. Normalizes paths before comparing.
-// ----------------------------------------------------------------------------
+// Search the menu tree for a normalized Markdown path.
 function menu_items_contain_path(array $items, string $relativePath): bool
 {
     foreach ($items as $item) {
@@ -62,13 +52,7 @@ function menu_items_contain_path(array $items, string $relativePath): bool
     return false;
 }
 
-// ----------------------------------------------------------------------------
-// Depth-first walk a raw menu tree, calling $visit with each referenced
-// page's normalized key (lowercased, .md ensured). Skips placeholders (#)
-// and external links since they reference no .md file. Shared by the
-// menu-order and menu-membership builders so both interpret menu paths
-// identically.
-// ----------------------------------------------------------------------------
+// Visit normalized, lowercase page keys depth-first; skip placeholders and external links.
 function editor_walk_menu_page_keys(array $items, callable $visit): void
 {
     foreach ($items as $item) {
@@ -82,14 +66,8 @@ function editor_walk_menu_page_keys(array $items, callable $visit): void
     }
 }
 
-// ----------------------------------------------------------------------------
-// Build a map of content-relative .md path => rank reflecting the order pages
-// appear across all menus (main menu first, then sidebars alphabetically),
-// walked depth-first (parent before its children). The first occurrence of a
-// path wins. Used to offer a "Menu order" sort in the page list; pages not in
-// any menu get no entry and are listed after the menu-ordered ones. Keys are
-// lowercased so lookups match regardless of case.
-// ----------------------------------------------------------------------------
+// Rank pages by first menu occurrence: main menu, then alphabetical sidebars, each
+// depth-first. Keys are lowercase; unlisted pages have no rank.
 function editor_build_menu_order(string $contentDir): array
 {
     $order = [];
@@ -110,13 +88,7 @@ function editor_build_menu_order(string $contentDir): array
     return $order;
 }
 
-// ----------------------------------------------------------------------------
-// Build a map of content-relative .md path => list of menu labels the page
-// appears in, across all menus. Keys are normalized (lowercased, .md ensured)
-// the same way as editor_build_menu_order so lookups match regardless of how
-// the menu line wrote the path. Pages in no menu simply get no entry. Used by
-// the publish dialog to show each changed page's menu membership.
-// ----------------------------------------------------------------------------
+// Map normalized lowercase page paths to their menu labels. Omit pages in no menu.
 function editor_build_menu_membership(string $contentDir): array
 {
     $membership = [];
@@ -141,12 +113,7 @@ function editor_build_menu_membership(string $contentDir): array
     return $membership;
 }
 
-// ----------------------------------------------------------------------------
-// Scan all .menu files and update references from an old .md path to a new
-// one. Parses each menu into a tree, walks it to replace matching paths,
-// re-serializes, and writes back. Returns an array of menu filenames that
-// were updated.
-// ----------------------------------------------------------------------------
+// Rewrite a page's paths in discovered menus. Return changed menu filenames.
 function editor_update_menu_references(string $contentDir, string $oldRelative, string $newRelative): array
 {
     $menuDefs = MenuLoader::discoverMenus($contentDir);
@@ -172,11 +139,7 @@ function editor_update_menu_references(string $contentDir, string $oldRelative, 
     return $updatedMenus;
 }
 
-// ----------------------------------------------------------------------------
-// Scan all .menu files and rewrite page paths under a moved folder to its new
-// location — the folder-level companion of editor_update_menu_references.
-// Returns the menu filenames that were updated.
-// ----------------------------------------------------------------------------
+// Rewrite menu paths under a moved folder. Return changed menu filenames.
 function editor_update_menu_path_prefix(string $contentDir, string $oldFolder, string $newFolder): array
 {
     $menuDefs = MenuLoader::discoverMenus($contentDir);
@@ -201,11 +164,7 @@ function editor_update_menu_path_prefix(string $contentDir, string $oldFolder, s
     return $updatedMenus;
 }
 
-// ----------------------------------------------------------------------------
-// Recursively walk a menu item tree and rewrite any path under the old folder
-// prefix to the new folder (case-insensitive, keeping the rest of the path).
-// Sets $changed to true if any replacement was made.
-// ----------------------------------------------------------------------------
+// Replace folder prefixes case-insensitively throughout the tree; set changed if any match.
 function editor_replace_menu_path_prefix(array $items, string $oldFolder, string $newFolder, bool &$changed): array
 {
     $oldPrefix = rtrim($oldFolder, '/') . '/';
@@ -224,11 +183,7 @@ function editor_replace_menu_path_prefix(array $items, string $oldFolder, string
     return $items;
 }
 
-// ----------------------------------------------------------------------------
-// Recursively walk a menu item tree and replace any path matching the old
-// relative .md path with the new one. Sets $changed to true if any
-// replacement was made.
-// ----------------------------------------------------------------------------
+// Replace matching page paths throughout the tree; set changed if any match.
 function editor_replace_menu_paths(array $items, string $oldRelative, string $newRelative, bool &$changed): array
 {
     // Normalize for comparison — menu paths may or may not include .md
@@ -258,11 +213,9 @@ function editor_replace_menu_paths(array $items, string $oldRelative, string $ne
     return $items;
 }
 
-// ----------------------------------------------------------------------------
-// Save a menu definition file: validate CSRF, normalize the menu item tree,
-// serialize it back to the hyphen-based text format, and write atomically.
-// ----------------------------------------------------------------------------
 /**
+ * Validate and normalize a menu tree, then write it atomically in hyphen format.
+ *
  * @param array<string, mixed> $payload
  */
 function save_menu_file(array $payload, string $contentDir): array
@@ -300,10 +253,7 @@ function save_menu_file(array $payload, string $contentDir): array
     ];
 }
 
-// ----------------------------------------------------------------------------
-// Recursively collect all page paths from a parsed menu item tree into an
-// associative array mapping path → menu label.
-// ----------------------------------------------------------------------------
+// Map referenced page paths to the menu label.
 function collect_menu_paths_recursive(array $items, array &$result, string $menuLabel): void
 {
     foreach ($items as $item) {
@@ -317,10 +267,7 @@ function collect_menu_paths_recursive(array $items, array &$result, string $menu
     }
 }
 
-// ----------------------------------------------------------------------------
-// Map a menu key to its absolute file path by discovering menu files.
-// Returns null for unrecognized keys.
-// ----------------------------------------------------------------------------
+// Resolve a discovered menu key to a path, or null.
 function menu_file_path(string $menuKey): ?string
 {
     $contentDir = editor_content_dir();
@@ -333,12 +280,9 @@ function menu_file_path(string $menuKey): ?string
     return $contentDir . '/' . ($menus[$menuKey]['file'] ?? '');
 }
 
-// ----------------------------------------------------------------------------
-// Recursively validate and normalize a menu item array received from the
-// client. Sanitizes titles/paths, enforces a maximum nesting depth, and
-// returns null if the structure is invalid.
-// ----------------------------------------------------------------------------
 /**
+ * Validate menu titles, paths, and nesting depth; return null for invalid input.
+ *
  * @param array<int, mixed> $items
  * @return array<int, array<string, mixed>>|null
  */
@@ -385,11 +329,9 @@ function normalize_menu_items(array $items, int $depth = 0, int $maxDepth = 6): 
     return $normalized;
 }
 
-// ----------------------------------------------------------------------------
-// Serialize a normalized menu item tree back into the hyphen-prefixed text
-// format used by menu definition files (e.g. "-Title:path", "--Child:path").
-// ----------------------------------------------------------------------------
 /**
+ * Serialize the tree as -Title:path lines, adding hyphens for depth.
+ *
  * @param array<int, array<string, mixed>> $items
  */
 function serialize_menu_items(array $items, int $depth = 0): string

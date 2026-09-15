@@ -7,19 +7,14 @@ namespace LiteMD\Tests\Unit;
 use LiteMD\MenuLoader;
 use PHPUnit\Framework\TestCase;
 
-// ----------------------------------------------------------------------------
-// Tests for MenuLoader: parsing .menu files, marking active items, finding
-// items by slug, marking member-only pages, and discovering menu files.
-// ----------------------------------------------------------------------------
+// Test menu parsing, active flags, slug lookup, and discovery.
 final class MenuLoaderTest extends TestCase
 {
     private string $fixturesDir;
     private string $tmpDir;
 
-    // ----------------------------------------------------------------------------
     // Set up paths to the fixtures directory and create a temp directory for
     // tests that need real files on disk.
-    // ----------------------------------------------------------------------------
     protected function setUp(): void
     {
         $this->fixturesDir = dirname(__DIR__) . '/fixtures/menus';
@@ -27,17 +22,13 @@ final class MenuLoaderTest extends TestCase
         mkdir($this->tmpDir, 0777, true);
     }
 
-    // ----------------------------------------------------------------------------
     // Clean up the temp directory after each test.
-    // ----------------------------------------------------------------------------
     protected function tearDown(): void
     {
         $this->removeDir($this->tmpDir);
     }
 
-    // ----------------------------------------------------------------------------
     // Recursively remove a directory and all its contents.
-    // ----------------------------------------------------------------------------
     private function removeDir(string $dir): void
     {
         if (!is_dir($dir)) {
@@ -57,9 +48,7 @@ final class MenuLoaderTest extends TestCase
         rmdir($dir);
     }
 
-    // ========================================================================
     // parseRaw() tests
-    // ========================================================================
 
     public function test_parseRaw_returns_empty_for_nonexistent_file(): void
     {
@@ -85,9 +74,7 @@ final class MenuLoaderTest extends TestCase
         $this->assertSame('about.md', $items[1]['path']);
     }
 
-    // ----------------------------------------------------------------------------
     // parseRaw returns only title, path, children — no URL, slug, or depth.
-    // ----------------------------------------------------------------------------
     public function test_parseRaw_item_has_only_title_path_children(): void
     {
         $items = MenuLoader::parseRaw($this->fixturesDir . '/simple.menu');
@@ -130,9 +117,7 @@ final class MenuLoaderTest extends TestCase
         $this->assertSame('Valid', $items[0]['title']);
     }
 
-    // ========================================================================
     // load() tests
-    // ========================================================================
 
     public function test_load_returns_empty_array_for_nonexistent_file(): void
     {
@@ -156,10 +141,8 @@ final class MenuLoaderTest extends TestCase
         $this->assertSame('Contact', $items[2]['title']);
     }
 
-    // ----------------------------------------------------------------------------
     // Verify that each item from a flat menu has all expected keys with the
     // correct types and default values.
-    // ----------------------------------------------------------------------------
     public function test_load_item_has_expected_structure(): void
     {
         $items = MenuLoader::load($this->fixturesDir . '/simple.menu', $this->tmpDir);
@@ -212,10 +195,8 @@ final class MenuLoaderTest extends TestCase
         $this->assertCount(2, $items);
     }
 
-    // ----------------------------------------------------------------------------
     // Malformed lines (no hyphen, empty title, empty path, orphaned grandchild)
     // should be silently skipped, leaving only valid entries.
-    // ----------------------------------------------------------------------------
     public function test_load_skips_malformed_lines(): void
     {
         $items = MenuLoader::load($this->fixturesDir . '/malformed.menu', $this->tmpDir);
@@ -262,9 +243,7 @@ final class MenuLoaderTest extends TestCase
         $this->assertSame('index', $home['slug']);
     }
 
-    // ----------------------------------------------------------------------------
     // mdExists should be true when the referenced .md file exists on disk.
-    // ----------------------------------------------------------------------------
     public function test_load_sets_mdExists_true_when_file_exists(): void
     {
         file_put_contents($this->tmpDir . '/about.md', '# About');
@@ -283,10 +262,8 @@ final class MenuLoaderTest extends TestCase
         $this->assertFalse($items[1]['mdExists']);
     }
 
-    // ----------------------------------------------------------------------------
     // An orphaned grandchild (depth 2 with no parent at depth 1) should be
     // silently ignored.
-    // ----------------------------------------------------------------------------
     public function test_load_ignores_orphaned_children(): void
     {
         $menuFile = $this->tmpDir . '/orphan.menu';
@@ -297,9 +274,7 @@ final class MenuLoaderTest extends TestCase
         $this->assertSame([], $items[0]['children']);
     }
 
-    // ----------------------------------------------------------------------------
     // Paths without .md extension should get it appended automatically.
-    // ----------------------------------------------------------------------------
     public function test_load_normalizes_md_extension(): void
     {
         $menuFile = $this->tmpDir . '/ext.menu';
@@ -309,9 +284,7 @@ final class MenuLoaderTest extends TestCase
         $this->assertSame('about.md', $items[0]['mdPath']);
     }
 
-    // ----------------------------------------------------------------------------
     // Paths starting with content/ should have that prefix stripped.
-    // ----------------------------------------------------------------------------
     public function test_load_strips_content_prefix(): void
     {
         $menuFile = $this->tmpDir . '/prefix.menu';
@@ -321,13 +294,9 @@ final class MenuLoaderTest extends TestCase
         $this->assertSame('about.md', $items[0]['mdPath']);
     }
 
-    // ========================================================================
     // markActive() tests
-    // ========================================================================
 
-    // ----------------------------------------------------------------------------
     // Helper to build a simple flat menu array for markActive testing.
-    // ----------------------------------------------------------------------------
     private function buildFlatMenu(): array
     {
         return [
@@ -336,9 +305,7 @@ final class MenuLoaderTest extends TestCase
         ];
     }
 
-    // ----------------------------------------------------------------------------
     // Helper to build a nested menu array for markActive testing.
-    // ----------------------------------------------------------------------------
     private function buildNestedMenu(): array
     {
         return [
@@ -391,10 +358,8 @@ final class MenuLoaderTest extends TestCase
         $this->assertFalse($menu[0]['isActive']);
     }
 
-    // ----------------------------------------------------------------------------
     // Slug "foo/index" should match an item whose slug is "foo/index" due to
     // normalizeSlug collapsing trailing /index.
-    // ----------------------------------------------------------------------------
     public function test_markActive_normalizes_index_slug(): void
     {
         $menu = $this->buildNestedMenu();
@@ -404,13 +369,9 @@ final class MenuLoaderTest extends TestCase
         $this->assertTrue($menu[0]['isActive']);
     }
 
-    // NOTE: member-only tagging moved out of MenuLoader into the users
-    // plugin's 'menu_items' filter (which sets the generic 'locked' flag).
-    // Its tests live in Unit/Plugins/UsersPluginMenuLockTest.php.
+    // UsersPluginMenuLockTest covers member-only menu flags set by the users plugin.
 
-    // ========================================================================
     // findBySlug() tests
-    // ========================================================================
 
     public function test_findBySlug_returns_matching_item(): void
     {
@@ -450,9 +411,7 @@ final class MenuLoaderTest extends TestCase
         $this->assertNull(MenuLoader::findBySlug($menu, ''));
     }
 
-    // ========================================================================
     // discoverMenus() tests
-    // ========================================================================
 
     public function test_discoverMenus_finds_menu_files(): void
     {
@@ -492,10 +451,8 @@ final class MenuLoaderTest extends TestCase
         $this->assertSame([], $menus);
     }
 
-    // ----------------------------------------------------------------------------
     // Labels for multi-word menu keys should be titlecased with hyphens
     // converted to spaces.
-    // ----------------------------------------------------------------------------
     public function test_discoverMenus_formats_multi_word_labels(): void
     {
         file_put_contents($this->tmpDir . '/_getting-started.menu', "-Home:index.md\n");

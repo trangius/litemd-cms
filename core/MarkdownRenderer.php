@@ -9,19 +9,8 @@ if (file_exists(__DIR__ . '/vendor/ParsedownExtra.php')) {
     require_once __DIR__ . '/vendor/ParsedownExtra.php';
 }
 
-// ----------------------------------------------------------------------------
-// ParsedownExtended: extends ParsedownExtra (or Parsedown) to support an
-// optional width suffix appended to the image src with a colon:
-//
-//   ![alt](images/photo.jpg:300px)
-//   ![alt](images/photo.jpg:50%)
-//
-// Spaces around the colon are trimmed, so "photo.jpg : 300px" also works.
-// The suffix is stripped from the src and applied as style="width:...".
-//
-// A trait holds the override so we can extend either ParsedownExtra or the
-// base Parsedown without duplicating the method body.
-// ----------------------------------------------------------------------------
+// Support image widths such as ![alt](photo.jpg:300px) or :50% in Parsedown and
+// ParsedownExtra.
 trait ParsedownWidthImage
 {
     protected function inlineImage($Excerpt)
@@ -52,22 +41,14 @@ final class MarkdownRenderer
 {
     private \Parsedown $parser;
 
-    // ----------------------------------------------------------------------------
-    // Constructor: accept an optional Parsedown instance or create the default
-    // parser (preferring ParsedownExtra when available).
-    // ----------------------------------------------------------------------------
+    // Use the supplied parser or create the default.
     public function __construct(?\Parsedown $parser = null)
     {
         $this->parser = $parser ?? $this->createDefaultParser();
     }
 
-    // ----------------------------------------------------------------------------
-    // Main entry point: transform raw markdown into HTML. Handles front matter
-    // extraction, custom tag conversion, and Parsedown rendering.
-    // Returns HTML, title, and metadata.
-    // ----------------------------------------------------------------------------
     /**
-     * Render markdown content to HTML and extract metadata.
+     * Render Markdown with front matter and custom tags; return HTML, title, and metadata.
      *
      * @return array{
      *     html: string,
@@ -97,13 +78,7 @@ final class MarkdownRenderer
         ];
     }
 
-    // ----------------------------------------------------------------------------
-    // Normalise image width syntax before Parsedown runs. Parsedown's URL parser
-    // stops at spaces, so "image.jpg : 350px" would be truncated to "image.jpg".
-    // This collapses any spaces around the colon separator so all variants:
-    //   image.jpg:350px  /  image.jpg :350px  /  image.jpg: 350px  /  image.jpg : 350px
-    // become the canonical "image.jpg:350px" that inlineImage() expects.
-    // ----------------------------------------------------------------------------
+    // Remove spaces around image width suffixes before Parsedown truncates URLs at spaces.
     private function normalizeImageWidthSyntax(string $body): string
     {
         // Match ![alt](url with optional spaces : size) — url must not contain ) or newlines
@@ -114,10 +89,7 @@ final class MarkdownRenderer
         ) ?? $body;
     }
 
-    // ----------------------------------------------------------------------------
-    // Create the default Parsedown parser, using ParsedownExtra if available,
-    // with line breaks enabled for better readability.
-    // ----------------------------------------------------------------------------
+    // Create the extended parser with line breaks enabled.
     private function createDefaultParser(): \Parsedown
     {
         $parser = new ParsedownExtended();
@@ -126,13 +98,10 @@ final class MarkdownRenderer
         return $parser;
     }
 
-    // ----------------------------------------------------------------------------
-    // Locate the YAML-style front matter block delimited by --- at the top of
-    // a markdown string. Returns [block, remainder] or null when the string
-    // has no complete front matter. The single place that knows the delimiter
-    // format; extractFrontMatter() and extractMeta() both build on it.
-    // ----------------------------------------------------------------------------
     /**
+     * Find leading --- front matter. Return [block, remainder], or null if incomplete or
+     * absent.
+     *
      * @return array{0:string,1:string}|null
      */
     private static function locateFrontMatter(string $markdown): ?array
@@ -150,11 +119,9 @@ final class MarkdownRenderer
         return [substr($trimmed, 4, $endPos - 4), substr($trimmed, $endPos + 4)];
     }
 
-    // ----------------------------------------------------------------------------
-    // Extract YAML-style front matter delimited by --- from the top of the
-    // markdown string. Returns the remaining body and parsed key-value metadata.
-    // ----------------------------------------------------------------------------
     /**
+     * Return the Markdown body and parsed front matter.
+     *
      * @return array{0:string,1:array<string,string>}
      */
     private function extractFrontMatter(string $markdown): array
@@ -169,12 +136,9 @@ final class MarkdownRenderer
         return [ltrim($remaining, "\n"), self::parseFrontMatter($frontMatter)];
     }
 
-    // ----------------------------------------------------------------------------
-    // Extract only the front matter metadata from a markdown string, without
-    // rendering. Used by Menu.php to check page properties (e.g. member: yes)
-    // without duplicating the front matter parsing logic.
-    // ----------------------------------------------------------------------------
     /**
+     * Read front matter without rendering the Markdown.
+     *
      * @return array<string, string>
      */
     public static function extractMeta(string $markdown): array
@@ -184,11 +148,9 @@ final class MarkdownRenderer
         return $located === null ? [] : self::parseFrontMatter($located[0]);
     }
 
-    // ----------------------------------------------------------------------------
-    // Parse a block of front matter text into an associative array of
-    // lowercase key => value pairs, splitting each line on the first colon.
-    // ----------------------------------------------------------------------------
     /**
+     * Split front matter at each line's first colon and lowercase keys.
+     *
      * @return array<string, string>
      */
     private static function parseFrontMatter(string $block): array
@@ -213,11 +175,7 @@ final class MarkdownRenderer
         return $meta;
     }
 
-    // ----------------------------------------------------------------------------
-    // Apply custom tag definitions from core/custom-tags.php. Supports two types:
-    // wrapper tags (simple open/close HTML) and handler tags (regex + callback).
-    // See custom-tags.php for how to add new tags.
-    // ----------------------------------------------------------------------------
+    // Apply wrapper and handler tags from core, custom/tags.php, and plugins.
     private function convertCustomTags(string $markdown): string
     {
         $tagsFile = __DIR__ . '/custom-tags.php';
@@ -230,8 +188,7 @@ final class MarkdownRenderer
             return $markdown;
         }
 
-        // Merge user-defined custom tags from custom/tags.php (gitignored,
-        // so users can add their own tags without touching core files).
+        // Append site tags from custom/tags.php.
         $userTagsFile = dirname(__DIR__) . '/custom/tags.php';
         if (is_file($userTagsFile)) {
             $userTags = require $userTagsFile;
@@ -246,9 +203,7 @@ final class MarkdownRenderer
             $tags = array_merge($tags, $pluginTags);
         }
 
-        // Run tags in a loop so nested tags (e.g. <btn> inside <leftimage>)
-        // are resolved regardless of array order. Capped at 10 passes to
-        // guard against infinite loops from mutually-recursive tags.
+        // Repeat for nested tags; stop after 10 passes to limit recursive replacements.
         $maxPasses = 10;
         for ($pass = 0; $pass < $maxPasses; $pass++) {
             $before = $markdown;
@@ -288,11 +243,8 @@ final class MarkdownRenderer
         return $markdown;
     }
 
-    // ----------------------------------------------------------------------------
-    // Wrap each ## heading and the content following it in a
-    // <section class="content-section"> element, closing the previous section
-    // when a new heading is encountered.
-    // ----------------------------------------------------------------------------
+    // Wrap each ## heading and following content in a content-section, ending at the next
+    // ## heading.
     private function wrapSectionsAroundHeadings(string $body): string
     {
         $lines = explode("\n", $body);
@@ -318,24 +270,17 @@ final class MarkdownRenderer
         return implode("\n", $result);
     }
 
-    // ----------------------------------------------------------------------------
-    // Strip leading whitespace from HTML lines to prevent Parsedown from
-    // treating indented HTML as fenced code blocks.
-    // ----------------------------------------------------------------------------
+    // Strip HTML indentation so Parsedown does not treat it as an indented code block.
     private function normalizeHtmlIndentation(string $markdown): string
     {
-        // Parsedown treats indented HTML as code blocks. Strip leading horizontal
-        // whitespace from HTML lines so existing templates render correctly.
+        // Remove horizontal indentation before HTML tags.
         return preg_replace('/^[\t ]+(?=<)/m', '', $markdown) ?? $markdown;
     }
 
-    // ----------------------------------------------------------------------------
-    // Add markdown="1" to div elements that use overflow styles, so
-    // ParsedownExtra will process markdown content inside them.
-    // ----------------------------------------------------------------------------
+    // Enable Markdown inside divs with an overflow style.
     private function enableMarkdownInDivs(string $markdown): string
     {
-        // Add markdown="1" to divs with overflow style so ParsedownExtra processes markdown inside them
+        // Add markdown="1" to matching divs.
         return preg_replace(
             '/<div\s+style="([^"]*overflow[^"]*)">/',
             '<div style="$1" markdown="1">',
@@ -343,10 +288,7 @@ final class MarkdownRenderer
         ) ?? $markdown;
     }
 
-    // ----------------------------------------------------------------------------
-    // Scan lines for the first level-1 heading (# ...) and return its text.
-    // Used as a fallback title when front matter does not specify one.
-    // ----------------------------------------------------------------------------
+    // Use the first # heading as the title fallback.
     private function detectFirstHeading(string $markdown): ?string
     {
         $lines = explode("\n", $markdown);

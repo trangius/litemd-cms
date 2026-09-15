@@ -1,5 +1,4 @@
-// Menu editor IIFE — manages loading, editing, reordering, and saving of
-// site navigation menus via a tree UI and detail panel.
+// Load, edit, reorder, and save navigation menus.
 (function () {
     "use strict";
 
@@ -57,18 +56,13 @@
     const apiPost = EditorUtils.apiPost;
     const handleError = EditorUtils.handleError;
 
-    // ----------------------------------------------------------------------------
-    // Synchronise the enabled/disabled state of detail panel buttons based on
-    // whether an item is selected.
-    // ----------------------------------------------------------------------------
+    // Update detail controls for the current selection.
     function updateMenuButtons() {
         const hasSelection = !!state.menuSelectedId;
         elements.menuItemTitle.disabled = !hasSelection;
         elements.menuItemPath.disabled = !hasSelection;
 
-        // Enable/disable move and indent buttons based on the selected item's
-        // position in the tree: up/down need room in siblings, in needs a
-        // previous sibling to nest under, out needs a parent to escape from.
+        // Enable moves only when a sibling or parent exists in that direction.
         const info = hasSelection ? selectedMenuNodeInfo() : null;
         elements.menuMoveUpButton.disabled = !info || info.index === 0;
         elements.menuMoveDownButton.disabled = !info || info.index >= info.siblings.length - 1;
@@ -77,20 +71,14 @@
         elements.menuRemoveButton.disabled = !hasSelection;
     }
 
-    // ----------------------------------------------------------------------------
-    // Generate a unique client-side ID for a menu item (used for selection
-    // tracking, not persisted to the server).
-    // ----------------------------------------------------------------------------
+    // Generate a client-only ID for tracking menu selection.
     function nextMenuId() {
         const id = "menu-item-" + state.menuIdCounter;
         state.menuIdCounter += 1;
         return id;
     }
 
-    // ----------------------------------------------------------------------------
-    // Recursively assign unique client-side IDs to a tree of menu items loaded
-    // from the server (which does not include IDs).
-    // ----------------------------------------------------------------------------
+    // Assign client IDs throughout the fetched menu tree.
     function assignMenuIds(items) {
         if (!Array.isArray(items)) {
             return [];
@@ -105,10 +93,7 @@
         });
     }
 
-    // ----------------------------------------------------------------------------
-    // Deep-clone the menu item tree, stripping client-side IDs so the result
-    // is suitable for sending to the server API.
-    // ----------------------------------------------------------------------------
+    // Clone the menu tree without client IDs for saving.
     function cloneMenuForApi(items) {
         return items.map(function (item) {
             return {
@@ -119,10 +104,7 @@
         });
     }
 
-    // ----------------------------------------------------------------------------
-    // Flatten a nested menu tree into a single array (depth-first) for easy
-    // iteration.
-    // ----------------------------------------------------------------------------
+    // Flatten the tree depth-first.
     function flattenMenuItems(items, target) {
         for (let i = 0; i < items.length; i++) {
             target.push(items[i]);
@@ -130,11 +112,7 @@
         }
     }
 
-    // ----------------------------------------------------------------------------
-    // Search the menu tree for a node by its client-side ID. Returns an object
-    // with the node, its parent, its index among siblings, and the siblings
-    // array, or null if not found.
-    // ----------------------------------------------------------------------------
+    // Find a node by client ID. Return node, parent, index, and siblings, or null.
     function findMenuNode(items, id, parent) {
         for (let i = 0; i < items.length; i++) {
             const node = items[i];
@@ -149,10 +127,7 @@
         return null;
     }
 
-    // ----------------------------------------------------------------------------
-    // Convenience wrapper: find and return the info object for the currently
-    // selected menu item, or null if nothing is selected.
-    // ----------------------------------------------------------------------------
+    // Find the selected item's tree position, or null.
     function selectedMenuNodeInfo() {
         if (!state.menuSelectedId) {
             return null;
@@ -160,10 +135,7 @@
         return findMenuNode(state.menuItems, state.menuSelectedId, null);
     }
 
-    // ----------------------------------------------------------------------------
-    // Derive a human-readable title from a file path by taking the filename,
-    // stripping the .md extension, and title-casing words.
-    // ----------------------------------------------------------------------------
+    // Derive a title from the filename without .md.
     function labelFromPath(path) {
         const base = String(path || "").split("/").pop() || "";
         return base.replace(/\.md$/i, "").replace(/[-_]/g, " ").replace(/\b\w/g, function (c) {
@@ -171,10 +143,7 @@
         });
     }
 
-    // ----------------------------------------------------------------------------
-    // Trigger an autosave. Immediate actions (add, remove, move) call with no
-    // delay. Title input calls with debounce to avoid saving on every keystroke.
-    // ----------------------------------------------------------------------------
+    // Save structural changes immediately; debounce title edits.
     function triggerAutosave(debounceMs) {
         if (state.autosaveTimer) {
             clearTimeout(state.autosaveTimer);
@@ -190,9 +159,7 @@
         }
     }
 
-    // ----------------------------------------------------------------------------
     // Perform the actual save and show brief status feedback.
-    // ----------------------------------------------------------------------------
     async function doAutosave() {
         elements.menuSaveStatus.textContent = "Saving...";
         try {
@@ -213,10 +180,7 @@
         }
     }
 
-    // ----------------------------------------------------------------------------
-    // Populate a <select> element with <option> elements for each available
-    // page path. Optionally includes a blank placeholder option.
-    // ----------------------------------------------------------------------------
+    // Populate page options, optionally with a blank choice.
     function fillPageSelectOptions(selectEl, pages, includeBlank) {
         selectEl.innerHTML = "";
         if (includeBlank) {
@@ -233,10 +197,7 @@
         });
     }
 
-    // ----------------------------------------------------------------------------
-    // Ensure a <select> contains an <option> for the given value, adding one
-    // dynamically if it is missing (handles paths not in the page list).
-    // ----------------------------------------------------------------------------
+    // Add an option for paths missing from the page list.
     function ensureSelectHasValue(selectEl, value) {
         const target = String(value || "");
         if (target === "") {
@@ -254,10 +215,7 @@
         }
     }
 
-    // ----------------------------------------------------------------------------
-    // Rebuild the menu tree DOM from state.menuItems, highlighting the
-    // currently selected item. Uses a recursive inner renderLevel function.
-    // ----------------------------------------------------------------------------
+    // Render the menu tree and highlight the selected item.
     function renderMenuTree() {
         elements.menuTree.innerHTML = "";
         if (!Array.isArray(state.menuItems) || state.menuItems.length === 0) {
@@ -297,10 +255,7 @@
         renderLevel(state.menuItems, elements.menuTree);
     }
 
-    // ----------------------------------------------------------------------------
-    // Populate the detail panel (title input, path select) with the currently
-    // selected menu item's data, or clear it if nothing is selected.
-    // ----------------------------------------------------------------------------
+    // Show the selected item's title and path, or clear the panel.
     function renderMenuDetails() {
         const info = selectedMenuNodeInfo();
         if (!info) {
@@ -315,10 +270,7 @@
         updateMenuButtons();
     }
 
-    // ----------------------------------------------------------------------------
-    // Fetch the selected menu from the server, assign client-side IDs, populate
-    // the page selects, and render the tree and detail views.
-    // ----------------------------------------------------------------------------
+    // Load a menu, assign client IDs, and refresh controls.
     async function loadCurrentMenu() {
         elements.menuFileSelect.value = state.menuKey;
         // Loading menu silently
@@ -337,10 +289,7 @@
         // Menu loaded
     }
 
-    // ----------------------------------------------------------------------------
-    // Save the current menu tree to the server via the API, stripping
-    // client-side IDs before sending. Used by create/delete flows.
-    // ----------------------------------------------------------------------------
+    // Save the tree without client IDs.
     async function saveCurrentMenu() {
         await apiPost("menu-save", {
             menu: state.menuKey,
@@ -350,11 +299,7 @@
         loadLogTail();
     }
 
-    // ----------------------------------------------------------------------------
-    // Add a new menu item using the currently selected page path. When
-    // `asChild` is true, the item is appended as a child of the selected node;
-    // otherwise it is added at the root level.
-    // ----------------------------------------------------------------------------
+    // Add the page path at the root or as a child of the selected item.
     function addMenuItem(asChild, path) {
         if (!path || path === "") {
             return;
@@ -384,10 +329,7 @@
         renderMenuDetails();
     }
 
-    // ----------------------------------------------------------------------------
-    // Remove the currently selected menu item (and all its children) after
-    // user confirmation, then re-select the first remaining item.
-    // ----------------------------------------------------------------------------
+    // Confirm removing the selected subtree, then select the first remaining item.
     function removeSelectedMenuItem() {
         const info = selectedMenuNodeInfo();
         if (!info) {
@@ -408,10 +350,7 @@
         renderMenuDetails();
     }
 
-    // ----------------------------------------------------------------------------
-    // Swap the selected menu item with its adjacent sibling in the given
-    // direction (-1 = up, +1 = down) within the same nesting level.
-    // ----------------------------------------------------------------------------
+    // Swap the item with its sibling: -1 moves up; +1 moves down.
     function moveSelectedMenuItem(direction) {
         const info = selectedMenuNodeInfo();
         if (!info) {
@@ -429,10 +368,7 @@
         updateMenuButtons();
     }
 
-    // ----------------------------------------------------------------------------
-    // Indent (move in) the selected menu item: make it the last child of its
-    // previous sibling. Only possible when the item is not first among siblings.
-    // ----------------------------------------------------------------------------
+    // Move the selected item under its previous sibling.
     function indentSelectedMenuItem() {
         const info = selectedMenuNodeInfo();
         if (!info || info.index === 0) {
@@ -449,11 +385,7 @@
         renderMenuDetails();
     }
 
-    // ----------------------------------------------------------------------------
-    // Outdent (move out) the selected menu item: move it up one nesting level,
-    // inserting it right after its current parent in the parent's siblings array.
-    // Only possible when the item has a parent (is not at root level).
-    // ----------------------------------------------------------------------------
+    // Move the selected item just after its parent, one level up.
     function outdentSelectedMenuItem() {
         const info = selectedMenuNodeInfo();
         if (!info || info.parent === null) {
@@ -470,9 +402,7 @@
         renderMenuDetails();
     }
 
-    // ===================================
     // Add Menu Item Modal
-    // ===================================
     const addModal = {
         overlay: document.getElementById("add-menu-modal"),
         pageList: document.getElementById("add-menu-page-list"),
@@ -484,9 +414,7 @@
         selectedPath: null,
     };
 
-    // ----------------------------------------------------------------------------
     // Collect all page paths currently referenced anywhere in the menu tree.
-    // ----------------------------------------------------------------------------
     function collectMenuPaths(items, set) {
         for (let i = 0; i < items.length; i++) {
             if (items[i].path) set[items[i].path] = true;
@@ -495,9 +423,7 @@
         return set;
     }
 
-    // ----------------------------------------------------------------------------
     // Open the add-menu-item modal: reset state, render page list, show overlay.
-    // ----------------------------------------------------------------------------
     function openAddModal() {
         addModal.selectedPath = null;
         addModal.hint.textContent = "";
@@ -507,26 +433,19 @@
         addModal.overlay.hidden = false;
     }
 
-    // ----------------------------------------------------------------------------
     // Close the add-menu-item modal without doing anything.
-    // ----------------------------------------------------------------------------
     function closeAddModal() {
         addModal.overlay.hidden = true;
     }
 
-    // ----------------------------------------------------------------------------
     // Update the enabled/disabled state of the Add Root and Add Child buttons.
-    // ----------------------------------------------------------------------------
     function updateAddModalButtons() {
         const hasPage = !!addModal.selectedPath;
         addModal.addRootBtn.disabled = !hasPage;
         addModal.addChildBtn.disabled = !hasPage || !state.menuSelectedId;
     }
 
-    // ----------------------------------------------------------------------------
-    // Render the scrollable page list inside the modal, filtering out pages
-    // already in the menu unless the "show all" checkbox is ticked.
-    // ----------------------------------------------------------------------------
+    // List pages, hiding those already in the menu unless "show all" is checked.
     function renderAddModalPages() {
         const inCurrentMenu = collectMenuPaths(state.menuItems, {});
         const inOtherMenus = state.otherMenuPages || {};
@@ -569,9 +488,7 @@
         });
     }
 
-    // ----------------------------------------------------------------------------
     // Submit: add the selected page as a root or child menu item, then close.
-    // ----------------------------------------------------------------------------
     function submitAddModal(asChild) {
         if (!addModal.selectedPath) {
             addModal.hint.textContent = "Please select a page first.";
@@ -581,9 +498,7 @@
         closeAddModal();
     }
 
-    // ----------------------------------------------------------------------------
     // Bind all add-modal event listeners.
-    // ----------------------------------------------------------------------------
     function bindAddModalEvents() {
         addModal.cancelBtn.addEventListener("click", closeAddModal);
 
@@ -604,10 +519,7 @@
         EditorUtils.bindModalClose(addModal.overlay, closeAddModal);
     }
 
-    // ----------------------------------------------------------------------------
-    // Wire up all DOM event listeners: menu file selector, reload/save buttons,
-    // add/remove/move item buttons, and inline title/path editing.
-    // ----------------------------------------------------------------------------
+    // Bind menu selection, item actions, and title/path editing.
     function bindEvents() {
         // Toggle the overflow popover (kebab menu)
         elements.menuOverflowBtn.addEventListener("click", function (e) {
@@ -700,16 +612,9 @@
         });
     }
 
-    // ----------------------------------------------------------------------------
     // handleError provided by EditorUtils
 
-    // ----------------------------------------------------------------------------
-    // Initialise the menu editor: bind events, set initial button states, and
-    // load the default menu from the server.
-    // ----------------------------------------------------------------------------
-    // ----------------------------------------------------------------------------
-    // Fetch configured menus from the API and populate the dropdown select.
-    // ----------------------------------------------------------------------------
+    // Fetch menus and populate the selector.
     async function populateMenuDropdown() {
         const response = await apiGet({ action: "menu-list" });
         const menus = response.menus || [];

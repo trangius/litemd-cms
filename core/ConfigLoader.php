@@ -4,21 +4,13 @@ declare(strict_types=1);
 
 namespace LiteMD;
 
-// ----------------------------------------------------------------------------
-// Static configuration loader. Reads config.php from the project root and
-// caches the result for the duration of the request. Provides typed accessors
-// for common settings with sensible defaults so the CMS works out of the box
-// even without a config file.
-// ----------------------------------------------------------------------------
+// Read and cache root config.php for the request; accessors supply defaults.
 final class ConfigLoader
 {
     private static ?array $config = null;
 
-    // Default whitelist for generic file uploads (admin/api.php file-upload).
-    // Intentionally excludes anything executable on the server (php, phtml,
-    // phar, cgi, pl, py, sh, html, etc.). Override via the
-    // 'allowed_file_extensions' key in config.php — only a user with SFTP /
-    // shell access to the project root can change this. The web admin cannot.
+    // Default file-upload extensions. Override with allowed_file_extensions in config.php;
+    // the web admin cannot change this list.
     private const DEFAULT_ALLOWED_FILE_EXTENSIONS = [
         'pdf', 'doc', 'docx', 'odt', 'rtf', 'txt',
         'xls', 'xlsx', 'ods', 'csv',
@@ -30,10 +22,7 @@ final class ConfigLoader
         'json', 'xml',
     ];
 
-    // ----------------------------------------------------------------------------
-    // Load and cache the config array from the project root config.php.
-    // Returns an empty array (triggering defaults) if the file is missing.
-    // ----------------------------------------------------------------------------
+    // Cache config.php for the request; return [] if missing.
     public static function load(): array
     {
         if (self::$config === null) {
@@ -42,57 +31,41 @@ final class ConfigLoader
         return self::$config;
     }
 
-    // ----------------------------------------------------------------------------
-    // Read config.php straight from disk, bypassing both this class's request
-    // cache and opcache. Used by load() to fill the cache, and by writers
-    // (admin save_config, plugin setup) that must see changes written earlier
-    // in the same request. Returns an empty array if the file is missing.
-    // ----------------------------------------------------------------------------
+    // Read config.php from disk, bypassing the request cache and opcache. Return [] if
+    // missing.
     public static function readFresh(): array
     {
         $file = dirname(__DIR__) . '/config.php';
         if (!is_file($file)) {
             return [];
         }
-        // Use file_get_contents + eval instead of require to bypass
-        // opcache, which can serve stale config after plugin install
+        // Evaluate freshly read config to bypass stale opcache entries.
         $contents = file_get_contents($file);
         $contents = preg_replace('/^<\?php\s*/i', '', $contents);
         return (array) eval($contents);
     }
 
-    // ----------------------------------------------------------------------------
     // Get a single config value by key, with an optional default.
-    // ----------------------------------------------------------------------------
     public static function get(string $key, $default = null)
     {
         $config = self::load();
         return $config[$key] ?? $default;
     }
 
-    // ----------------------------------------------------------------------------
     // Get a plugin's config (the 'plugins.<name>' section of config.php).
-    // ----------------------------------------------------------------------------
     public static function getPluginConfig(string $name, $default = [])
     {
         $plugins = self::get('plugins', []);
         return $plugins[$name] ?? $default;
     }
 
-    // ----------------------------------------------------------------------------
     // Return the storage prefix for localStorage keys and cookies.
-    // ----------------------------------------------------------------------------
     public static function storagePrefix(): string
     {
         return (string) self::get('storage_prefix', 'litemd');
     }
 
-    // ----------------------------------------------------------------------------
-    // Whitelist of allowed extensions for generic file uploads. Reads
-    // 'allowed_file_extensions' from config.php if set (must be an array of
-    // strings); otherwise returns the secure built-in default. Returned values
-    // are lowercased so callers can match against pathinfo() output directly.
-    // ----------------------------------------------------------------------------
+    // Return lowercase upload extensions from config.php, or the built-in defaults.
     public static function allowedFileExtensions(): array
     {
         $configured = self::get('allowed_file_extensions');
@@ -110,8 +83,8 @@ final class ConfigLoader
         return self::DEFAULT_ALLOWED_FILE_EXTENSIONS;
     }
 
-    // Update the site configuration under a lock, preserving unrelated keys and history.
-    // The callback mutates a fresh array by reference. No write happens if it throws.
+    // Lock and read fresh config, pass it by reference to modify(), then record and save
+    // it. A thrown callback cancels the write.
     public static function update(callable $modify, string $logMessage): void
     {
         require_once __DIR__ . '/Storage.php';

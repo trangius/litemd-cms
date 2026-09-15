@@ -1,6 +1,6 @@
 <?php
-// Standalone reset-password page served at /reset-password?token=...
-// Receives $token, $basePath, $baseHref, $siteName, $cssHrefs from the caller.
+// Reset page at /reset-password?token=...; caller supplies token, basePath, baseHref,
+// siteName, and cssHrefs.
 ?>
 <!DOCTYPE html>
 <html lang="en">

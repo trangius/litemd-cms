@@ -1,8 +1,4 @@
-/* ===========================================================================
-   Papyrus theme — warm cream paper, burnt-orange accents, serif type.
-   Vintage-book feel: drop shadows on cards, decorative double-rule borders
-   on headings, italic emphasis, generous letter spacing.
-   =========================================================================== */
+/* Papyrus: cream paper, orange accents, serif type, and double-rule headings. */
 
 /* Light mode tokens */
 :root {
@@ -31,8 +27,7 @@ body.theme-dark {
     --border:         #4a3d2b;   /* warm dark tan borders */
 }
 
-/* Swap the card drop shadow too — the day-mode shadow is tinted burnt orange
-   for a warm-paper feel; at night a cooler dark shadow reads better. */
+/* Use cooler card shadows in dark mode. */
 body.theme-dark .hero,
 body.theme-dark .card,
 body.theme-dark .feature-card {
@@ -59,8 +54,7 @@ h1 {
     margin-bottom: 1rem;
 }
 
-/* Decorative double-rule under h1 and h2 — vintage chapter heading.
-   Skip h1 inside .hero so the heading and subtitle feel like one box. */
+/* Double-rule headings, excluding hero h1. */
 .main-content h1,
 .markdown-body h1 {
     border-bottom: 3px double var(--border);

@@ -2,12 +2,8 @@
 
 declare(strict_types=1);
 
-// ----------------------------------------------------------------------------
-// List all files and folders under a media subdirectory (e.g. images, files).
-// Optionally filters by allowed extensions. Each file carries a 'published'
-// flag so the browsers can mark unpublished changes.
-// Returns ['files' => [...], 'folders' => [...]].
-// ----------------------------------------------------------------------------
+// List media files and folders, optionally filtering extensions. Files include publish
+// state.
 function editor_list_media_dir(string $contentDir, string $subdir, ?array $allowedExts = null): array
 {
     $baseDir = $contentDir . '/' . $subdir;
@@ -50,9 +46,7 @@ function editor_list_media_dir(string $contentDir, string $subdir, ?array $allow
     return ['files' => $files, 'folders' => $folders];
 }
 
-// ----------------------------------------------------------------------------
 // Delete a file within a media subdirectory. Validates path safety.
-// ----------------------------------------------------------------------------
 function editor_delete_media_file(string $contentDir, string $subdir, string $path): array
 {
     $ctx = 'deleting ' . $subdir . '/' . $path;
@@ -68,8 +62,7 @@ function editor_delete_media_file(string $contentDir, string $subdir, string $pa
     if ($references !== []) {
         throw new EditorOperationException('File is used in: ' . implode(', ', $references) . '. Remove references first.', 409, $ctx);
     }
-    // Record the file in the version store before deleting, so it shows up
-    // in the trash (Deleted files) and stays recoverable
+    // Record media before deletion for history and trash.
     if (history_record($fullPath, $subdir . '/' . ltrim($path, '/'), 'delete') === null) {
         throw new EditorOperationException('Could not record version before deleting.', 500, $ctx);
     }
@@ -80,9 +73,7 @@ function editor_delete_media_file(string $contentDir, string $subdir, string $pa
     return ['ok' => true, 'path' => $path];
 }
 
-// ----------------------------------------------------------------------------
 // Move a file within a media subdirectory to a different folder.
-// ----------------------------------------------------------------------------
 function editor_move_media_file(string $contentDir, string $subdir, string $from, string $to): array
 {
     $ctx = 'moving ' . $subdir . '/' . $from;
@@ -126,12 +117,7 @@ function editor_move_media_file(string $contentDir, string $subdir, string $from
     return ['ok' => true, 'from' => $from, 'to' => $newRelative, 'updatedPages' => $updatedPages];
 }
 
-// ----------------------------------------------------------------------------
-// Rename a media file (image or generic file) within its current folder.
-// After renaming the file on disk, updates all .md file references using
-// editor_update_media_references(). Returns a result array with the new
-// path and the list of updated pages.
-// ----------------------------------------------------------------------------
+// Rename a media file, update Markdown references, and return its path and changed pages.
 function editor_rename_media_file(string $contentDir, string $subdir, string $from, string $newName): array
 {
     $ctx = 'renaming ' . $subdir . '/' . $from;
@@ -182,22 +168,15 @@ function editor_rename_media_file(string $contentDir, string $subdir, string $fr
     return ['ok' => true, 'from' => $from, 'to' => $newRelative, 'updatedPages' => $updatedPages];
 }
 
-// ----------------------------------------------------------------------------
-// Scan all .md files in the content directory for references to a moved media
-// file and update them to the new path. Handles both relative paths
-// (e.g. "images/old.webp") and absolute paths (e.g. "/content/images/old.webp").
-// Returns an array of relative paths of pages that were updated.
-// ----------------------------------------------------------------------------
+// Rewrite relative and legacy /content/ references to a moved media file. Return changed
+// page paths.
 function editor_update_media_references(string $contentDir, string $subdir, string $oldRelative, string $newRelative): array
 {
     return editor_update_media_reference_paths($contentDir, $subdir, $oldRelative, $newRelative, false);
 }
 
-// ----------------------------------------------------------------------------
-// Check if a media file is referenced in any .md page. Returns an array of
-// page paths that contain references to the file (empty = safe to delete).
-// Uses the same path variants as editor_update_media_references().
-// ----------------------------------------------------------------------------
+// Return pages that reference a media file, using the same path variants as reference
+// updates.
 function editor_check_media_references(string $contentDir, string $subdir, string $path): array
 {
     $mdFiles = editor_list_md_files($contentDir);
@@ -223,12 +202,7 @@ function editor_check_media_references(string $contentDir, string $subdir, strin
     ]);
 }
 
-// ----------------------------------------------------------------------------
-// Scan all .md files and rewrite references under a moved media folder to its
-// new location — the folder-level companion of editor_update_media_references.
-// Replaces both relative ("images/old/...") and absolute
-// ("/content/images/old/...") path variants. Returns the updated pages.
-// ----------------------------------------------------------------------------
+// Rewrite references under a moved media folder. Return changed page paths.
 function editor_update_media_reference_prefix(string $contentDir, string $subdir, string $oldFolder, string $newFolder): array
 {
     return editor_update_media_reference_paths($contentDir, $subdir, $oldFolder, $newFolder, true);
@@ -248,11 +222,7 @@ function editor_update_media_reference_paths(string $contentDir, string $subdir,
     ]);
 }
 
-// ----------------------------------------------------------------------------
-// Per-file blocker for media folder deletes: a file referenced in any page
-// prevents deleting the folder it lives in. Receives content-root relative
-// paths and strips the subdir prefix for the reference check.
-// ----------------------------------------------------------------------------
+// Block media-folder deletion when a contained file is referenced by a page.
 function editor_media_folder_file_blocker(string $contentDir, string $subdir): callable
 {
     return function (string $relative) use ($contentDir, $subdir): ?string {

@@ -1,6 +1,5 @@
 <?php
-// Core tab definitions come from a shared file so the dashboard (index.php)
-// and this top-nav stay in sync without duplicating SVG icon markup.
+// Load shared core tab definitions and icons.
 $coreTabs = require __DIR__ . '/nav-tabs.php';
 
 // Help is pinned to the far right and lives outside the shared list
@@ -25,7 +24,7 @@ $userLevel = $roleLevel[$currentUserRole ?? 'editor'] ?? 0;
     // Skip tabs the current user's role is too low for
     $requiredLevel = $roleLevel[$tab['role'] ?? 'editor'] ?? 0;
     if ($userLevel < $requiredLevel) continue;
-    // The 'href' field overrides the slug — used by the Home tab which links to '.'
+    // Use href when supplied; Pages links to '.'.
     $href = $tab['href'] ?? $slug;
 ?>
         <a href="<?= htmlspecialchars($href, ENT_QUOTES, 'UTF-8') ?>" class="topnav-btn<?= ($activeTab ?? '') === $slug ? ' is-active' : '' ?>"><svg class="topnav-icon" viewBox="0 0 20 20"><?= $tab['icon'] ?></svg><?= htmlspecialchars($tab['label'], ENT_QUOTES, 'UTF-8') ?></a>

@@ -30,7 +30,7 @@ function editor_action_advanced_settings_save(array $payload, string $contentDir
     editor_json_response(['ok' => true]);
 }
 
-// Save custom CSS to content/custom.css. Admin/superadmin only.
+// Save staged custom.css. Admin/superadmin only.
 function editor_action_advanced_css_save(array $payload, string $contentDir): void
 {
     $css = (string) ($payload['css'] ?? '');
@@ -43,10 +43,7 @@ function editor_action_advanced_css_save(array $payload, string $contentDir): vo
     editor_json_response(['ok' => true]);
 }
 
-// Save visual design overrides as a generated design-overrides.css file.
-// Only the 11 known token keys are accepted; everything else is dropped.
-// Save visual design overrides as a generated design-overrides.css file.
-// Accepts light token keys and dark_ prefixed color keys in the payload.
+// Write allowed light tokens and dark_ color tokens to design-overrides.css.
 function editor_action_advanced_design_save(array $payload, string $contentDir): void
 {
     ensure_active_theme();
@@ -114,8 +111,7 @@ function editor_action_advanced_design_reset(array $payload, string $contentDir)
     editor_json_response(['ok' => true]);
 }
 
-// Activate a theme by writing the theme key to config.php. Uses the same
-// load-modify-write pattern as advanced-settings-save.
+// Save the active theme key in config.php.
 function editor_action_theme_activate(array $payload, string $contentDir): void
 {
     $themeName = trim((string) ($payload['theme'] ?? ''));
@@ -161,7 +157,7 @@ function editor_action_advanced_settings_get(array $payload, string $contentDir)
     editor_json_response(['ok' => true, 'settings' => $editable]);
 }
 
-// Return custom CSS content from content/custom.css. Admin/superadmin only.
+// Read staged custom.css. Admin/superadmin only.
 function editor_action_advanced_css_get(array $payload, string $contentDir): void
 {
     $cssFile = $contentDir . '/custom.css';
@@ -169,12 +165,8 @@ function editor_action_advanced_css_get(array $payload, string $contentDir): voi
     editor_json_response(['ok' => true, 'css' => $css !== false ? $css : '']);
 }
 
-// Return the active theme's default tokens, user design overrides, and the
-// Google Font map so the admin Design tab can render controls with defaults,
-// current values, and font preview loading.
-// Return light/dark defaults and overrides, parsed from CSS files.
-// Light defaults come from theme.php, dark defaults from the theme's
-// custom.css. Overrides come from design-overrides.css.
+// Return light/dark defaults and overrides from CSS, plus font options and Google Font
+// queries.
 function editor_action_advanced_design_get(array $payload, string $contentDir): void
 {
     ensure_active_theme();
@@ -201,8 +193,7 @@ function editor_action_themes_list(array $payload, string $contentDir): void
     ]);
 }
 
-// Generate a short-lived preview token so the public site iframe can
-// render with a different theme without sharing admin sessions.
+// Issue a five-minute token for previewing a different theme.
 function editor_action_theme_preview_token(array $payload, string $contentDir): void
 {
     $themeName = trim((string) ($_GET['theme'] ?? ''));

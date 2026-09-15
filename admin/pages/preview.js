@@ -8,9 +8,7 @@ window.PageEditor.createPreview = function (options) {
     } = options;
     const { apiPost, escapeHtml } = EditorUtils;
     const state = { previewVisible: true, paneRatio: 0.5, isDraggingSplitter: false, previewDebounceTimer: null, previewRequestSeq: 0, previewAppliedSeq: 0 };
-    // ----------------------------------------------------------------------------
     // Cancel any pending auto-preview timer so it does not fire.
-    // ----------------------------------------------------------------------------
     function clearPreviewDebounce() {
         if (state.previewDebounceTimer !== null) {
             clearTimeout(state.previewDebounceTimer);
@@ -18,10 +16,7 @@ window.PageEditor.createPreview = function (options) {
         }
     }
 
-    // ----------------------------------------------------------------------------
-    // Schedule a debounced auto-preview after the user stops typing (350 ms).
-    // Silently renders the current editor content in the preview pane.
-    // ----------------------------------------------------------------------------
+    // Debounce preview rendering by 350 ms.
     function scheduleAutoPreview() {
         if (!getCurrentPath()) {
             return;
@@ -32,9 +27,7 @@ window.PageEditor.createPreview = function (options) {
         }, 350);
     }
 
-    // ----------------------------------------------------------------------------
     // Show or hide the preview pane and re-apply the split-pane grid layout.
-    // ----------------------------------------------------------------------------
     function setPreviewVisibility(visible) {
         state.previewVisible = !!visible;
         panes.classList.toggle("preview-hidden", !state.previewVisible);
@@ -42,25 +35,17 @@ window.PageEditor.createPreview = function (options) {
         applyPaneSizes();
     }
 
-    // ----------------------------------------------------------------------------
     // Clamp a numeric value between a minimum and maximum.
-    // ----------------------------------------------------------------------------
     function clamp(value, min, max) {
         return Math.max(min, Math.min(max, value));
     }
 
-    // ----------------------------------------------------------------------------
-    // Return true when the viewport is too narrow for a side-by-side layout
-    // (at or below 1000 px).
-    // ----------------------------------------------------------------------------
+    // Use stacked panes at widths of 1000px or less.
     function isNarrowLayout() {
         return window.matchMedia("(max-width: 1000px)").matches;
     }
 
-    // ----------------------------------------------------------------------------
-    // Recalculate and apply the CSS grid-template-columns on the editor panes
-    // based on the current pane ratio, enforcing minimum pane widths.
-    // ----------------------------------------------------------------------------
+    // Apply the pane ratio with minimum widths.
     function applyPaneSizes() {
         if (!state.previewVisible || isNarrowLayout()) {
             panes.style.gridTemplateColumns = "1fr";
@@ -81,19 +66,14 @@ window.PageEditor.createPreview = function (options) {
         panes.style.gridTemplateColumns = leftWidth + "px " + splitterWidth + "px minmax(" + minPaneWidth + "px, 1fr)";
     }
 
-    // ----------------------------------------------------------------------------
-    // Persist the current pane ratio to localStorage so it survives page
-    // reloads.
-    // ----------------------------------------------------------------------------
+    // Persist the pane ratio across reloads.
     function storePaneRatio() {
         try {
             localStorage.setItem(config.storagePrefix + ".editor.paneRatio", String(state.paneRatio));
         } catch (error) {}
     }
 
-    // ----------------------------------------------------------------------------
     // Restore the pane ratio from localStorage (clamped to 0.25 .. 0.75).
-    // ----------------------------------------------------------------------------
     function loadPaneRatio() {
         try {
             const raw = localStorage.getItem(config.storagePrefix + ".editor.paneRatio");
@@ -107,10 +87,7 @@ window.PageEditor.createPreview = function (options) {
         } catch (error) {}
     }
 
-    // ----------------------------------------------------------------------------
-    // Recalculate the pane ratio from a pointer X position during a splitter
-    // drag, then immediately apply and persist the new sizes.
-    // ----------------------------------------------------------------------------
+    // Apply and save the pane ratio from the pointer's X position.
     function updatePaneRatioFromPointer(clientX) {
         if (!state.previewVisible || isNarrowLayout()) {
             return;
@@ -125,10 +102,8 @@ window.PageEditor.createPreview = function (options) {
         storePaneRatio();
     }
 
-    // ----------------------------------------------------------------------------
     // Begin a splitter drag — capture the pointer and apply the initial
     // position.
-    // ----------------------------------------------------------------------------
     function startSplitterDrag(event) {
         if (!state.previewVisible || isNarrowLayout()) {
             return;
@@ -142,10 +117,7 @@ window.PageEditor.createPreview = function (options) {
         event.preventDefault();
     }
 
-    // ----------------------------------------------------------------------------
-    // Handle pointer-move while the splitter is being dragged — update pane
-    // sizes in real time.
-    // ----------------------------------------------------------------------------
+    // Resize panes during a splitter drag.
     function onSplitterDrag(event) {
         if (!state.isDraggingSplitter) {
             return;
@@ -154,10 +126,7 @@ window.PageEditor.createPreview = function (options) {
         event.preventDefault();
     }
 
-    // ----------------------------------------------------------------------------
-    // End the splitter drag — release pointer capture and clear the dragging
-    // flag.
-    // ----------------------------------------------------------------------------
+    // Release pointer capture and end the drag.
     function stopSplitterDrag(event) {
         if (!state.isDraggingSplitter) {
             return;
@@ -171,9 +140,7 @@ window.PageEditor.createPreview = function (options) {
         }
     }
 
-    // ----------------------------------------------------------------------------
     // Attach pointer and resize event listeners for the split-pane splitter.
-    // ----------------------------------------------------------------------------
     function bindSplitterEvents() {
         splitter.addEventListener("pointerdown", startSplitterDrag);
         window.addEventListener("pointermove", onSplitterDrag);
@@ -181,10 +148,7 @@ window.PageEditor.createPreview = function (options) {
         window.addEventListener("resize", applyPaneSizes);
     }
 
-    // ----------------------------------------------------------------------------
-    // Write a full HTML document into the preview iframe's srcdoc, wrapping the
-    // rendered Markdown HTML with the site's stylesheet.
-    // ----------------------------------------------------------------------------
+    // Write rendered content and site styles to the iframe's srcdoc.
     function renderPreview(html, title) {
         const previewTitle = title || getCurrentPath() || "Preview";
 
@@ -196,8 +160,7 @@ window.PageEditor.createPreview = function (options) {
             }
         }
 
-        // Build <script> tags for plugin JS (e.g. glossary tooltips, gallery
-        // lightbox) so plugin markup behaves in the preview like on the site
+        // Load plugin scripts into the preview iframe.
         var pluginScripts = "";
         if (Array.isArray(config.previewPluginJsSrcs)) {
             for (var j = 0; j < config.previewPluginJsSrcs.length; j++) {
@@ -227,11 +190,7 @@ window.PageEditor.createPreview = function (options) {
         frame.srcdoc = previewDoc;
     }
 
-    // ----------------------------------------------------------------------------
-    // Send the current editor content to the server for Markdown-to-HTML
-    // rendering, then display the result in the preview iframe. Uses a
-    // sequence counter to discard stale responses.
-    // ----------------------------------------------------------------------------
+    // Render current Markdown through the API; ignore stale responses.
     async function previewCurrent() {
         if (!getCurrentPath()) {
             return;

@@ -2,10 +2,8 @@
 
 declare(strict_types=1);
 
-// ----------------------------------------------------------------------------
-// Check that removal will not break installed dependents. Missing plugin files
-// may still be removed from the installed list, so the class can be null.
-// ----------------------------------------------------------------------------
+// Reject removal if installed plugins depend on this one. Missing plugin files are
+// removable.
 function editor_plugin_uninstall_class(string $slug): ?string
 {
     $dependents = \LiteMD\PluginLoader::dependents($slug);
@@ -58,8 +56,7 @@ function editor_action_plugin_install(array $payload, string $contentDir): void
         return;
     }
 
-    // Run setup(), passing any user-provided setup data (from setup_fields form).
-    // setup() can return a message string to show the user on success.
+    // Pass form data to setup(); show any returned message.
     $setupMessage = '';
     if (method_exists($class, 'setup')) {
         try {
@@ -134,7 +131,7 @@ function editor_action_plugin_uninstall_manifest(array $payload, string $content
     editor_json_response(['ok' => true, 'actions' => $manifest]);
 }
 
-// Actually run the uninstall: execute all cleanup actions, remove from config
+// Run uninstall cleanup actions, then remove the plugin from config.
 function editor_action_plugin_uninstall_execute(array $payload, string $contentDir): void
 {
     $slug = (string) ($payload['slug'] ?? '');

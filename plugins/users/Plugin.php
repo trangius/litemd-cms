@@ -98,15 +98,11 @@ class Plugin
         // Add the header user-menu slot.
         PluginRegistry::addToSlot('user-menu', [self::class, 'renderUserMenu']);
 
-        // Replace member-only pages with the membersonly template when the
-        // visitor is not logged in. Core has no knowledge of membership —
-        // this filter is what makes meta: "member: yes" do anything.
+        // Apply member: yes through the page_render filter.
         PluginRegistry::addFilter('page_render', [self::class, 'filterMembersOnly']);
 
-        // Tag menu items pointing at member-only pages with locked=true when
-        // the visitor is anonymous, so our label filter prepends a lock icon. The
-        // generic 'locked' flag means other plugins could decorate items the
-        // same way for their own gating concepts.
+        // Mark member-only menu links as locked for anonymous visitors; menu_label adds the
+        // icon.
         PluginRegistry::addFilter('menu_items', [self::class, 'filterMenuItems']);
         PluginRegistry::addFilter('menu_label', [self::class, 'decorateMenuLabel']);
 
@@ -234,15 +230,8 @@ class Plugin
         return ob_get_clean();
     }
 
-    // ----------------------------------------------------------------------------
-    // page_render filter callback. When a page declares "member: yes" in its
-    // front matter and the visitor is not logged in, substitute the rendered
-    // HTML/title with the members-only template. Template lookup order:
-    //   1) content/_membersonly.md (admin override, editable via the page editor)
-    //   2) plugins/users/_membersonly.md (shipped default)
-    //   3) hardcoded fallback (when neither file exists)
-    // Returns the (possibly modified) $rendered array.
-    // ----------------------------------------------------------------------------
+    // For anonymous visitors on member: yes pages, use the active tree's _membersonly.md,
+    // then the plugin template, then a built-in message.
     public static function filterMembersOnly(array $rendered, array $ctx): array
     {
         $meta = $ctx['meta'] ?? [];
@@ -254,9 +243,7 @@ class Plugin
             return $rendered;
         }
 
-        // Resolve the template: prefer the admin override, fall back to the
-        // plugin-shipped default. Both are optional; a hardcoded message is
-        // used if neither file is present.
+        // Prefer the content override, then the plugin template, then a built-in message.
         $override = $contentDir !== '' ? rtrim($contentDir, '/') . '/_membersonly.md' : '';
         $default = __DIR__ . '/_membersonly.md';
 
@@ -281,12 +268,7 @@ class Plugin
         return $rendered;
     }
 
-    // ----------------------------------------------------------------------------
-    // menu_items filter callback. When the visitor is logged in, do nothing —
-    // members see no locks. Otherwise walk the tree and set $item['locked']
-    // for any item whose linked .md file declares "member: yes" in front
-    // matter; our menu_label filter turns that flag into a lock icon.
-    // ----------------------------------------------------------------------------
+    // Mark member-only links as locked for anonymous visitors.
     public static function filterMenuItems(array $items, array $ctx): array
     {
         if (!empty($ctx['isLoggedIn'])) {
@@ -300,11 +282,7 @@ class Plugin
         return $items;
     }
 
-    // ----------------------------------------------------------------------------
-    // Walk a menu tree, reading each item's linked .md file and setting
-    // 'locked' = true when front matter says "member: yes". Recurses into
-    // children so nested submenu items are tagged too.
-    // ----------------------------------------------------------------------------
+    // Read linked pages' member metadata and mark locked items throughout the tree.
     private static function markLockedRecursive(array &$items, string $contentDir): void
     {
         foreach ($items as &$item) {

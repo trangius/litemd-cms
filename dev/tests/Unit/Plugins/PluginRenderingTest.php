@@ -31,10 +31,7 @@ final class PluginRenderingTest extends TestCase
         return array_merge(['title' => 'Page', 'url' => '/page', 'children' => [], 'isActive' => false, 'isAncestor' => false], $overrides);
     }
 
-    // ----------------------------------------------------------------------------
-    // Items flagged 'locked' (set by plugins via the menu_items filter, e.g.
-    // the users plugin for member-only pages) should display a lock icon SVG.
-    // ----------------------------------------------------------------------------
+    // The users plugin's label filter adds a lock icon for locked items.
     public function test_renderHeaderMenu_adds_lock_icon_for_locked_item(): void
     {
         $items = [
@@ -46,13 +43,9 @@ final class PluginRenderingTest extends TestCase
         $this->assertStringContainsString('member-lock-icon', $html);
     }
 
-    // ========================================================================
-    // titleWithLock() — tested indirectly via rendered output
-    // ========================================================================
+    // Lock icons rendered through the users plugin's menu_label filter.
 
-    // ----------------------------------------------------------------------------
     // A non-member item should not contain the lock icon SVG.
-    // ----------------------------------------------------------------------------
     public function test_titleWithLock_no_icon_for_regular_item(): void
     {
         $items = [
@@ -65,9 +58,7 @@ final class PluginRenderingTest extends TestCase
         $this->assertStringContainsString('Public Page', $html);
     }
 
-    // ----------------------------------------------------------------------------
     // A member-only item should contain the lock icon SVG before the title text.
-    // ----------------------------------------------------------------------------
     public function test_titleWithLock_adds_icon_for_locked_item(): void
     {
         $items = [
@@ -80,9 +71,7 @@ final class PluginRenderingTest extends TestCase
         $this->assertStringContainsString('Members Area', $html);
     }
 
-    // ----------------------------------------------------------------------------
     // The lock icon should also appear in tree menu rendering for locked items.
-    // ----------------------------------------------------------------------------
     public function test_titleWithLock_in_tree_menu(): void
     {
         $items = [
@@ -95,9 +84,7 @@ final class PluginRenderingTest extends TestCase
         $this->assertStringContainsString('Private', $html);
     }
 
-    // ----------------------------------------------------------------------------
     // Locked child items inside a dropdown should also show the lock icon.
-    // ----------------------------------------------------------------------------
     public function test_titleWithLock_on_child_in_dropdown(): void
     {
         $items = [

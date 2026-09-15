@@ -2,19 +2,13 @@
 
 declare(strict_types=1);
 
-// ----------------------------------------------------------------------------
-// Return the absolute path to the project root directory (two levels up from admin/lib/).
-// ----------------------------------------------------------------------------
+// Return the project root.
 function editor_project_root(): string
 {
     return dirname(__DIR__, 2);
 }
 
-// ----------------------------------------------------------------------------
-// Resolve and return the absolute path to the staging tree the admin edits
-// (content/staging/), creating it on first use. Throws a RuntimeException if
-// the directory cannot be resolved.
-// ----------------------------------------------------------------------------
+// Create and resolve content/staging/. Throw if unavailable.
 function editor_content_dir(): string
 {
     $stagingDir = \LiteMD\Content::stagingDir();
@@ -30,28 +24,19 @@ function editor_content_dir(): string
     return normalize_slashes($contentDir);
 }
 
-// ----------------------------------------------------------------------------
-// Write file content atomically: write to a temporary file first, then
-// rename it into place so readers never see a partially-written file.
-// ----------------------------------------------------------------------------
+// Write a temporary file, then rename it into place.
 function write_atomic(string $absolutePath, string $content): bool
 {
     return \LiteMD\Storage::writeAtomic($absolutePath, $content);
 }
 
-// ----------------------------------------------------------------------------
-// Generate a cryptographically random hex token for temporary file names.
-// Falls back to uniqid-based SHA1 if random_bytes is unavailable.
-// ----------------------------------------------------------------------------
+// Generate a random hex filename suffix; fall back to a hash of uniqid().
 function unique_token(int $bytes = 8): string
 {
     return \LiteMD\Storage::uniqueToken($bytes);
 }
 
-// ----------------------------------------------------------------------------
-// Sanitize and validate a user-supplied relative markdown path. Rejects
-// paths with directory traversal, non-.md extensions, or unsafe characters.
-// ----------------------------------------------------------------------------
+// Validate a relative .md path; reject traversal and unsafe characters.
 function editor_normalize_relative_md_path(string $path): ?string
 {
     $normalized = normalize_slashes(trim($path));
@@ -77,12 +62,9 @@ function editor_normalize_relative_md_path(string $path): ?string
     return $normalized;
 }
 
-// ----------------------------------------------------------------------------
-// Resolve a relative markdown path to an existing file within the content
-// directory. Returns both relative and absolute paths, or null if the file
-// does not exist or escapes the content directory boundary.
-// ----------------------------------------------------------------------------
 /**
+ * Resolve an existing .md file within the content directory, or return null.
+ *
  * @return array{relative:string,absolute:string}|null
  */
 function editor_resolve_existing_md_path(string $path, string $contentDir): ?array
@@ -100,7 +82,7 @@ function editor_resolve_existing_md_path(string $path, string $contentDir): ?arr
         return null;
     }
 
-    // Ensure the resolved path is actually inside the content directory (prevent symlink escape)
+    // Reject paths that resolve outside the content directory.
     $absolute = normalize_slashes($realPath);
     $contentPrefix = rtrim($contentDir, '/') . '/';
 
@@ -114,11 +96,9 @@ function editor_resolve_existing_md_path(string $path, string $contentDir): ?arr
     ];
 }
 
-// ----------------------------------------------------------------------------
-// Recursively list all .md files under the content directory, excluding
-// dotted folders (e.g. the .history/ version store). Returns sorted relative paths.
-// ----------------------------------------------------------------------------
 /**
+ * List sorted relative .md paths, excluding dotted paths and plugin data.
+ *
  * @return array<int, string>
  */
 function editor_list_md_files(string $contentDir): array
@@ -149,8 +129,7 @@ function editor_list_md_files(string $contentDir): array
             continue;
         }
 
-        // Skip dotted folders/files (e.g. .history/) — checked on the relative
-        // path so a dotted folder in the install path doesn't hide everything
+        // Check relative paths so dotted installation folders remain usable.
         if (strpos('/' . $relative, '/.') !== false || \LiteMD\Content::isPluginDataPath($relative)) {
             continue;
         }
@@ -163,12 +142,8 @@ function editor_list_md_files(string $contentDir): array
     return $files;
 }
 
-// ----------------------------------------------------------------------------
-// Scan all .md files in the content directory and apply the given
-// str_replace search/replace pairs, writing back only pages that actually
-// changed. The shared engine behind the media reference updaters below.
-// Returns an array of relative paths of pages that were updated.
-// ----------------------------------------------------------------------------
+// Apply search/replace pairs to Markdown pages, saving changed files. Return their relative
+// paths.
 function editor_rewrite_page_references(string $contentDir, array $search, array $replace): array
 {
     $mdFiles = editor_list_md_files($contentDir);
@@ -194,10 +169,7 @@ function editor_rewrite_page_references(string $contentDir, array $search, array
     return $updatedPages;
 }
 
-// ----------------------------------------------------------------------------
-// Create a subfolder within a media subdirectory (or directly under content/
-// when $subdir is empty, e.g. for page folders).
-// ----------------------------------------------------------------------------
+// Create a folder beneath the selected content or media root.
 function editor_create_media_folder(string $contentDir, string $subdir, string $path): array
 {
     $path = normalize_slashes(trim($path, '/'));
@@ -217,11 +189,8 @@ function editor_create_media_folder(string $contentDir, string $subdir, string $
     return ['ok' => true, 'path' => $path];
 }
 
-// ----------------------------------------------------------------------------
-// Resolve a user-supplied folder path inside a media subdirectory (or directly
-// under content/ when $subdir is empty). Returns the absolute path, or null
-// when the path is invalid, escapes the base directory, or is the base itself.
-// ----------------------------------------------------------------------------
+// Resolve a folder beneath the selected content/media root. Reject invalid paths and the
+// root itself.
 function editor_resolve_folder(string $contentDir, string $subdir, string $path): ?string
 {
     $path = normalize_slashes(trim($path, '/'));
@@ -238,15 +207,9 @@ function editor_resolve_folder(string $contentDir, string $subdir, string $path)
     return normalize_slashes($target);
 }
 
-// ----------------------------------------------------------------------------
-// Collect the reasons a folder cannot be deleted. Walks the folder tree and
-// reports hidden entries (dotfiles), files the current browser does not show
-// ($visibleExts whitelist, null = every file is visible), and whatever the
-// per-context $fileBlocker objects to (menu references for pages, page
-// references for media). An empty result means the folder and everything
-// inside it is safe to delete. $fileBlocker receives the path relative to
-// the content root and returns an error string or null.
-// ----------------------------------------------------------------------------
+// List folder deletion blockers: hidden/unlisted entries and fileBlocker failures.
+// visibleExts=null allows all extensions; fileBlocker receives content-relative paths and
+// returns an error or null.
 function editor_folder_delete_blockers(string $contentDir, string $subdir, string $absFolder, ?array $visibleExts, callable $fileBlocker): array
 {
     $blockers = [];
@@ -277,14 +240,7 @@ function editor_folder_delete_blockers(string $contentDir, string $subdir, strin
     return $blockers;
 }
 
-// ----------------------------------------------------------------------------
-// Delete a folder and everything inside it, after the safety checks: hidden
-// or non-visible files block the delete (editor_folder_delete_blockers), and
-// every visible file must pass the per-context $fileBlocker. Each deleted
-// file is recorded in the version store first, so the contents stay
-// recoverable from the trash. An empty folder passes trivially, which keeps
-// the toolbar's delete-this-folder button working.
-// ----------------------------------------------------------------------------
+// Check folder deletion blockers, then record and delete its contents.
 function editor_delete_folder(string $contentDir, string $subdir, string $path, ?array $visibleExts, callable $fileBlocker): array
 {
     $path = normalize_slashes(trim($path, '/'));
@@ -299,8 +255,7 @@ function editor_delete_folder(string $contentDir, string $subdir, string $path, 
         throw new EditorOperationException(editor_folder_blocker_message($blockers), 400, $ctx);
     }
 
-    // Record and delete every file, then remove the emptied directories
-    // bottom-up (CHILD_FIRST so subdirectories are empty before their parents)
+    // Record files before deletion; remove directories from the bottom up.
     $prefixLen = strlen(rtrim($contentDir, '/')) + 1;
     $iterator = new RecursiveIteratorIterator(
         new RecursiveDirectoryIterator($absFolder, FilesystemIterator::SKIP_DOTS),
@@ -331,21 +286,14 @@ function editor_delete_folder(string $contentDir, string $subdir, string $path, 
     return ['ok' => true, 'path' => $path];
 }
 
-// ----------------------------------------------------------------------------
-// Format a folder-delete blocker list into one user-facing error message
-// (first three reasons, then a count). Shared by the check and delete paths.
-// ----------------------------------------------------------------------------
+// Show the first three blockers and a count of the rest.
 function editor_folder_blocker_message(array $blockers): string
 {
     return 'Cannot delete folder: ' . implode('; ', array_slice($blockers, 0, 3))
         . (count($blockers) > 3 ? '; and ' . (count($blockers) - 3) . ' more' : '') . '.';
 }
 
-// ----------------------------------------------------------------------------
-// Run the folder-delete safety checks without deleting anything — the folder
-// counterpart of the per-file delete-check actions. Returns ok when the
-// folder could be deleted, or throws with the blocker message.
-// ----------------------------------------------------------------------------
+// Check whether a folder can be deleted; throw on blockers.
 function editor_folder_delete_check(string $contentDir, string $subdir, string $path, ?array $visibleExts, callable $fileBlocker): array
 {
     $path = normalize_slashes(trim($path, '/'));
@@ -361,14 +309,9 @@ function editor_folder_delete_check(string $contentDir, string $subdir, string $
     return ['ok' => true];
 }
 
-// ----------------------------------------------------------------------------
-// Move a folder (with everything inside it) into another folder via a single
-// directory rename. Validates both ends, refuses to move a folder into itself
-// or its own subtree, and auto-numbers on a name collision like file moves.
-// Returns the base-relative old and new folder paths; the caller updates
-// menu / page references and sends the response. A drop onto the folder's
-// current parent returns an unchanged result.
-// ----------------------------------------------------------------------------
+// Move a folder, numbering name collisions. Reject moves into itself or descendants. Return
+// old/new base-relative paths for reference updates; moving to its current parent is a
+// no-op.
 function editor_move_folder(string $contentDir, string $subdir, string $from, string $to): array
 {
     $from = normalize_slashes(trim($from, '/'));
@@ -414,22 +357,14 @@ function editor_move_folder(string $contentDir, string $subdir, string $from, st
     ];
 }
 
-// ----------------------------------------------------------------------------
-// Rename a folder in place: change its leaf name while keeping it under the
-// same parent — the folder-level companion of editor_rename_media_file.
-// Returns the base-relative old and new folder paths; the caller rewrites menu
-// / page references and sends the response. A rename to the same name returns
-// an unchanged result. A case-only rename is allowed: a destination
-// that resolves back to the source folder is not treated as a clash (so "foo"
-// can become "Foo" on a case-insensitive filesystem).
-// ----------------------------------------------------------------------------
+// Rename a folder in place and return old/new base-relative paths. Allow case-only renames;
+// reject other name collisions.
 function editor_rename_folder(string $contentDir, string $subdir, string $from, string $newName): array
 {
     $from = normalize_slashes(trim($from, '/'));
     $ctx = 'renaming folder ' . ($subdir !== '' ? $subdir . '/' : '') . $from;
 
-    // A new folder name is a single path segment — no slashes or traversal,
-    // same safe charset as folder creation.
+    // Require a safe single-segment folder name.
     $newName = trim($newName);
     if ($newName === '' || \LiteMD\Content::isPluginDataPath($newName) || strpos($newName, '/') !== false || strpos($newName, '..') !== false
         || preg_match('#[^a-zA-Z0-9_-]#', $newName)) {
@@ -452,8 +387,7 @@ function editor_rename_folder(string $contentDir, string $subdir, string $from, 
 
     $baseDir = $subdir !== '' ? $contentDir . '/' . $subdir : $contentDir;
     $destAbs = $baseDir . '/' . $newRelative;
-    // Block name clashes, but allow a case-only rename where the destination
-    // resolves back to the same folder (case-insensitive filesystems).
+    // Allow case-only renames when both paths resolve to the same folder.
     if (file_exists($destAbs) && normalize_slashes((string) realpath($destAbs)) !== $srcAbs) {
         throw new EditorOperationException('A folder with that name already exists.', 400, $ctx);
     }
@@ -464,14 +398,9 @@ function editor_rename_folder(string $contentDir, string $subdir, string $from, 
     return ['from' => $from, 'to' => $newRelative];
 }
 
-// ----------------------------------------------------------------------------
-// Duplicate a file within its own folder: copy it to a "<name>-copy.<ext>"
-// sibling, auto-numbering ("-copy-2", "-copy-3", …) on a collision. The copy is
-// a brand-new file, so nothing references it and no history is recorded (its
-// future edits get versioned like any page); its own internal links are copied
-// verbatim and still resolve. Returns the base-relative source and new paths.
-// $subdir is "" for pages, or "images" / "files" for media.
-// ----------------------------------------------------------------------------
+// Copy beside the source as <name>-copy.<ext>, numbering collisions. Return source/new
+// paths relative to the selected root. Links are copied unchanged; no history entry is
+// added.
 function editor_duplicate_file(string $contentDir, string $subdir, string $path): array
 {
     $ctx = 'duplicating ' . ($subdir !== '' ? $subdir . '/' : '') . $path;
@@ -513,13 +442,8 @@ function editor_duplicate_file(string $contentDir, string $subdir, string $path)
     return ['from' => $path, 'to' => $newRelative];
 }
 
-// ----------------------------------------------------------------------------
-// Return true if the given absolute folder path holds any entry the page
-// browser doesn't show (anything that isn't a .md file, a subdirectory, or a
-// hidden dotfile). Used by the list endpoint to flag folders the user can't
-// empty through the page browser UI — typically plugin-managed data files.
-// Returns false if the directory can't be read.
-// ----------------------------------------------------------------------------
+// Detect dotfiles, hidden directories, and non-Markdown files omitted by the page browser.
+// Ignore visible directories; return false if unreadable.
 function editor_folder_has_hidden_contents(string $absoluteFolder): bool
 {
     $entries = @scandir($absoluteFolder);
@@ -530,8 +454,7 @@ function editor_folder_has_hidden_contents(string $absoluteFolder): bool
         if ($entry === '.' || $entry === '..') {
             continue;
         }
-        // Hidden files/dirs (e.g. .DS_Store) block rmdir even though the
-        // user can't see them — count them as hidden contents.
+        // Count hidden entries because they prevent rmdir.
         if ($entry[0] === '.') {
             return true;
         }
@@ -548,11 +471,9 @@ function editor_folder_has_hidden_contents(string $absoluteFolder): bool
     return false;
 }
 
-// ----------------------------------------------------------------------------
-// Save a markdown file: validate CSRF token, resolve the path, record the
-// existing file in the version store, then atomically write the new content.
-// ----------------------------------------------------------------------------
 /**
+ * Validate and save Markdown with conflict checking, version history, and an atomic write.
+ *
  * @param array<string, mixed> $payload
  */
 function save_file(array $payload, string $contentDir): array
@@ -585,11 +506,8 @@ function save_file(array $payload, string $contentDir): array
         ];
     }
 
-    // Optimistic-concurrency check: the client sends the sha1 of the version it
-    // started from. If the file on disk has since changed to something else, this
-    // save would silently clobber that change — instead, report a 409 conflict and
-    // hand back the current content + a diff so the client can let the user resolve
-    // it. An absent/empty baseHash skips the check (back-compat).
+    // Compare baseHash with the stored content. Return 409 with content and diff on a
+    // mismatch. An empty baseHash skips this check.
     $baseHash = isset($payload['baseHash']) ? (string) $payload['baseHash'] : '';
     if ($baseHash !== '' && sha1($existing) !== $baseHash) {
         return [
@@ -621,11 +539,9 @@ function save_file(array $payload, string $contentDir): array
     ];
 }
 
-// ----------------------------------------------------------------------------
-// Create a new .md file. Validates the path, ensures it does not already exist,
-// and writes initial content (or an empty file) atomically.
-// ----------------------------------------------------------------------------
 /**
+ * Create a new .md file atomically; reject invalid or existing paths.
+ *
  * @param array<string, mixed> $payload
  */
 function create_file(array $payload, string $contentDir): array
@@ -649,8 +565,7 @@ function create_file(array $payload, string $contentDir): array
         throw new EditorOperationException('Could not create directory.', 500, 'creating ' . $relative);
     }
 
-    // Build initial content from _newpage.md template, replacing {{title}}
-    // with a title derived from the filename
+    // Build default content from _newpage.md, substituting a filename-derived title.
     $baseName = basename($relative, '.md');
     $title = ucfirst(str_replace(['-', '_'], ' ', $baseName));
     $templatePath = rtrim($contentDir, '/') . '/_newpage.md';
@@ -672,17 +587,10 @@ function create_file(array $payload, string $contentDir): array
     ];
 }
 
-// ----------------------------------------------------------------------------
-// Collect the reason a page cannot be deleted, or null when deletion is safe.
-// Shared by the delete-check action (dry run) and delete_file() so the
-// pre-check and the actual delete can never disagree. The blockers:
-//   - Underscore-prefixed files are system files and cannot be deleted
-//   - The root index.md is the homepage and the source of site-wide SEO
-//     fallbacks (description, og_image), so it must never be deleted
-//   - A page referenced in a menu must be removed from the menu first
-//   - A folder's index.md can only go when the folder holds nothing else
-// ----------------------------------------------------------------------------
 /**
+ * Block deletion of system pages, the homepage, menu-linked pages, or an index.md whose
+ * folder has other entries.
+ *
  * @param array{relative:string,absolute:string} $resolved
  */
 function editor_page_delete_blocker(array $resolved): ?string
@@ -713,12 +621,9 @@ function editor_page_delete_blocker(array $resolved): ?string
     return null;
 }
 
-// ----------------------------------------------------------------------------
-// Delete a .md file. Runs the shared delete blockers (system files, homepage,
-// menu references, non-empty index.md folders) before removing it. Records
-// the file in the version store before deletion.
-// ----------------------------------------------------------------------------
 /**
+ * Check deletion blockers, record the page's content, then delete it.
+ *
  * @param array<string, mixed> $payload
  */
 function delete_file(array $payload, string $contentDir): array
@@ -734,7 +639,7 @@ function delete_file(array $payload, string $contentDir): array
         throw new EditorOperationException($blocker, 400, 'deleting ' . $resolved['relative']);
     }
 
-    // Record the file in the version store before deleting, so it stays recoverable
+    // Record the page before deletion.
     if (history_record($resolved['absolute'], $resolved['relative'], 'delete') === null) {
         throw new EditorOperationException('Could not record version before deleting.', 500, 'deleting ' . $resolved['relative']);
     }
@@ -750,11 +655,8 @@ function delete_file(array $payload, string $contentDir): array
     ];
 }
 
-// ----------------------------------------------------------------------------
-// Per-file blocker for page folder deletes: system files and pages referenced
-// in a menu prevent deleting the folder they live in. Receives content-root
-// relative paths from editor_folder_delete_blockers.
-// ----------------------------------------------------------------------------
+// Block page-folder deletion for system pages or menu references. Input paths are
+// content-relative.
 function editor_page_folder_file_blocker(): callable
 {
     return function (string $relative): ?string {

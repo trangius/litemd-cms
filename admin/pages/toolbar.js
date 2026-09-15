@@ -6,11 +6,8 @@ window.PageEditor.createToolbar = function (options) {
         config, view, getCurrentPath,
     } = options;
 
-    // ----------------------------------------------------------------------------
-    // Insert text at the cursor position, wrapping any selected text.
-    // If there's a selection, it replaces it with before + selection + after.
-    // If no selection, inserts before + placeholder + after and selects placeholder.
-    // ----------------------------------------------------------------------------
+    // Wrap selected text with before/after. With no selection, insert and select the
+    // placeholder.
     function insertAtCursor(before, after, placeholder) {
         const ta = view;
         const start = ta.selectionStart;
@@ -28,9 +25,7 @@ window.PageEditor.createToolbar = function (options) {
 
     }
 
-    // ----------------------------------------------------------------------------
     // Insert a prefix at the beginning of the current line (for headings, lists).
-    // ----------------------------------------------------------------------------
     function insertLinePrefix(prefix) {
         const ta = view;
         const start = ta.selectionStart;
@@ -40,9 +35,7 @@ window.PageEditor.createToolbar = function (options) {
         ta.setRangeText(prefix, lineStart, lineStart, "end");
     }
 
-    // ----------------------------------------------------------------------------
     // Insert a block of text at the cursor position.
-    // ----------------------------------------------------------------------------
     function insertBlock(text) {
         const ta = view;
         const start = ta.selectionStart;
@@ -56,9 +49,7 @@ window.PageEditor.createToolbar = function (options) {
         ta.setRangeText(text, start, ta.selectionEnd, "end");
     }
 
-    // ----------------------------------------------------------------------------
     // Handle formatting toolbar button clicks via delegation.
-    // ----------------------------------------------------------------------------
     function bindFormatToolbar() {
         const toolbar = document.getElementById("format-toolbar");
         if (!toolbar) return;
@@ -97,8 +88,8 @@ window.PageEditor.createToolbar = function (options) {
                                 label: "Image",
                                 icon: '<svg class="toolbar-icon" viewBox="0 0 20 20" width="16" height="16"><rect x="2" y="4" width="16" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="7" cy="9" r="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2 14l4-4 3 3 4-5 5 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
                                 callback: function (path, desc, width) {
-                                    // With width: append as colon suffix — ![alt](src:300px)
-                                    // ParsedownExtended strips it from src and applies style="width:...".
+                                    // Append image width as :300px for ParsedownExtended to
+                                    // turn into CSS.
                                     var suffix = width ? ":" + width : "";
                                     insertBlock("![" + (desc || "image") + "](images/" + path + suffix + ")\n");
                                 }

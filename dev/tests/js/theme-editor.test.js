@@ -1,15 +1,8 @@
-// ----------------------------------------------------------------------------
-// Unit tests for admin/theme-editor.js — the IIFE that handles theme
-// browsing, design customization, and custom CSS as nested sub-tabs
-// inside the Advanced page's Theme panel.
-// ----------------------------------------------------------------------------
+// Test theme browsing, design controls, and CSS editing within Advanced.
 
 const { loadScripts, setupEditorConfig, createEl } = require("./setup");
 
-// ----------------------------------------------------------------------------
-// Build the DOM that theme-editor.js expects: nested .theme-subtab buttons
-// and #theme-panel-* containers inside a parent theme panel.
-// ----------------------------------------------------------------------------
+// Build theme subtabs and panels expected by the editor.
 function createThemeEditorDOM() {
     createEl("div", "status-message");
 
@@ -76,9 +69,7 @@ function createThemeEditorDOM() {
     document.body.appendChild(cssPanel);
 }
 
-// ----------------------------------------------------------------------------
 // Build a mock fetch that responds to theme, design, and CSS API calls.
-// ----------------------------------------------------------------------------
 function setupThemeFetch(options) {
     const opts = options || {};
     const themes = opts.themes || [
@@ -144,9 +135,7 @@ beforeEach(() => {
     jest.restoreAllMocks();
 });
 
-// ============================================================================
 // Tab switching
-// ============================================================================
 describe("Theme editor: tab switching", () => {
     test("clicking CSS tab hides themes panel and shows CSS panel", async () => {
         setupEditorConfig();
@@ -183,9 +172,7 @@ describe("Theme editor: tab switching", () => {
     });
 });
 
-// ============================================================================
 // Themes list
-// ============================================================================
 describe("Theme editor: themes list", () => {
     test("themes are loaded and rendered as cards on init", async () => {
         setupEditorConfig();
@@ -225,9 +212,7 @@ describe("Theme editor: themes list", () => {
     });
 });
 
-// ============================================================================
 // CSS load
-// ============================================================================
 describe("Theme editor: CSS load", () => {
     test("CSS is loaded when CSS tab is first clicked", async () => {
         setupEditorConfig();
@@ -277,9 +262,7 @@ describe("Theme editor: CSS load", () => {
     });
 });
 
-// ============================================================================
 // CSS save
-// ============================================================================
 describe("Theme editor: CSS save", () => {
     test("clicking CSS save sends textarea content to API", async () => {
         setupEditorConfig({ apiUrl: "/api", csrfToken: "tok" });

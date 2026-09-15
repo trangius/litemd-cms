@@ -1,6 +1,4 @@
-// ----------------------------------------------------------------------------
 // Unit tests for admin/file-browser.js (window.FileBrowser).
-// ----------------------------------------------------------------------------
 
 const { loadScripts, setupEditorConfig, setupMockFetch, createEl } = require("./setup");
 
@@ -34,9 +32,7 @@ function createBrowser(overrides) {
     }, overrides || {}));
 }
 
-// ============================================================================
 // Construction and rendering
-// ============================================================================
 describe("FileBrowser construction", () => {
     test("builds toolbar with expected buttons", () => {
         const container = createEl("div", "browser-container");
@@ -59,9 +55,7 @@ describe("FileBrowser construction", () => {
     });
 });
 
-// ============================================================================
 // File rendering and selection
-// ============================================================================
 describe("FileBrowser file rendering", () => {
     test("renders file items from data", () => {
         const browser = createBrowser();
@@ -107,9 +101,7 @@ describe("FileBrowser file rendering", () => {
     });
 });
 
-// ============================================================================
 // Delete button
-// ============================================================================
 describe("FileBrowser delete button", () => {
     test("delete button exists in toolbar when onDelete is provided", () => {
         const container = createEl("div", "del-browser");
@@ -155,9 +147,7 @@ describe("FileBrowser delete button", () => {
     });
 });
 
-// ============================================================================
 // Folder navigation
-// ============================================================================
 describe("FileBrowser folder navigation", () => {
     test("getCurrentFolder returns empty string at root", () => {
         const browser = createBrowser();
@@ -167,18 +157,14 @@ describe("FileBrowser folder navigation", () => {
     test("navigateTo changes current folder", () => {
         const onRefresh = jest.fn();
         const browser = createBrowser({ onRefresh });
-        // Folders must be registered via setData before navigating — render()
-        // drops a current folder that is not in the known folder list (that is
-        // how a remembered-but-deleted folder falls back to the root)
+        // Register the folder before navigating; render() resets unknown folders to root.
         browser.setData([], ["subfolder"]);
         browser.navigateTo("subfolder");
         expect(browser.getCurrentFolder()).toBe("subfolder");
     });
 });
 
-// ============================================================================
 // Delete folder button visibility
-// ============================================================================
 describe("FileBrowser delete folder button", () => {
     test("delete folder button is hidden at root", () => {
         const container = createEl("div", "folder-del-browser");
@@ -209,9 +195,7 @@ describe("FileBrowser delete folder button", () => {
     });
 });
 
-// ============================================================================
 // Multi-select with setSelectedPaths and getSelectedPaths
-// ============================================================================
 describe("FileBrowser multi-select", () => {
     test("setSelectedPaths supports multiple files", () => {
         const browser = createBrowser();
@@ -254,9 +238,7 @@ describe("FileBrowser multi-select", () => {
     });
 });
 
-// ============================================================================
 // Breadcrumb rendering at root vs subfolder
-// ============================================================================
 describe("FileBrowser breadcrumb rendering", () => {
     test("breadcrumb shows only root label at root folder", () => {
         const browser = createBrowser({ rootLabel: "content" });
@@ -332,9 +314,7 @@ describe("FileBrowser breadcrumb rendering", () => {
     });
 });
 
-// ============================================================================
 // View mode toggle (when showViewToggle is true)
-// ============================================================================
 describe("FileBrowser view mode toggle", () => {
     test("view toggle buttons are rendered when showViewToggle is true", () => {
         const container = createEl("div", "view-toggle-browser");
@@ -397,9 +377,7 @@ describe("FileBrowser view mode toggle", () => {
     });
 });
 
-// ============================================================================
 // Folder click navigation (clicking a folder item calls goInto)
-// ============================================================================
 describe("FileBrowser folder click navigation", () => {
     test("clicking a folder navigates into it", () => {
         const onRefresh = jest.fn();
@@ -436,9 +414,7 @@ describe("FileBrowser folder click navigation", () => {
     });
 });
 
-// ============================================================================
 // Parent (..) navigation
-// ============================================================================
 describe("FileBrowser parent (..) navigation", () => {
     test("parent item is shown in subfolders", () => {
         const browser = createBrowser({ onRefresh: jest.fn() });
@@ -491,9 +467,7 @@ describe("FileBrowser parent (..) navigation", () => {
     });
 });
 
-// ============================================================================
 // Delete button disabled state updates after selection changes
-// ============================================================================
 describe("FileBrowser delete button state after selection changes", () => {
     test("delete button is enabled after selecting files and re-rendering", () => {
         const onDelete = jest.fn();

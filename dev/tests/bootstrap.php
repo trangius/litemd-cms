@@ -2,17 +2,14 @@
 
 declare(strict_types=1);
 
-// ----------------------------------------------------------------------------
-// Test bootstrap: autoloader, polyfills, and vendor pre-loading.
-// No Composer — just a simple class map for the LiteMD namespace.
-// ----------------------------------------------------------------------------
+// Load test dependencies and register the core class map.
 
 define('PROJECT_ROOT', dirname(__DIR__, 2));
 
 // Load polyfills first (str_starts_with, str_ends_with, etc.)
 require_once PROJECT_ROOT . '/core/polyfills.php';
 
-// Pre-load Parsedown (MarkdownRenderer does this too, but belt-and-suspenders)
+// Load Markdown parsers for tests.
 require_once PROJECT_ROOT . '/core/vendor/Parsedown.php';
 if (file_exists(PROJECT_ROOT . '/core/vendor/ParsedownExtra.php')) {
     require_once PROJECT_ROOT . '/core/vendor/ParsedownExtra.php';

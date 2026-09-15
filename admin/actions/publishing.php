@@ -5,8 +5,7 @@ declare(strict_types=1);
 use LiteMD\MenuLoader;
 use LiteMD\MarkdownRenderer;
 
-// Publish the staging tree to the public site as a whole-site snapshot,
-// recording a manifest with the admin-supplied message
+// Publish staging and record a manifest with the supplied message.
 function editor_action_publish(array $payload, string $contentDir): void
 {
     $message = trim((string) ($payload['message'] ?? ''));
@@ -32,8 +31,7 @@ function editor_action_publish(array $payload, string $contentDir): void
     editor_json_response($result);
 }
 
-// Restore a published state into staging (public stays untouched). The
-// admin reviews the result in the staging preview and publishes when happy.
+// Restore a publish into staging for review and later publishing.
 function editor_action_publish_rollback(array $payload, string $contentDir): void
 {
     $manifest = publish_get_manifest((string) ($payload['id'] ?? ''));
@@ -53,8 +51,7 @@ function editor_action_publish_rollback(array $payload, string $contentDir): voi
     editor_json_response($result);
 }
 
-// List all publishes, newest first, with per-publish change counts.
-// Used by the publish history page.
+// List publishes newest first, with change counts.
 function editor_action_publish_list(array $payload, string $contentDir): void
 {
     $list = [];
@@ -77,8 +74,7 @@ function editor_action_publish_list(array $payload, string $contentDir): void
     editor_json_response(['ok' => true, 'publishes' => $list]);
 }
 
-// Return one publish's full change lists (added/modified/deleted paths).
-// Used when a history row is expanded.
+// Return a publish's added, modified, and deleted paths.
 function editor_action_publish_get(array $payload, string $contentDir): void
 {
     $manifest = publish_get_manifest((string) ($_GET['id'] ?? ''));
@@ -93,8 +89,7 @@ function editor_action_publish_get(array $payload, string $contentDir): void
     ]);
 }
 
-// Diff one file between a publish and its predecessor. Only text formats
-// are diffed; everything else is reported as binary.
+// Diff a file against the preceding publish; report unsupported formats as binary.
 function editor_action_publish_diff(array $payload, string $contentDir): void
 {
     $manifest = publish_get_manifest((string) ($_GET['id'] ?? ''));
@@ -126,17 +121,13 @@ function editor_action_publish_diff(array $payload, string $contentDir): void
     editor_json_response(['ok' => true, 'path' => $path, 'binary' => false, 'rows' => $rows]);
 }
 
-// Report what would be published: changed files since the last publish
-// and the last publish's summary. Used by the publish confirmation UI.
+// Return pending changes and the latest publish summary.
 function editor_action_publish_status(array $payload, string $contentDir): void
 {
     $last = publish_last_manifest();
     $changes = publish_changes(publish_scan_staging(), $last);
 
-    // For each changed markdown page, list the menu(s) it appears in (an
-    // empty array means it is in no menu). The publish dialog shows this so
-    // the editor can see where each page is reachable before going live.
-    // Only .md files can be referenced by menus, so others are skipped.
+    // Include menu labels for changed Markdown pages in the publish dialog.
     $membership = editor_build_menu_membership($contentDir);
     $menus = [];
     foreach (['added', 'modified', 'deleted'] as $kind) {

@@ -3,15 +3,12 @@ declare(strict_types=1);
 
 use LiteMD\MenuRenderer;
 
-// Initialize menu data with safe defaults and create a working copy of the
-// main menu that can be modified for mobile-specific rendering
+// Default missing menu data and copy the main menu for mobile rendering.
 $mainMenu = $mainMenu ?? [];
 $sidebarMenus = $sidebarMenus ?? [];
 $mobileMainMenu = $mainMenu;
 
-// For each sidebar menu, try to find a matching item in the main menu by URL
-// (comparing against the sidebar's first item). If found, attach a sidebarTrigger
-// flag so that item becomes a button that slides in the sidebar view on mobile.
+// Match each sidebar's first URL to a main-menu item and attach a mobile sidebar trigger.
 $sidebarTriggersAttached = [];
 
 foreach ($sidebarMenus as $sidebarKey => $sidebar) {
@@ -45,15 +42,13 @@ foreach ($sidebarMenus as $sidebarKey => $sidebar) {
     ];
 }
 
-// Render the main menu as a tree list for the mobile panel, with sidebar
-// trigger data-attributes enabled so JS can handle the slide transition
+// Render the mobile tree with sidebar-trigger attributes.
 $mainMenuHtml = MenuRenderer::renderTreeMenu($mobileMainMenu, [
     'expandActive' => true,
     'enableSidebarTriggerAttributes' => true,
 ]);
 
-// Fallback: for each sidebar whose trigger was NOT attached to an existing
-// main-menu item, inject a standalone trigger button at the top of the list
+// Prepend a standalone trigger for sidebars with no matching main-menu item.
 foreach ($sidebarTriggersAttached as $sidebarKey => $triggerInfo) {
     if ($triggerInfo['attached']) {
         continue;
@@ -69,9 +64,8 @@ foreach ($sidebarTriggersAttached as $sidebarKey => $triggerInfo) {
         '</li>';
 
     if ($mainMenuHtml !== '') {
-        // Splice the trigger <li> right after the opening <ul...> tag using plain
-        // string ops instead of preg_replace to avoid backreference injection
-        // (e.g. $0-$99 in $triggerLi being interpreted as capture groups).
+        // Insert after the opening <ul> without interpreting $-sequences as regex
+        // backreferences.
         $insertPos = strpos($mainMenuHtml, '>');
         if ($insertPos !== false) {
             $mainMenuHtml = substr($mainMenuHtml, 0, $insertPos + 1) . $triggerLi . substr($mainMenuHtml, $insertPos + 1);

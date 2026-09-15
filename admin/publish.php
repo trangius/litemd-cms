@@ -4,31 +4,17 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/core/Content.php';
 
-// ----------------------------------------------------------------------------
-// Publish system: copies the staging tree (content/staging/) to the public
-// tree (content/public/) as a whole-site snapshot, and records each publish
-// as a manifest in content/.history/publishes/<id>.json referencing file
-// contents by blob hash (shared with the version store in history.php).
-//
-// Every step is idempotent: blobs are content-addressed (re-storing is a
-// no-op), the manifest is written atomically, and the sync compares actual
-// public-tree state against staging — so a crashed publish is fixed by
-// simply running publish again.
-// ----------------------------------------------------------------------------
+// Publish staging files to public and record SHA-1 manifests in
+// content/.history/publishes/. Sync checks actual public files so a retry can repair an
+// interrupted publish.
 
-// ----------------------------------------------------------------------------
 // Return the directory holding publish manifests.
-// ----------------------------------------------------------------------------
 function publish_manifests_dir(): string
 {
     return \LiteMD\History::manifestsDir();
 }
 
-// ----------------------------------------------------------------------------
-// Scan the staging tree and return [relative path => sha1] for every file.
-// Dotted files and folders are skipped (there should be none — staging holds
-// only site files — but .DS_Store and editor temp files can appear).
-// ----------------------------------------------------------------------------
+// Map staging file paths to SHA-1 hashes, excluding dotted paths.
 function publish_scan_staging(): array
 {
     $stagingDir = \LiteMD\Content::stagingDir();
@@ -59,45 +45,27 @@ function publish_scan_staging(): array
     return $files;
 }
 
-// ----------------------------------------------------------------------------
-// List all publish manifests, oldest first. Each is the decoded JSON array;
-// unreadable or malformed manifests are skipped.
-// ----------------------------------------------------------------------------
+// Read valid publish manifests oldest first.
 function publish_list_manifests(): array
 {
     return \LiteMD\History::manifests();
 }
 
-// ----------------------------------------------------------------------------
 // Return the most recent publish manifest, or null if nothing was published yet.
-// ----------------------------------------------------------------------------
 function publish_last_manifest(): ?array
 {
     $manifests = publish_list_manifests();
     return empty($manifests) ? null : end($manifests);
 }
 
-// ----------------------------------------------------------------------------
-// Collect every blob hash referenced by any publish manifest. Used by
-// history_prune() so published versions are never garbage-collected.
-// ----------------------------------------------------------------------------
+// Collect manifest hashes so history pruning preserves published versions.
 function publish_referenced_hashes(): array
 {
     return \LiteMD\History::publishedHashes();
 }
 
-// ----------------------------------------------------------------------------
-// Check whether a single staging file's current content is what the last
-// publish put live — the cheap per-file complement to publish_changes(),
-// which hashes the whole staging tree. Exact but cheap: a missing manifest
-// entry, missing public copy, or size mismatch means unpublished; an mtime at
-// or before the public copy's means untouched since the publish snapshot
-// (every editor write bumps the staging mtime past the publish-time copy).
-// Only a file touched after the publish with an unchanged size needs an
-// actual hash comparison — so large media files are normally never hashed.
-// $publishedFiles is the last manifest's path => hash map, loaded once by
-// the caller.
-// ----------------------------------------------------------------------------
+// Estimate publish state from the manifest, size, and mtime; hash only newer same-size
+// files. Assumes matching-size files no newer than public are unchanged.
 function file_is_published(string $absolute, string $relative, array $publishedFiles): bool
 {
     $manifestHash = $publishedFiles[$relative] ?? null;
@@ -117,10 +85,7 @@ function file_is_published(string $absolute, string $relative, array $publishedF
     return sha1_file($absolute) === $manifestHash;
 }
 
-// ----------------------------------------------------------------------------
-// Compute added/modified/deleted lists between the last manifest's files and
-// a fresh staging scan. Returns ['added' => [], 'modified' => [], 'deleted' => []].
-// ----------------------------------------------------------------------------
+// Compare staging hashes with the last manifest; return added, modified, and deleted paths.
 function publish_changes(array $staged, ?array $lastManifest): array
 {
     $previous = $lastManifest['files'] ?? [];
@@ -142,13 +107,8 @@ function publish_changes(array $staged, ?array $lastManifest): array
     return $changes;
 }
 
-// ----------------------------------------------------------------------------
-// Sync the public tree to match the staging scan exactly: copy files whose
-// content differs (or are missing), delete public files no longer in staging,
-// and remove directories left empty. State-based rather than diff-based, so
-// it always converges regardless of what a previous (possibly crashed) sync
-// left behind. Returns false if any file operation failed.
-// ----------------------------------------------------------------------------
+// Copy changed files into public, delete unstaged files except dotted paths, and remove
+// empty parents. Return false on copy/delete failure.
 function publish_sync_public(array $staged): bool
 {
     $stagingDir = rtrim(\LiteMD\Content::stagingDir(), '/');
@@ -159,8 +119,7 @@ function publish_sync_public(array $staged): bool
         return false;
     }
 
-    // Copy new and changed files (tmp + rename so the live site never sees a
-    // partially-copied file)
+    // Copy changed files through temporary files and rename.
     foreach ($staged as $relative => $hash) {
         $target = $publicDir . '/' . $relative;
         if (is_file($target) && sha1_file($target) === $hash) {
@@ -171,8 +130,7 @@ function publish_sync_public(array $staged): bool
         }
     }
 
-    // Delete public files that are no longer in staging, collecting their
-    // directories so emptied ones can be removed afterwards
+    // Delete unstaged public files and collect their parent directories for cleanup.
     $prefixLength = strlen($publicDir) + 1;
     $dirsToCheck = [];
     $iterator = new RecursiveIteratorIterator(
@@ -198,12 +156,7 @@ function publish_sync_public(array $staged): bool
     return $ok;
 }
 
-// ----------------------------------------------------------------------------
-// Install a file at a target path: create parent directories, copy to a temp
-// name, and rename into place so readers never see a partial file. Shared by
-// the public sync (copying from staging) and rollback (copying from the blob
-// store).
-// ----------------------------------------------------------------------------
+// Create parent directories and copy through a temporary file, then rename into place.
 function publish_install_file(string $sourceAbs, string $targetAbs): bool
 {
     $targetDir = dirname($targetAbs);
@@ -218,10 +171,7 @@ function publish_install_file(string $sourceAbs, string $targetAbs): bool
     return true;
 }
 
-// ----------------------------------------------------------------------------
-// Remove directories left empty after deletions, walking each one up until a
-// non-empty parent or the base directory. Shared by the public sync and rollback.
-// ----------------------------------------------------------------------------
+// Remove empty parent directories up to the base directory.
 function publish_remove_empty_dirs(string $baseDir, array $dirs): void
 {
     foreach ($dirs as $dir) {
@@ -234,10 +184,7 @@ function publish_remove_empty_dirs(string $baseDir, array $dirs): void
     }
 }
 
-// ----------------------------------------------------------------------------
-// Look up a single publish manifest by id. The id is validated against the
-// timestamp format publish_run() generates, so it can never traverse paths.
-// ----------------------------------------------------------------------------
+// Load a manifest by its validated timestamp-based ID, or return null.
 function publish_get_manifest(string $id): ?array
 {
     if (preg_match('/^\d{8}-\d{6}(-\d+)?$/', $id) !== 1) {
@@ -252,10 +199,7 @@ function publish_get_manifest(string $id): ?array
     return (is_array($data) && isset($data['files'])) ? $data : null;
 }
 
-// ----------------------------------------------------------------------------
-// Return the manifest published immediately before the given one, or null if
-// it was the first publish. Used to diff a publish against its predecessor.
-// ----------------------------------------------------------------------------
+// Return the preceding publish manifest, or null.
 function publish_previous_manifest(string $id): ?array
 {
     $previous = null;
@@ -268,20 +212,14 @@ function publish_previous_manifest(string $id): ?array
     return null;
 }
 
-// ----------------------------------------------------------------------------
-// Line-based diff between two text versions (null = file absent on that
-// side). Returns rows of ['t' => 'ctx'|'add'|'del', 's' => line]. Uses an
-// LCS table on the changed middle (common prefix/suffix trimmed first);
-// falls back to whole-block del/add when the middle is too large for the
-// O(n*m) table to be reasonable.
-// ----------------------------------------------------------------------------
+// Diff text lines (null means absent) into {t: ctx|add|del, s: line} rows. Trim matching
+// ends; use whole-block deletion/addition when the middle table would exceed 250,000 cells.
 function publish_text_diff(?string $old, ?string $new): array
 {
     $a = $old === null ? [] : explode("\n", $old);
     $b = $new === null ? [] : explode("\n", $new);
 
-    // Trim the common prefix and suffix so the LCS table only covers the
-    // actually-changed middle section
+    // Trim matching ends before building the diff table.
     $start = 0;
     $maxStart = min(count($a), count($b));
     while ($start < $maxStart && $a[$start] === $b[$start]) {
@@ -352,13 +290,8 @@ function publish_text_diff(?string $old, ?string $new): array
     return $rows;
 }
 
-// ----------------------------------------------------------------------------
-// Restore a published state into the staging tree: overwrite files that
-// differ, delete staging files the manifest doesn't contain, and record every
-// overwritten or deleted file in the version store first so nothing is lost.
-// The public tree is NOT touched — the admin reviews the restored staging in
-// the preview and publishes when satisfied. Returns a summary array.
-// ----------------------------------------------------------------------------
+// Restore a publish into staging, recording overwritten/deleted files first. Return
+// restored/deleted counts and failures.
 function publish_rollback(array $manifest): array
 {
     $stagingDir = rtrim(\LiteMD\Content::stagingDir(), '/');
@@ -416,12 +349,8 @@ function publish_rollback(array $manifest): array
     ];
 }
 
-// ----------------------------------------------------------------------------
-// Run a full publish: scan staging, store blobs for new content, write a
-// manifest (only when something changed since the last one), and sync the
-// public tree. Returns a summary array; 'manifest' is null when there was
-// nothing new to record (the sync still runs, repairing public if needed).
-// ----------------------------------------------------------------------------
+// Store staging blobs, write a manifest for new changes, and sync public. Return a summary;
+// id is null when no new manifest was needed.
 function publish_run(string $message, string $author): array
 {
     $staged = publish_scan_staging();
@@ -431,16 +360,14 @@ function publish_run(string $message, string $author): array
 
     $manifest = null;
     if ($hasChanges) {
-        // Store blobs first — idempotent, so a crash here just means some
-        // blobs already exist when publish is re-run
+        // Reuse stored blobs when retrying an interrupted publish.
         foreach ($staged as $relative => $hash) {
             if (!history_store_blob_file($stagingDir . '/' . $relative, $hash)) {
                 return ['ok' => false, 'error' => 'Could not store version of ' . $relative];
             }
         }
 
-        // Write the manifest atomically. The id is timestamp-based; a counter
-        // suffix avoids collisions if two publishes land in the same second.
+        // Write the manifest atomically; add a suffix if the timestamp ID already exists.
         $dir = publish_manifests_dir();
         if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
             return ['ok' => false, 'error' => 'Could not create publishes directory.'];

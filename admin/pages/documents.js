@@ -10,13 +10,9 @@ window.PageEditor.createDocuments = function (options) {
     } = options;
     const state = { tabs: [], activeTab: null, draftDebounceTimer: null };
     const { apiGet, apiPost, escapeHtml, handleError } = EditorUtils;
-    // ----------------------------------------------------------------------------
-    // Mark or clear the editor's "dirty" flag and update the UI to reflect
-    // whether there are unsaved changes.
-    // ----------------------------------------------------------------------------
+    // Update dirty state and its UI indicators.
     function setDirty(isDirty) {
-        // Re-render the tab strip only when the dirty state actually flips (so we don't rebuild it on every
-        // keystroke while it stays dirty).
+        // Rebuild tabs only when dirty state changes.
         const tab = getActiveTab();
         const changed = tab && tab.dirty !== isDirty;
         if (tab) {
@@ -29,11 +25,7 @@ window.PageEditor.createDocuments = function (options) {
         }
     }
 
-    // ----------------------------------------------------------------------------
-    // Close any open tabs whose underlying file has disappeared from the file
-    // list (e.g. deleted elsewhere). Drafts are left untouched here — explicit
-    // deletes clear their own drafts.
-    // ----------------------------------------------------------------------------
+    // Close tabs for missing files; leave their local drafts intact.
     function reconcileTabs() {
         const gone = state.tabs
             .filter(function (t) { return getFiles().indexOf(t.path) === -1; })
@@ -41,10 +33,7 @@ window.PageEditor.createDocuments = function (options) {
         gone.forEach(function (p) { removeTab(p); });
     }
 
-    // ----------------------------------------------------------------------------
-    // Find an open tab by path, or its index, or the active tab. Path is the
-    // unique key for a tab (a file can only be open once).
-    // ----------------------------------------------------------------------------
+    // Look up tabs by their unique file paths.
     function findTab(path) {
         for (let i = 0; i < state.tabs.length; i++) {
             if (state.tabs[i].path === path) {
@@ -67,14 +56,8 @@ window.PageEditor.createDocuments = function (options) {
         return findTab(state.activeTab);
     }
 
-    // ----------------------------------------------------------------------------
-    // Build a tab object for a path. `serverContent` is kept as the baseline (the
-    // published/saved version, for later diffing). If a local draft exists and
-    // differs from it, the draft is silently restored into the tab's editor state
-    // and the tab starts dirty — so a restored tab shows its unsaved dot right
-    // away, without waiting to be clicked. A stale draft equal to the server is
-    // cleaned up.
-    // ----------------------------------------------------------------------------
+    // Keep fetched staging content as the save baseline. Restore a differing local draft as
+    // dirty; remove a draft equal to the server content.
     function buildTab(path, serverContent, serverHash) {
         let content = serverContent;
         let dirty = false;
@@ -88,19 +71,14 @@ window.PageEditor.createDocuments = function (options) {
         return {
             path: path,
             baseline: dirty ? (typeof draft.baseline === "string" ? draft.baseline : null) : serverContent,
-            // sha1 of the server version this tab is based on; sent back on save
-            // so the server can detect a conflict (see saveCurrent).
+            // Server baseline hash, sent on save for conflict detection.
             baseHash: dirty ? (draft.baseHash || "unknown-draft-base") : (serverHash || ""),
             cmState: view.makeState(content),
             dirty: dirty,
         };
     }
 
-    // ----------------------------------------------------------------------------
-    // Open a file in a tab: if it is already open just activate that tab.
-    // Otherwise fetch the file, create a new tab, and activate it. Switching
-    // between already-open tabs never discards anything.
-    // ----------------------------------------------------------------------------
+    // Activate an existing tab or fetch the file and create one.
     async function openFile(path) {
         if (!path) {
             return;
@@ -117,16 +95,9 @@ window.PageEditor.createDocuments = function (options) {
         activateTab(tab.path);
     }
 
-    // ----------------------------------------------------------------------------
-    // Make a tab the active one: stash the outgoing tab's live editor state,
-    // swap the shared view to the target's state, update the UI
-    // (toolbar path, dirty indicator, sidebar highlight), render the strip, and
-    // refresh the preview. Drafts are restored when a tab is built.
-    // ----------------------------------------------------------------------------
+    // Store the outgoing tab state, activate the target, and refresh the UI and preview.
     function activateTab(path) {
-        // Re-activating the current tab is a no-op. Crucially, it must NOT run
-        // the setState below, which would replace the live editor with the tab's
-        // last-stashed state and discard unsaved edits made since.
+        // Do not reload the active tab's stashed state: it would discard recent edits.
         if (state.activeTab === path) {
             return;
         }
@@ -135,9 +106,7 @@ window.PageEditor.createDocuments = function (options) {
             return;
         }
 
-        // Save the live state back into the tab we are leaving (if it still
-        // exists — a closed/removed active tab clears state.activeTab first) and
-        // flush its draft so edits within the debounce window are not lost.
+        // Store the outgoing state and flush its pending draft.
         const outgoing = getActiveTab();
         if (outgoing && outgoing.path !== path) {
             outgoing.cmState = view.captureState();
@@ -155,11 +124,7 @@ window.PageEditor.createDocuments = function (options) {
         saveOpenTabs();
     }
 
-    // ----------------------------------------------------------------------------
-    // Close a tab. If it has unsaved changes, confirm first. Closing a tab is a
-    // deliberate action, so we throw the local draft away — drafts are only a
-    // safety net for accidental loss (browser/tab killed), not deliberate closes.
-    // ----------------------------------------------------------------------------
+    // Confirm closing a dirty tab, then discard its local draft.
     function closeTab(path) {
         const tab = findTab(path);
         if (!tab) {
@@ -172,12 +137,7 @@ window.PageEditor.createDocuments = function (options) {
         removeTab(path);
     }
 
-    // ----------------------------------------------------------------------------
-    // Remove a tab without prompting (used by closeTab after confirmation, and
-    // when the underlying file is deleted/renamed away). Activates the left
-    // neighbour if the active tab was removed, or shows the empty editor when no
-    // tabs remain.
-    // ----------------------------------------------------------------------------
+    // Remove a tab without prompting. Activate its left neighbor or show an empty editor.
     function removeTab(path) {
         const idx = indexOfTab(path);
         if (idx === -1) {
@@ -186,8 +146,7 @@ window.PageEditor.createDocuments = function (options) {
         const wasActive = state.activeTab === path;
         state.tabs.splice(idx, 1);
         if (wasActive) {
-            // Clear activeTab so activateTab does not try to stash into the
-            // tab we just removed.
+            // Clear activeTab before activating a neighbor of the removed tab.
             state.activeTab = null;
             if (state.tabs.length) {
                 activateTab(state.tabs[Math.max(0, idx - 1)].path);
@@ -200,9 +159,7 @@ window.PageEditor.createDocuments = function (options) {
         }
     }
 
-    // ----------------------------------------------------------------------------
     // Reset the editor to the "nothing open" state (no tabs left).
-    // ----------------------------------------------------------------------------
     function showEmptyEditor() {
         state.activeTab = null;
         view.setState(view.makeState(""));
@@ -214,10 +171,7 @@ window.PageEditor.createDocuments = function (options) {
         saveOpenTabs();
     }
 
-    // ----------------------------------------------------------------------------
-    // Re-point an open tab (and its stored draft) at a new path after a rename
-    // or move, preserving the active document.
-    // ----------------------------------------------------------------------------
+    // Rekey the tab and draft after a move or rename, preserving its document.
     function rekeyTab(fromPath, toPath) {
         const tab = findTab(fromPath);
         if (!tab) {
@@ -241,9 +195,7 @@ window.PageEditor.createDocuments = function (options) {
         saveOpenTabs();
     }
 
-    // ----------------------------------------------------------------------------
     // Render the tab strip from state.tabs, marking the active and dirty tabs.
-    // ----------------------------------------------------------------------------
     function renderTabs() {
         const strip = document.getElementById("tab-strip");
         if (!strip) {
@@ -267,10 +219,7 @@ window.PageEditor.createDocuments = function (options) {
         onTabsRendered();
     }
 
-    // ----------------------------------------------------------------------------
-    // Scroll the active tab into view within the strip (e.g. after switching to
-    // a tab that is currently scrolled off-screen).
-    // ----------------------------------------------------------------------------
+    // Scroll the active tab into view.
     function scrollActiveTabIntoView() {
         const strip = document.getElementById("tab-strip");
         if (!strip) {
@@ -282,10 +231,7 @@ window.PageEditor.createDocuments = function (options) {
         }
     }
 
-    // ----------------------------------------------------------------------------
-    // Create a tab for a path by fetching its server content, WITHOUT activating
-    // it. Used when restoring the saved set of open tabs on load.
-    // ----------------------------------------------------------------------------
+    // Fetch and build a tab without activating it.
     async function createTabFromServer(path) {
         if (findTab(path)) {
             return;
@@ -295,12 +241,8 @@ window.PageEditor.createDocuments = function (options) {
         renderTabs();
     }
 
-    // ----------------------------------------------------------------------------
-    // Save the current file's content to the server via the API. The server
-    // records the previous version in the version store before overwriting.
-    // Sends the tab's baseHash so the server can detect a mid-air collision; on a
-    // 409 conflict we hand off to the resolution dialog instead of clobbering.
-    // ----------------------------------------------------------------------------
+    // Read the live editor content for the active tab, or the stored content for another
+    // tab.
     function tabContent(tab) {
         return getActiveTab() === tab ? view.value : view.stateText(tab.cmState);
     }
@@ -353,11 +295,7 @@ window.PageEditor.createDocuments = function (options) {
         onSaved();
     }
 
-    // ----------------------------------------------------------------------------
-    // Save the given content for a tab against the server's current version: adopt
-    // the server hash as the new base so the save passes the conflict check, then
-    // save (the server records its prior version in history first).
-    // ----------------------------------------------------------------------------
+    // Adopt the conflict response's baseline and retry saving the resolved content.
     function saveResolved(tab, content, serverHash, serverContent) {
         activateTab(tab.path);
         view.value = content;
@@ -367,11 +305,7 @@ window.PageEditor.createDocuments = function (options) {
         saveCurrent().catch(handleError);
     }
 
-    // ----------------------------------------------------------------------------
-    // Persist the set of open tab paths and the active tab to localStorage so the
-    // whole working set is reopened on the next visit (surviving tab close and
-    // logout/login). The per-file draft store keeps the unsaved content itself.
-    // ----------------------------------------------------------------------------
+    // Persist open and active tab paths; unsaved content lives in per-file drafts.
     function saveOpenTabs() {
         try {
             const paths = state.tabs.map(function (t) { return t.path; });
@@ -384,9 +318,7 @@ window.PageEditor.createDocuments = function (options) {
         } catch (e) {}
     }
 
-    // ----------------------------------------------------------------------------
     // Read the saved open-tab paths and active path from localStorage.
-    // ----------------------------------------------------------------------------
     function readSavedTabs() {
         try {
             const raw = localStorage.getItem(config.storagePrefix + ".editor.openTabs");
@@ -401,11 +333,8 @@ window.PageEditor.createDocuments = function (options) {
         }
     }
 
-    // ----------------------------------------------------------------------------
-    // Reopen the saved set of tabs (filtered to files that still exist), then
-    // activate the saved active tab. A `?file=` URL param forces that file open
-    // and active. Falls back to a sensible default file when nothing is saved.
-    // ----------------------------------------------------------------------------
+    // Restore existing tabs and the active tab. ?file= takes priority; use a default if
+    // needed.
     async function restoreOpenTabs(urlFile) {
         const saved = readSavedTabs();
         let paths = saved.paths.filter(function (p) { return getFiles().indexOf(p) !== -1; });
@@ -438,19 +367,12 @@ window.PageEditor.createDocuments = function (options) {
         activateTab(activePath);
     }
 
-    // ----------------------------------------------------------------------------
-    // localStorage key for a per-file unsaved draft. Drafts are kept in the
-    // browser only (never sent to the server) so accidentally closing the tab
-    // does not lose edits; they are offered back when the file is reopened.
-    // ----------------------------------------------------------------------------
+    // Build the localStorage key for a draft, restored automatically when the file reopens.
     function draftKey(path) {
         return config.storagePrefix + ".editor.draft." + path;
     }
 
-    // ----------------------------------------------------------------------------
-    // Write a draft for a path immediately. The timestamp lets the restore prompt
-    // tell the user how recent the recovered draft is.
-    // ----------------------------------------------------------------------------
+    // Write a local draft with its save baseline and timestamp.
     function writeDraft(path, content) {
         const tab = findTab(path);
         try {
@@ -463,11 +385,7 @@ window.PageEditor.createDocuments = function (options) {
         } catch (e) {}
     }
 
-    // ----------------------------------------------------------------------------
-    // Persist the active tab's content as a local draft, debounced so we are not
-    // hitting localStorage on every keystroke. Only writes while there are
-    // genuine unsaved changes.
-    // ----------------------------------------------------------------------------
+    // Debounce local draft writes while the active tab is dirty.
     function scheduleDraftSave() {
         if (state.draftDebounceTimer) {
             clearTimeout(state.draftDebounceTimer);
@@ -481,20 +399,14 @@ window.PageEditor.createDocuments = function (options) {
         }, 500);
     }
 
-    // ----------------------------------------------------------------------------
-    // Immediately flush a dirty tab's current content to its draft, bypassing the
-    // debounce. Used when switching away from a tab or before the page unloads so
-    // the last few hundred ms of edits cannot be lost.
-    // ----------------------------------------------------------------------------
+    // Flush a dirty draft immediately before switching tabs or leaving the page.
     function flushDraft(tab, content) {
         if (tab && tab.dirty) {
             writeDraft(tab.path, content);
         }
     }
 
-    // ----------------------------------------------------------------------------
     // Read a stored draft for the given path, or null if none/invalid.
-    // ----------------------------------------------------------------------------
     function loadDraft(path) {
         try {
             const raw = localStorage.getItem(draftKey(path));
@@ -506,10 +418,7 @@ window.PageEditor.createDocuments = function (options) {
         }
     }
 
-    // ----------------------------------------------------------------------------
-    // Remove the stored draft for the given path (called once it is saved to
-    // the server or the user chooses to discard it).
-    // ----------------------------------------------------------------------------
+    // Remove a saved or discarded local draft.
     function clearDraft(path) {
         try {
             localStorage.removeItem(draftKey(path));

@@ -1,11 +1,8 @@
-// Navigation IIFE — handles mobile menu toggling, view switching, focus
-// trapping, theme persistence, tree expand/collapse, and desktop dropdowns.
+// Public navigation: mobile views, focus trap, themes, tree toggles, and dropdowns.
 (function() {
     'use strict';
 
-    // ===================================
     // State Management
-    // ===================================
 
     // Centralised mutable state for navigation behaviour
     const state = {
@@ -16,12 +13,9 @@
         lastFocusedElement: null
     };
 
-    // ===================================
     // DOM Elements
-    // ===================================
 
-    // Cached references to frequently-accessed DOM elements. Sidebar views
-    // are discovered dynamically from [data-menu-view] attributes.
+    // Cache navigation elements and discover sidebar views by data-menu-view.
     const elements = {
         hamburgerBtn: document.querySelector('.hamburger-btn'),
         mobileOverlay: document.querySelector('.mobile-overlay'),
@@ -42,13 +36,7 @@
         }
     });
 
-    // ===================================
-    // Mobile Menu Toggle
-    // ===================================
-    // ----------------------------------------------------------------------------
-    // Open the mobile menu panel: update ARIA states, add the body class, and
-    // trap keyboard focus inside the panel.
-    // ----------------------------------------------------------------------------
+    // Open the mobile panel, update ARIA state, and trap focus.
     function openMobileMenu() {
         state.mobileMenuOpen = true;
         state.lastFocusedElement = document.activeElement;
@@ -62,11 +50,7 @@
         trapFocus();
     }
 
-    // ----------------------------------------------------------------------------
-    // Close the mobile menu panel: restore ARIA states, remove the body class,
-    // return focus to the element that opened the menu, and reset the view
-    // after the close animation.
-    // ----------------------------------------------------------------------------
+    // Close the panel, restore focus and ARIA state, then reset the view after animation.
     function closeMobileMenu() {
         state.mobileMenuOpen = false;
 
@@ -88,9 +72,7 @@
         }, 300);
     }
 
-    // ----------------------------------------------------------------------------
     // Toggle the mobile menu between open and closed states.
-    // ----------------------------------------------------------------------------
     function toggleMobileMenu() {
         if (state.mobileMenuOpen) {
             closeMobileMenu();
@@ -99,13 +81,7 @@
         }
     }
 
-    // ===================================
-    // View Switching (Main Menu ↔ Sidebar Views)
-    // ===================================
-    // ----------------------------------------------------------------------------
-    // Switch the mobile panel between the "main" navigation view and any
-    // sidebar view by toggling ARIA hidden attributes.
-    // ----------------------------------------------------------------------------
+    // Switch between main and sidebar views using aria-hidden.
     function switchView(view) {
         state.currentView = view;
 
@@ -124,13 +100,7 @@
         updateFocusableElements();
     }
 
-    // ===================================
-    // Focus Management
-    // ===================================
-    // ----------------------------------------------------------------------------
-    // Refresh the list of focusable elements within the mobile panel,
-    // filtering out elements hidden by aria-hidden containers.
-    // ----------------------------------------------------------------------------
+    // Refresh focus targets, excluding aria-hidden containers.
     function updateFocusableElements() {
         const focusableSelectors = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
         state.focusableElements = Array.from(
@@ -142,10 +112,7 @@
         });
     }
 
-    // ----------------------------------------------------------------------------
-    // Keydown handler that wraps Tab focus around the first and last focusable
-    // elements inside the mobile panel (focus trap).
-    // ----------------------------------------------------------------------------
+    // Wrap Tab focus between the panel's first and last targets.
     function handleFocusTrap(e) {
         if (!state.mobileMenuOpen) {
             document.removeEventListener('keydown', handleFocusTrap);
@@ -172,10 +139,7 @@
         }
     }
 
-    // ----------------------------------------------------------------------------
-    // Activate the focus trap: move focus to the first focusable element and
-    // attach the keydown listener (removing any previous one to avoid stacking).
-    // ----------------------------------------------------------------------------
+    // Focus the first target and attach one keydown listener.
     function trapFocus() {
         if (!state.mobileMenuOpen || state.focusableElements.length === 0) return;
 
@@ -187,34 +151,23 @@
         document.addEventListener('keydown', handleFocusTrap);
     }
 
-    // ===================================
-    // Theme Toggle
-    // ===================================
-    // Read storage prefix from <meta> tag, fall back to 'litemd'
+    // Read the storage prefix from metadata; default to litemd.
     const STORAGE_PREFIX = (document.querySelector('meta[name="storage-prefix"]') || {}).content || 'litemd';
     const THEME_STORAGE_KEY = STORAGE_PREFIX + '-theme';
 
-    // ----------------------------------------------------------------------------
     // Read the theme cookie and return "light", "dark", or null.
-    // ----------------------------------------------------------------------------
     function readThemeCookie() {
         const match = document.cookie.match(new RegExp('(?:^|;\\s*)' + THEME_STORAGE_KEY + '=(light|dark)(?:;|$)'));
         return match ? match[1] : null;
     }
 
-    // ----------------------------------------------------------------------------
-    // Write the chosen theme into a cookie that lasts one year, so the server
-    // can apply it on first paint.
-    // ----------------------------------------------------------------------------
+    // Persist the theme in a one-year cookie for server-side rendering.
     function writeThemeCookie(theme) {
         const maxAge = 60 * 60 * 24 * 365; // 1 year
         document.cookie = `${THEME_STORAGE_KEY}=${theme}; path=/; max-age=${maxAge}`;
     }
 
-    // ----------------------------------------------------------------------------
-    // Retrieve the persisted theme preference from localStorage first, falling
-    // back to the cookie. Returns "light", "dark", or null.
-    // ----------------------------------------------------------------------------
+    // Read the theme from localStorage, falling back to the cookie.
     function getStoredTheme() {
         try {
             const stored = localStorage.getItem(THEME_STORAGE_KEY);
@@ -233,10 +186,7 @@
         return null;
     }
 
-    // ----------------------------------------------------------------------------
-    // Save the theme to both localStorage and a cookie for cross-request
-    // persistence.
-    // ----------------------------------------------------------------------------
+    // Save the theme in localStorage and a cookie.
     function persistTheme(theme) {
         try {
             localStorage.setItem(THEME_STORAGE_KEY, theme);
@@ -247,10 +197,7 @@
         writeThemeCookie(theme);
     }
 
-    // ----------------------------------------------------------------------------
-    // Apply the given theme by toggling the "theme-dark" body class and
-    // updating all theme-toggle button ARIA labels.
-    // ----------------------------------------------------------------------------
+    // Toggle theme-dark and update theme-button labels.
     function applyTheme(theme) {
         const isDark = theme === 'dark';
         elements.body.classList.toggle('theme-dark', isDark);
@@ -265,10 +212,7 @@
 
     const themeMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
 
-    // ----------------------------------------------------------------------------
-    // Determine the theme to use: stored preference wins, otherwise fall back
-    // to the OS-level prefers-color-scheme media query.
-    // ----------------------------------------------------------------------------
+    // Prefer the stored theme, then the OS color scheme.
     function getPreferredTheme() {
         const stored = getStoredTheme();
         if (stored) {
@@ -277,10 +221,7 @@
         return themeMediaQuery.matches ? 'dark' : 'light';
     }
 
-    // ----------------------------------------------------------------------------
-    // Initialise the theme system: apply the preferred theme, wire up toggle
-    // click handlers, and listen for OS-level colour-scheme changes.
-    // ----------------------------------------------------------------------------
+    // Apply the preferred theme and listen for toggle clicks and OS changes.
     function initTheme() {
         applyTheme(getPreferredTheme());
 
@@ -306,13 +247,7 @@
         }
     }
 
-    // ===================================
-    // Tree Navigation (Expand/Collapse)
-    // ===================================
-    // ----------------------------------------------------------------------------
-    // Set up expand/collapse behaviour for tree navigation toggles in both the
-    // mobile panel and the desktop sidebar.
-    // ----------------------------------------------------------------------------
+    // Bind tree toggles in the mobile panel and desktop sidebar.
     function initTreeNavigation() {
         // Handle tree toggles in both mobile panel and desktop sidebar
         const allTreeToggles = document.querySelectorAll('.tree-toggle, .tree-toggle-btn');
@@ -340,9 +275,7 @@
         }
     }
 
-    // ----------------------------------------------------------------------------
     // Toggle a tree item's expanded/collapsed state via its toggle button.
-    // ----------------------------------------------------------------------------
     function toggleTreeItem(toggleBtn) {
         const treeItem = toggleBtn.closest('.tree-item');
         const isExpanded = toggleBtn.getAttribute('aria-expanded') === 'true';
@@ -361,13 +294,7 @@
         }
     }
 
-    // ===================================
-    // Desktop Dropdown Menus
-    // ===================================
-    // ----------------------------------------------------------------------------
-    // Initialise desktop dropdown menus: toggle on click, close when clicking
-    // outside, and close all on Escape.
-    // ----------------------------------------------------------------------------
+    // Toggle desktop dropdowns; close them on outside click or Escape.
     function initDesktopDropdowns() {
         const dropdownToggles = document.querySelectorAll('.main-nav .dropdown-toggle');
 
@@ -408,14 +335,7 @@
         });
     }
 
-    // ===================================
-    // Event Listeners
-    // ===================================
-    // ----------------------------------------------------------------------------
-    // Bind global event listeners: hamburger button, overlay click, back
-    // button, course triggers, Escape key, window resize, and touch-move
-    // prevention while the menu is open.
-    // ----------------------------------------------------------------------------
+    // Bind menu controls, sidebar triggers, keyboard handling, resize, and touch scrolling.
     function initEventListeners() {
         // Hamburger button
         if (elements.hamburgerBtn) {
@@ -434,10 +354,7 @@
             });
         }
 
-        // Sidebar trigger buttons — each has a data-sidebar-key indicating which
-        // sidebar view to slide in, and a data-sidebar-url for navigation fallback.
-        // If the user is already on a page within this sidebar, show the submenu.
-        // Otherwise, navigate to the sidebar's URL first.
+        // Open the sidebar view when already in its section; otherwise follow its URL.
         if (elements.sidebarTriggers.length > 0) {
             elements.sidebarTriggers.forEach(trigger => {
                 trigger.addEventListener('click', function(e) {
@@ -486,13 +403,7 @@
         }, { passive: false });
     }
 
-    // ===================================
-    // Auto-expand Parent Menus
-    // ===================================
-    // ----------------------------------------------------------------------------
-    // Automatically expand all parent tree items that contain an active
-    // (current-page) link, so the user can see where they are in the tree.
-    // ----------------------------------------------------------------------------
+    // Expand ancestors of the active page.
     function autoExpandActiveParents() {
         // Find all active links in tree navigation
         const activeLinks = document.querySelectorAll('.tree-link.active');
@@ -524,17 +435,8 @@
         });
     }
 
-    // ===================================
-    // Auth Dropdown
-    // ===================================
-    // ===================================
-    // Initialization
-    // ===================================
-    // ----------------------------------------------------------------------------
-    // Main initialisation: set up theme, event listeners, tree toggles,
-    // dropdowns, auth dropdown, initial ARIA states, default view, and
-    // auto-expand active parents.
-    // ----------------------------------------------------------------------------
+    // Initialize theme, menu events, tree toggles, dropdowns, ARIA state, and the active
+    // view.
     function init() {
         initTheme();
         initEventListeners();

@@ -1,5 +1,4 @@
-// Files editor — thin wrapper around the shared media editor factory.
-// Configures it for generic file management (PDFs, documents, etc.).
+// Configure the shared media editor for files.
 (function () {
     "use strict";
 
@@ -19,9 +18,7 @@
             return EditorUtils.renderDocListItem(file, isSelected, isActive);
         },
 
-        // ----------------------------------------------------------------------------
         // Preview: download link for generic files.
-        // ----------------------------------------------------------------------------
         renderPreview: function (file, url, elements) {
             var html = '<div class="file-detail-preview">';
             html += '<p class="file-detail-name">' + escapeHtml(file.name) + '</p>';

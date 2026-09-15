@@ -1,5 +1,4 @@
-// Images editor — thin wrapper around the shared media editor factory.
-// Configures it for image management with thumbnail view support.
+// Configure the shared media editor for images and thumbnails.
 (function () {
     "use strict";
 
@@ -15,11 +14,7 @@
         showViewToggle: true,
         emptyMessage: "Select an image to preview",
 
-        // ----------------------------------------------------------------------------
-        // Renderer with thumbnail view (thumbs mode) and image-icon list fallback.
-        // Thumbs mode delegates to the shared thumbnail renderer; list mode uses
-        // a unique image icon SVG (not shared with files editor).
-        // ----------------------------------------------------------------------------
+        // Use shared thumbnails or an image-specific list icon.
         renderFileItem: function (file, isSelected, viewMode, isActive) {
             if (viewMode === "thumbs") {
                 return EditorUtils.renderThumbItem(file, isSelected, isActive, config.imagesBaseUrl);

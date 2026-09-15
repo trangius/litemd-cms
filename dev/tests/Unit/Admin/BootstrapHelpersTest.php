@@ -9,17 +9,12 @@ use PHPUnit\Framework\TestCase;
 // Load the admin bootstrap to make its functions available
 require_once dirname(__DIR__, 4) . '/admin/bootstrap.php';
 
-// ----------------------------------------------------------------------------
-// Tests for the standalone helper functions in admin/bootstrap.php:
-// path normalization, base path detection, and HTML URL rewriting.
-// ----------------------------------------------------------------------------
+// Tests for admin helpers: path validation, base paths, and URL rewriting.
 final class BootstrapHelpersTest extends TestCase
 {
     private array $savedServer = [];
 
-    // ----------------------------------------------------------------------------
     // Save $_SERVER state before each test so we can restore it after.
-    // ----------------------------------------------------------------------------
     protected function setUp(): void
     {
         $this->savedServer = $_SERVER;
@@ -30,9 +25,7 @@ final class BootstrapHelpersTest extends TestCase
         $_SERVER = $this->savedServer;
     }
 
-    // ========================================================================
     // editor_normalize_relative_md_path() tests
-    // ========================================================================
 
     public function test_normalize_valid_path(): void
     {
@@ -69,9 +62,7 @@ final class BootstrapHelpersTest extends TestCase
         $this->assertNull(editor_normalize_relative_md_path('../etc/passwd.md'));
     }
 
-    // ----------------------------------------------------------------------------
     // Paths with spaces or special characters should be rejected.
-    // ----------------------------------------------------------------------------
     public function test_normalize_rejects_unsafe_characters(): void
     {
         $this->assertNull(editor_normalize_relative_md_path('file name.md'));
@@ -103,9 +94,7 @@ final class BootstrapHelpersTest extends TestCase
         $this->assertSame('my-page_v2.md', editor_normalize_relative_md_path('my-page_v2.md'));
     }
 
-    // ========================================================================
     // editor_detect_base_path() tests
-    // ========================================================================
 
     public function test_detect_base_path_from_subdirectory(): void
     {
@@ -131,18 +120,14 @@ final class BootstrapHelpersTest extends TestCase
         $this->assertSame('', editor_detect_base_path());
     }
 
-    // ----------------------------------------------------------------------------
     // Nested subdirectories (e.g. /sites/cms/admin/) should work.
-    // ----------------------------------------------------------------------------
     public function test_detect_base_path_nested_subdirectory(): void
     {
         $_SERVER['SCRIPT_NAME'] = '/sites/cms/admin/api.php';
         $this->assertSame('/sites/cms', editor_detect_base_path());
     }
 
-    // ========================================================================
     // editor_apply_base_path_to_html() tests
-    // ========================================================================
 
     public function test_apply_base_path_rewrites_href(): void
     {
@@ -160,9 +145,7 @@ final class BootstrapHelpersTest extends TestCase
         $this->assertStringContainsString('src="/cms/images/photo.jpg"', $result);
     }
 
-    // ----------------------------------------------------------------------------
     // URLs already prefixed with the base path should not be double-prefixed.
-    // ----------------------------------------------------------------------------
     public function test_apply_base_path_skips_already_prefixed(): void
     {
         $html = '<a href="/cms/about">About</a>';
@@ -188,9 +171,7 @@ final class BootstrapHelpersTest extends TestCase
         $this->assertStringContainsString("href='/cms/about'", $result);
     }
 
-    // ----------------------------------------------------------------------------
     // Multiple attributes in the same HTML string should all be rewritten.
-    // ----------------------------------------------------------------------------
     public function test_apply_base_path_rewrites_multiple_attributes(): void
     {
         $html = '<a href="/about">About</a><img src="/logo.png"><a href="/contact">Contact</a>';
@@ -201,14 +182,9 @@ final class BootstrapHelpersTest extends TestCase
         $this->assertStringContainsString('href="/app/contact"', $result);
     }
 
-    // ========================================================================
     // editor_log() tests
-    // ========================================================================
 
-    // ----------------------------------------------------------------------------
-    // editor_log() should write a timestamped message to a log file in admin/logs/.
-    // Uses a unique marker to find the test entry without clearing existing logs.
-    // ----------------------------------------------------------------------------
+    // Find the timestamped test entry by a unique marker, preserving existing logs.
     public function test_editor_log_writes_timestamped_message(): void
     {
         $marker = 'TEST_' . uniqid();
@@ -226,10 +202,8 @@ final class BootstrapHelpersTest extends TestCase
         $this->assertStringContainsString($marker, $content);
     }
 
-    // ----------------------------------------------------------------------------
     // editor_log() appends entries, so the second message should appear after
     // the first in the same file.
-    // ----------------------------------------------------------------------------
     public function test_editor_log_appends_newest_entry(): void
     {
         $marker1 = 'FIRST_' . uniqid();
@@ -251,13 +225,9 @@ final class BootstrapHelpersTest extends TestCase
         $this->assertGreaterThan($firstPos, $secondPos);
     }
 
-    // ========================================================================
     // editor_log_tail() tests
-    // ========================================================================
 
-    // ----------------------------------------------------------------------------
     // editor_log_tail() should return recent lines from the log, newest first.
-    // ----------------------------------------------------------------------------
     public function test_editor_log_tail_returns_requested_lines(): void
     {
         $batch = uniqid();
@@ -277,9 +247,7 @@ final class BootstrapHelpersTest extends TestCase
         $this->assertStringContainsString("Entry{$batch}_5", $ours[0]);
     }
 
-    // ----------------------------------------------------------------------------
     // editor_log_tail() returns newest entries first.
-    // ----------------------------------------------------------------------------
     public function test_editor_log_tail_returns_newest_first(): void
     {
         $lines = editor_log_tail(2);
@@ -292,14 +260,10 @@ final class BootstrapHelpersTest extends TestCase
         }
     }
 
-    // ========================================================================
     // editor_list_media_dir() tests
-    // ========================================================================
 
-    // ----------------------------------------------------------------------------
     // editor_list_media_dir() should list files and folders under a media
     // subdirectory, optionally filtering by allowed extensions.
-    // ----------------------------------------------------------------------------
     public function test_list_media_dir_returns_files_and_folders(): void
     {
         $tmpDir = sys_get_temp_dir() . '/midl_test_media_' . uniqid();
@@ -323,10 +287,8 @@ final class BootstrapHelpersTest extends TestCase
         }
     }
 
-    // ----------------------------------------------------------------------------
     // When allowedExts is specified, only files with matching extensions
     // should be returned.
-    // ----------------------------------------------------------------------------
     public function test_list_media_dir_filters_by_extension(): void
     {
         $tmpDir = sys_get_temp_dir() . '/midl_test_media_ext_' . uniqid();
@@ -347,9 +309,7 @@ final class BootstrapHelpersTest extends TestCase
         }
     }
 
-    // ----------------------------------------------------------------------------
     // Files should be sorted alphabetically by path (case-insensitive).
-    // ----------------------------------------------------------------------------
     public function test_list_media_dir_sorts_files_alphabetically(): void
     {
         $tmpDir = sys_get_temp_dir() . '/midl_test_media_sort_' . uniqid();
@@ -369,9 +329,7 @@ final class BootstrapHelpersTest extends TestCase
         }
     }
 
-    // ----------------------------------------------------------------------------
     // When the media subdirectory does not exist, return empty arrays.
-    // ----------------------------------------------------------------------------
     public function test_list_media_dir_returns_empty_for_missing_dir(): void
     {
         $tmpDir = sys_get_temp_dir() . '/midl_test_media_missing_' . uniqid();
@@ -387,9 +345,7 @@ final class BootstrapHelpersTest extends TestCase
         }
     }
 
-    // ----------------------------------------------------------------------------
     // Each file entry should have path, name, size, and modified keys.
-    // ----------------------------------------------------------------------------
     public function test_list_media_dir_file_entry_structure(): void
     {
         $tmpDir = sys_get_temp_dir() . '/midl_test_media_struct_' . uniqid();
@@ -413,21 +369,12 @@ final class BootstrapHelpersTest extends TestCase
         }
     }
 
-    // ========================================================================
     // editor_delete_media_file() — path validation tests
-    // ========================================================================
 
-    // ----------------------------------------------------------------------------
-    // editor_delete_media_file() calls editor_error_response (which exits) for
-    // invalid paths. We cannot test the exit behavior directly, but we can verify
-    // the validation logic by checking that paths with ".." are rejected.
-    // The function checks strpos($path, '..') !== false before doing anything.
-    // We test this indirectly by checking the underlying validation conditions.
-    // ----------------------------------------------------------------------------
+    // Check the traversal predicate directly; this test does not call the delete operation.
     public function test_delete_media_rejects_directory_traversal_in_path(): void
     {
-        // The function uses strpos($path, '..') to detect traversal.
-        // Verify the condition that triggers the rejection.
+        // Verify '..' detection on unsafe and safe paths.
         $dangerousPath = '../../../etc/passwd';
         $this->assertTrue(strpos($dangerousPath, '..') !== false);
 
@@ -435,25 +382,16 @@ final class BootstrapHelpersTest extends TestCase
         $this->assertTrue(strpos($safeFile, '..') === false);
     }
 
-    // ----------------------------------------------------------------------------
-    // An empty path should be rejected by editor_delete_media_file().
-    // We verify the validation condition rather than calling the function
-    // (it would exit).
-    // ----------------------------------------------------------------------------
+    // Check the empty-path predicate without invoking deletion.
     public function test_delete_media_rejects_empty_path(): void
     {
         $emptyPath = '';
         $this->assertTrue($emptyPath === '' || strpos($emptyPath, '..') !== false);
     }
 
-    // ========================================================================
     // editor_update_media_references() tests
-    // ========================================================================
 
-    // ----------------------------------------------------------------------------
-    // editor_update_media_references() should find and replace old media paths
-    // with new ones in all .md files under the content directory.
-    // ----------------------------------------------------------------------------
+    // Rewrite moved media references across Markdown pages.
     public function test_update_media_references_rewrites_relative_paths(): void
     {
         $tmpDir = sys_get_temp_dir() . '/midl_test_update_refs_' . uniqid();
@@ -483,10 +421,8 @@ final class BootstrapHelpersTest extends TestCase
         }
     }
 
-    // ----------------------------------------------------------------------------
     // editor_update_media_references() should also rewrite absolute-style paths
     // that include the /content/ prefix.
-    // ----------------------------------------------------------------------------
     public function test_update_media_references_rewrites_absolute_paths(): void
     {
         $tmpDir = sys_get_temp_dir() . '/midl_test_update_abs_' . uniqid();
@@ -515,10 +451,8 @@ final class BootstrapHelpersTest extends TestCase
         }
     }
 
-    // ----------------------------------------------------------------------------
     // editor_update_media_references() should return an empty array when no
     // .md files contain the old path.
-    // ----------------------------------------------------------------------------
     public function test_update_media_references_returns_empty_when_no_match(): void
     {
         $tmpDir = sys_get_temp_dir() . '/midl_test_update_nomatch_' . uniqid();
@@ -540,10 +474,8 @@ final class BootstrapHelpersTest extends TestCase
         }
     }
 
-    // ----------------------------------------------------------------------------
     // editor_update_media_references() should update references across multiple
     // .md files in nested directories.
-    // ----------------------------------------------------------------------------
     public function test_update_media_references_across_multiple_files(): void
     {
         $tmpDir = sys_get_temp_dir() . '/midl_test_update_multi_' . uniqid();
@@ -573,11 +505,8 @@ final class BootstrapHelpersTest extends TestCase
         }
     }
 
-    // ========================================================================
-    // editor_folder_has_hidden_contents() tests — used by the page browser
-    // to flag folders that hold non-md or hidden files (typically plugin
-    // data) so the "Delete this folder" button stays hidden.
-    // ========================================================================
+    // Folders with non-Markdown files or hidden entries must hide the empty-folder delete
+    // button.
 
     public function test_folder_with_only_md_and_subdirs_is_not_hidden(): void
     {
@@ -634,9 +563,7 @@ final class BootstrapHelpersTest extends TestCase
         $this->assertFalse(editor_folder_has_hidden_contents('/nonexistent/path/here'));
     }
 
-    // ----------------------------------------------------------------------------
     // Helper to recursively remove a temporary directory.
-    // ----------------------------------------------------------------------------
     private function recursiveRemoveDir(string $dir): void
     {
         if (!is_dir($dir)) {

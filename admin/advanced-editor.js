@@ -6,10 +6,7 @@
     const Utils = window.EditorUtils;
     const config = window.EDITOR_CONFIG || {};
 
-    // -----------------------------------------------------------------------
-    // Sub-tab switching using the shared initTabSwitcher helper.
-    // Scroll arrows are wired via initScrollableNav on the .advanced-tabs nav.
-    // -----------------------------------------------------------------------
+    // Share tab switching and scroll arrows with the other admin views.
     var restoreTabs;
     function initTabs() {
         Utils.initScrollableNav(document.querySelector(".advanced-tabs"));
@@ -31,9 +28,7 @@
         });
     }
 
-    // -----------------------------------------------------------------------
     // State tracking for lazy-loading
-    // -----------------------------------------------------------------------
     const state = {
         settingsLoaded: false,
         themeInitialized: false,
@@ -41,13 +36,9 @@
         adminsLoaded: false,
     };
 
-    // ========================================================================
     // Settings tab
-    // ========================================================================
 
-    // -----------------------------------------------------------------------
     // Load current settings from the API and populate form fields.
-    // -----------------------------------------------------------------------
     function loadSettings() {
         Utils.apiGet({ action: "advanced-settings-get" })
             .then(function (data) {
@@ -77,9 +68,7 @@
             });
     }
 
-    // -----------------------------------------------------------------------
     // Save settings: gather form values and POST to API.
-    // -----------------------------------------------------------------------
     function saveSettings() {
         var settings = {};
         document.querySelectorAll("#settings-form [data-key]").forEach(function (input) {
@@ -108,13 +97,9 @@
             });
     }
 
-    // ========================================================================
     // Admins tab (superadmin only)
-    // ========================================================================
 
-    // -----------------------------------------------------------------------
     // Load the admin user list from the API and render the table rows.
-    // -----------------------------------------------------------------------
     function loadAdmins() {
         var tbody = document.getElementById("admins-tbody");
         if (!tbody) return;
@@ -130,11 +115,7 @@
             });
     }
 
-    // -----------------------------------------------------------------------
-    // Render the admins table body from the given admin list. Each row shows
-    // username, role, and action buttons (change password, delete). Superadmin
-    // users cannot be deleted.
-    // -----------------------------------------------------------------------
+    // Render admin accounts and actions; superadmins cannot be deleted.
     function renderAdminsTable(admins) {
         var tbody = document.getElementById("admins-tbody");
         if (!tbody) return;
@@ -181,9 +162,7 @@
         });
     }
 
-    // -----------------------------------------------------------------------
     // Add a new admin from the form fields, then reload the table.
-    // -----------------------------------------------------------------------
     function addAdmin() {
         var username = document.getElementById("admin-new-username").value.trim();
         var password = document.getElementById("admin-new-password").value;
@@ -217,9 +196,7 @@
             });
     }
 
-    // -----------------------------------------------------------------------
     // Delete an admin after confirmation, then reload the table.
-    // -----------------------------------------------------------------------
     function deleteAdmin(username) {
         if (!window.confirm('Delete admin "' + username + '"? This cannot be undone.')) {
             return;
@@ -237,10 +214,7 @@
             });
     }
 
-    // -----------------------------------------------------------------------
-    // Show an inline password input in the actions cell using the shared
-    // renderPasswordInput helper from EditorUtils.
-    // -----------------------------------------------------------------------
+    // Show the shared password control in the action cell.
     function changeAdminPassword(username, actionsCell) {
         Utils.renderPasswordInput(actionsCell, function (newPass, restoreUi) {
             Utils.apiPost("admins-update-password", {
@@ -257,13 +231,9 @@
         });
     }
 
-    // ========================================================================
     // Plugins tab
-    // ========================================================================
 
-    // -----------------------------------------------------------------------
     // Fetch the plugin list from the API and render the table rows.
-    // -----------------------------------------------------------------------
     function loadPlugins() {
         var tbody = document.getElementById("plugins-tbody");
         var emptyMsg = document.getElementById("plugins-empty");
@@ -363,10 +333,7 @@
             });
     }
 
-    // -----------------------------------------------------------------------
-    // Install a plugin. If it defines setup_fields, show a form modal first
-    // to collect user input before running setup().
-    // -----------------------------------------------------------------------
+    // Collect setup_fields if defined, then install the plugin.
     function installPlugin(slug, setupFields) {
         if (setupFields && setupFields.length > 0) {
             showSetupModal(slug, setupFields);
@@ -375,10 +342,7 @@
         doInstall(slug, {});
     }
 
-    // -----------------------------------------------------------------------
-    // Send the install API call with optional setup data.
-    // -----------------------------------------------------------------------
-    // Used for plugins without setup_fields (e.g. Gallery)
+    // Install with optional setup data.
     function doInstall(slug, setupData) {
         Utils.apiPost("plugin-install", { slug: slug, setup_data: setupData, csrf: config.csrfToken })
             .then(function (response) {
@@ -392,9 +356,7 @@
             });
     }
 
-    // -----------------------------------------------------------------------
     // Show a modal form for plugin setup fields, then install on confirm.
-    // -----------------------------------------------------------------------
     function showSetupModal(slug, fields) {
         var overlay = document.getElementById("plugin-setup-overlay");
         var nameEl = document.getElementById("plugin-setup-name");
@@ -479,9 +441,7 @@
         confirmBtn.addEventListener("click", handler);
     }
 
-    // -----------------------------------------------------------------------
     // Show the uninstall confirmation modal with the cleanup action list.
-    // -----------------------------------------------------------------------
     function showUninstallModal(slug, name) {
         var overlay = document.getElementById("plugin-modal-overlay");
         var nameEl = document.getElementById("plugin-modal-name");
@@ -524,9 +484,7 @@
             });
     }
 
-    // -----------------------------------------------------------------------
     // Run the actual uninstall, then reload the plugin list.
-    // -----------------------------------------------------------------------
     function executeUninstall(slug) {
         Utils.apiPost("plugin-uninstall-execute", { slug: slug, csrf: config.csrfToken })
             .then(function () {
@@ -535,9 +493,7 @@
             });
     }
 
-    // -----------------------------------------------------------------------
     // Wire up event listeners and load the default tab's data.
-    // -----------------------------------------------------------------------
     function init() {
         initTabs();
 

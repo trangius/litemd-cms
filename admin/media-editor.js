@@ -1,16 +1,7 @@
-// Shared media editor factory — creates a file/image browser with upload,
-// delete, rename, and preview. Both files-editor.js and images-editor.js
-// delegate to this factory with different configuration.
-//
-// Required options:
-//   mediaType     — "files" or "images" (plural, for IDs and list action)
-//   singular      — "file" or "image" (for API actions and messages)
-//   baseUrlKey    — EDITOR_CONFIG key for the base URL (e.g. "filesBaseUrl")
-//   fileAccept    — file input accept attribute (e.g. "*/*", "image/*")
-//   showViewToggle — whether to show list/thumb toggle
-//   emptyMessage  — placeholder text when nothing is selected
-//   renderPreview — function(file, url, elements) to render the detail/preview area
-//   renderFileItem — function(file, isSelected, viewMode, isActive) for browser items
+// Shared file/image editor with upload, delete, rename, and preview.
+// opts: mediaType (files/images), singular (file/image), baseUrlKey, fileAccept,
+// showViewToggle, emptyMessage, renderPreview(file, url, elements), renderFileItem(file,
+// isSelected, viewMode, isActive).
 
 window.initMediaEditor = function (opts) {
     "use strict";
@@ -34,9 +25,7 @@ window.initMediaEditor = function (opts) {
         infoPath: document.getElementById(mediaType + "-info-path"),
     };
 
-    // ----------------------------------------------------------------------------
     // Create the shared file browser with media-type-specific config.
-    // ----------------------------------------------------------------------------
     var browser = new FileBrowser({
         containerEl: document.getElementById(mediaType + "-browser-container"),
         rootLabel: mediaType,
@@ -85,9 +74,7 @@ window.initMediaEditor = function (opts) {
         },
     });
 
-    // ----------------------------------------------------------------------------
     // Load items from the API and update the browser.
-    // ----------------------------------------------------------------------------
     async function loadItems() {
         var response = await apiGet({ action: mediaType + "-list" });
         allItems = Array.isArray(response[mediaType]) ? response[mediaType] : [];
@@ -97,9 +84,7 @@ window.initMediaEditor = function (opts) {
         if (typeof loadLogTail === "function") loadLogTail();
     }
 
-    // ----------------------------------------------------------------------------
     // Show item info in the detail panel and render the preview.
-    // ----------------------------------------------------------------------------
     function showInfo(item, count) {
         elements.infoPanel.hidden = false;
         elements.infoName.textContent = (count && count > 1) ? count + " " + mediaType + " selected" : item.name;
@@ -122,10 +107,7 @@ window.initMediaEditor = function (opts) {
         elements.infoPanel.hidden = true;
     }
 
-    // ----------------------------------------------------------------------------
-    // Delete the selected files and folders using the shared
-    // media-delete-with-check flow.
-    // ----------------------------------------------------------------------------
+    // Delete selected media through the shared checks and confirmation.
     async function deleteSelected(paths, folders) {
         var deleted = await EditorUtils.deleteMediaWithCheck(mediaType, singular, paths, folders);
         if (deleted.files.length > 0 || deleted.folders.length > 0) {

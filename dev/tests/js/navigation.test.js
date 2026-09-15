@@ -1,28 +1,18 @@
-// ----------------------------------------------------------------------------
-// Unit tests for core/assets/js/navigation.js — the frontend IIFE handling mobile
-// menu toggle, theme persistence, tree navigation, and focus trapping.
-// ----------------------------------------------------------------------------
+// Test mobile navigation, themes, trees, and focus handling.
 
 const fs = require("fs");
 const path = require("path");
 
 const ASSETS_DIR = path.resolve(__dirname, "../../../core/assets/js");
 
-/**
- * Load navigation.js into the current jsdom context. Unlike admin scripts
- * loaded via loadScripts(), this lives in core/assets/js/ so we read it directly.
- */
+/** Load public navigation into jsdom from core/assets/js/. */
 function loadNavigation() {
     const code = fs.readFileSync(path.join(ASSETS_DIR, "navigation.js"), "utf-8");
     const indirectEval = eval;
     indirectEval(code);
 }
 
-// ----------------------------------------------------------------------------
-// Build a minimal DOM structure that the navigation IIFE queries at init time.
-// Includes hamburger button, mobile overlay, mobile panel, theme toggles,
-// tree navigation, and sidebar views.
-// ----------------------------------------------------------------------------
+// Build the controls, trees, and views used by navigation initialization.
 function buildNavigationDOM(options) {
     const opts = options || {};
     document.body.innerHTML = `
@@ -80,9 +70,7 @@ beforeEach(() => {
     }));
 });
 
-// ============================================================================
 // Mobile Menu Open / Close / Toggle
-// ============================================================================
 describe("Navigation: mobile menu toggle", () => {
     test("hamburger click opens the mobile menu", () => {
         buildNavigationDOM();
@@ -156,9 +144,7 @@ describe("Navigation: mobile menu toggle", () => {
     });
 });
 
-// ============================================================================
 // Theme: cookie read/write
-// ============================================================================
 describe("Navigation: theme cookie read/write", () => {
     test("defaults to light theme when no stored preference and system is light", () => {
         buildNavigationDOM();
@@ -216,9 +202,7 @@ describe("Navigation: theme cookie read/write", () => {
     });
 });
 
-// ============================================================================
 // Theme: toggle button click
-// ============================================================================
 describe("Navigation: theme toggle click", () => {
     test("clicking theme toggle switches from light to dark", () => {
         buildNavigationDOM();
@@ -293,9 +277,7 @@ describe("Navigation: theme toggle click", () => {
     });
 });
 
-// ============================================================================
 // Theme: preference priority (cookie > localStorage > system)
-// ============================================================================
 describe("Navigation: theme preference hierarchy", () => {
     test("localStorage beats cookie when both exist", () => {
         localStorage.setItem("test-theme", "light");
@@ -341,9 +323,7 @@ describe("Navigation: theme preference hierarchy", () => {
     });
 });
 
-// ============================================================================
 // Tree Navigation: expand/collapse
-// ============================================================================
 describe("Navigation: tree expand/collapse", () => {
     test("clicking tree-toggle-btn expands the parent item", () => {
         buildNavigationDOM({ treeItems: true });
@@ -377,9 +357,7 @@ describe("Navigation: tree expand/collapse", () => {
     });
 });
 
-// ============================================================================
 // Focus Trap for mobile menu
-// ============================================================================
 describe("Navigation: focus trap", () => {
     test("opening mobile menu moves focus to first focusable element", () => {
         buildNavigationDOM();
@@ -388,10 +366,8 @@ describe("Navigation: focus trap", () => {
         const hamburger = document.querySelector(".hamburger-btn");
         hamburger.click();
 
-        // The first focusable element inside the panel should be focused.
-        // In jsdom, offsetParent is null for all elements, so the focus trap
-        // may not find visible elements. We verify the trap is wired up by
-        // checking the menu opened correctly.
+        // jsdom has no layout for focus detection; this assertion checks only that the
+        // panel opened.
         expect(document.body.classList.contains("menu-open")).toBe(true);
     });
 
@@ -435,9 +411,7 @@ describe("Navigation: focus trap", () => {
     });
 });
 
-// ============================================================================
 // View Switching (main <-> sidebar)
-// ============================================================================
 describe("Navigation: view switching", () => {
     test("back button switches to main view", () => {
         buildNavigationDOM({ sidebarView: true, activeSidebar: "sidebar1" });
@@ -458,9 +432,7 @@ describe("Navigation: view switching", () => {
     });
 });
 
-// ============================================================================
 // Storage prefix from <meta> tag
-// ============================================================================
 describe("Navigation: storage prefix", () => {
     test("uses storage prefix from meta tag for theme key", () => {
         buildNavigationDOM({ storagePrefix: "mysite" });
@@ -492,9 +464,7 @@ describe("Navigation: storage prefix", () => {
     });
 });
 
-// ============================================================================
 // Auto-expand active parents
-// ============================================================================
 describe("Navigation: auto-expand active parents", () => {
     test("parent tree items containing an active link are expanded on init", () => {
         // Build DOM with an active child link inside a tree-parent

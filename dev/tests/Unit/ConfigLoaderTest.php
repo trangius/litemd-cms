@@ -7,16 +7,10 @@ namespace LiteMD\Tests\Unit;
 use LiteMD\ConfigLoader;
 use PHPUnit\Framework\TestCase;
 
-// ----------------------------------------------------------------------------
-// Tests for ConfigLoader: static loader with caching. Each test resets the
-// internal cache via reflection to ensure isolation.
-// ----------------------------------------------------------------------------
+// Test config loading and caching; reset the cache between tests.
 final class ConfigLoaderTest extends TestCase
 {
-    // ----------------------------------------------------------------------------
-    // Reset ConfigLoader's static $config cache before each test so tests don't
-    // leak state to each other.
-    // ----------------------------------------------------------------------------
+    // Reset the static cache to isolate tests.
     protected function setUp(): void
     {
         $ref = new \ReflectionClass(ConfigLoader::class);

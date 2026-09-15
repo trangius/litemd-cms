@@ -6,31 +6,14 @@ namespace LiteMD;
 
 require_once __DIR__ . '/Content.php';
 
-// ----------------------------------------------------------------------------
-// Theme overlay resolver. Lets downstream sites shadow any partial from the
-// core includes/ directory by dropping a same-named file under custom/includes/.
-// The resolver checks the overlay first and falls back to core, so the core
-// repo never has to be edited and `git pull` upgrades stay painless.
-//
-// Also tracks the active named theme (a folder under themes/<name>/).
-// When a theme is active, its custom.css provides all color/font tokens as
-// CSS variables. The admin can override them via design-overrides.css.
-//
-// This class only handles the public-site includes/ directory. The admin area
-// has its own admin/includes/ directory which is not part of this overlay.
-// ----------------------------------------------------------------------------
+// Resolve public partials through custom, active theme, then core. Load theme CSS tokens
+// and design overrides. Admin layouts are separate.
 final class Theme
 {
-    // The name of the currently active theme folder under themes/, or
-    // null when no theme is selected. Set once at front controller startup.
+    // Active folder under themes/, or null.
     private static ?string $activeTheme = null;
 
-    // ----------------------------------------------------------------------------
-    // True when a theme name is safe to use as a folder name under themes/ —
-    // non-empty and free of path traversal characters. The single source of
-    // truth for theme-name safety, used by this class, the admin API, and the
-    // front controller's theme preview.
-    // ----------------------------------------------------------------------------
+    // Reject empty names, path separators, and '..'.
     public static function isSafeName(string $name): bool
     {
         return $name !== ''
@@ -39,12 +22,7 @@ final class Theme
             && strpos($name, '\\') === false;
     }
 
-    // ----------------------------------------------------------------------------
-    // Set the active theme name from config. Validates the name to make sure
-    // it cannot escape themes/ via traversal characters. Passing null,
-    // an empty string, or an unsafe name silently clears the active theme so
-    // the page still renders with no theme rather than crashing.
-    // ----------------------------------------------------------------------------
+    // Set the active theme; clear it for null or unsafe names.
     public static function setActive(?string $name): void
     {
         if ($name === null || !self::isSafeName($name)) {
@@ -54,35 +32,21 @@ final class Theme
         self::$activeTheme = $name;
     }
 
-    // ----------------------------------------------------------------------------
     // Return the active theme name, or null if none is set.
-    // ----------------------------------------------------------------------------
     public static function getActive(): ?string
     {
         return self::$activeTheme;
     }
 
-    // ----------------------------------------------------------------------------
-    // Set the active theme from the site config, falling back to 'papyrus' when
-    // the config value is missing or not a string. Call once at startup instead
-    // of repeating the ConfigLoader::get + type-check pattern everywhere.
-    // ----------------------------------------------------------------------------
+    // Read the theme from config; use papyrus if missing or not a string.
     public static function initFromConfig(): void
     {
         $theme = ConfigLoader::get('theme');
         self::setActive(is_string($theme) ? (string) $theme : 'papyrus');
     }
 
-    // ----------------------------------------------------------------------------
-    // Collect the CSS hrefs that theme, site, and design overrides provide.
-    // Returns an ordered array of URL strings suitable for <link> tags or the
-    // editor preview iframe. Both the site's index.php and admin/index.php
-    // call this instead of duplicating the same file-existence checks.
-    //
-    //   $urlPrefix: URL prefix (typically the base path, e.g. "/cms")
-    //   $cacheBust: append a cache-busting query string to design-overrides.css
-    //               (needed for end-user pages, not for admin preview iframes)
-    // ----------------------------------------------------------------------------
+    // Collect theme, site, content, and design CSS URLs in order. cacheBust adds a fresh
+    // query suffix to every URL.
     public static function collectCssHrefs(string $urlPrefix, bool $cacheBust = false): array
     {
         $root = dirname(__DIR__);
@@ -100,16 +64,14 @@ final class Theme
             $hrefs[] = $urlPrefix . '/custom/assets/css/custom.css' . $suffix;
         }
 
-        // Content-level custom.css (legacy location). Resolved per context:
-        // the live site links the published copy (served statically), the
-        // admin links the staged copy through the session-checked passthrough.
+        // Link staged CSS through the admin passthrough; link published CSS directly.
         if (is_file(Content::current() . '/custom.css')) {
             $hrefs[] = Content::isStaging()
                 ? $urlPrefix . '/admin/staging/custom.css' . $suffix
                 : $urlPrefix . '/content/public/custom.css' . $suffix;
         }
 
-        // Design overrides — loads last so it wins over everything
+        // Load design overrides last for equal-specificity rules.
         $designPath = self::designPath();
         if (is_file($designPath)) {
             if ($activeTheme !== null) {
@@ -122,12 +84,8 @@ final class Theme
         return $hrefs;
     }
 
-    // ----------------------------------------------------------------------------
-    // Scan themes/ and return an array of all installed themes. Each
-    // entry contains the theme's folder name and its design tokens (from
-    // theme.php). Themes whose theme.php is missing or invalid get an empty
-    // tokens array — they are still listed as installed.
-    // ----------------------------------------------------------------------------
+    // List theme folders with descriptions from theme.php and light/dark tokens from
+    // custom.css.
     public static function listAll(): array
     {
         $dir = dirname(__DIR__) . '/themes';
@@ -141,7 +99,7 @@ final class Theme
 
         $themes = [];
         foreach ($entries as $entry) {
-            // Skip dot-dirs and anything with traversal characters
+            // Skip '.' and unsafe names.
             if ($entry === '.' || !self::isSafeName($entry)) {
                 continue;
             }
@@ -177,11 +135,7 @@ final class Theme
         return $themes;
     }
 
-    // ----------------------------------------------------------------------------
-    // Load and return the active theme's light mode tokens by parsing the
-    // :root { } block from its custom.css. Returns an empty array if no
-    // theme is active or the CSS file is missing.
-    // ----------------------------------------------------------------------------
+    // Read the active theme's :root tokens from custom.css; return [] if unavailable.
     public static function tokens(): array
     {
         if (self::$activeTheme === null) {
@@ -191,13 +145,8 @@ final class Theme
         return self::extractCssVarBlock(self::readFile($file), ':root');
     }
 
-    // ----------------------------------------------------------------------------
-    // Single source of truth for all font options shown in the Design tab.
-    // Each entry has: label (display name), value (CSS font-family), and an
-    // optional google key (Google Fonts API query param). System stacks have
-    // no google key. The admin API sends this list to JS so there is no
-    // duplicated font list on the client side.
-    // ----------------------------------------------------------------------------
+    // Design font options: label, CSS value, and optional Google Fonts query. Shared with
+    // admin JS through the API.
     private static array $FONT_OPTIONS = [
         // System stacks
         ['label' => 'System Sans-Serif', 'value' => '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif'],
@@ -241,7 +190,7 @@ final class Theme
         ['label' => 'Source Code Pro',   'value' => '"Source Code Pro", monospace',   'google' => 'family=Source+Code+Pro:wght@400;700'],
     ];
 
-    // CSS variable name → token key mapping (reverse of the themeMap in index.php)
+    // CSS variable names mapped to token keys.
     private static array $CSS_TO_TOKEN = [
         '--primary-base'   => 'primary_base',
         '--primary-dark'   => 'primary_dark',
@@ -271,10 +220,8 @@ final class Theme
         'border_radius'  => '--border-radius',
     ];
 
-    // ----------------------------------------------------------------------------
-    // Return the absolute path to design-overrides.css for the active theme.
-    // Falls back to custom/design-overrides.css when no theme is active.
-    // ----------------------------------------------------------------------------
+    // Use the active theme's design-overrides.css, or custom/design-overrides.css without a
+    // theme.
     public static function designPath(): string
     {
         $root = dirname(__DIR__);
@@ -284,29 +231,19 @@ final class Theme
         return $root . '/custom/design-overrides.css';
     }
 
-    // ----------------------------------------------------------------------------
-    // Read light mode overrides from the :root { } block in design-overrides.css.
-    // Returns a token-keyed array (e.g. ['primary_base' => '#xxx']).
-    // ----------------------------------------------------------------------------
+    // Read :root overrides as token keys and values.
     public static function designOverrides(): array
     {
         return self::extractCssVarBlock(self::readFile(self::designPath()), ':root');
     }
 
-    // ----------------------------------------------------------------------------
-    // Read dark mode overrides from the body.theme-dark { } block in
-    // design-overrides.css. Returns a token-keyed array.
-    // ----------------------------------------------------------------------------
+    // Read body.theme-dark overrides as token keys and values.
     public static function darkDesignOverrides(): array
     {
         return self::extractCssVarBlock(self::readFile(self::designPath()), 'body.theme-dark');
     }
 
-    // ----------------------------------------------------------------------------
-    // Read dark mode defaults from the active theme's custom.css. Parses the
-    // body.theme-dark { } block for CSS variable declarations. Returns an
-    // empty array if the theme has no custom.css or no dark block.
-    // ----------------------------------------------------------------------------
+    // Read body.theme-dark tokens from the theme's custom.css; return [] if absent.
     public static function darkDefaults(): array
     {
         if (self::$activeTheme === null) {
@@ -316,10 +253,7 @@ final class Theme
         return self::extractCssVarBlock(self::readFile($file), 'body.theme-dark');
     }
 
-    // ----------------------------------------------------------------------------
-    // Check whether the preview iframe should use dark mode. True when the site
-    // config has preview_dark_mode enabled AND the active theme supports dark.
-    // ----------------------------------------------------------------------------
+    // Use dark previews only when configured and dark tokens or overrides exist.
     public static function isPreviewDarkMode(): bool
     {
         $siteConfig = \LiteMD\ConfigLoader::load();
@@ -328,10 +262,7 @@ final class Theme
         return $wantsDark && $themeHasDark;
     }
 
-    // ----------------------------------------------------------------------------
-    // Generate the CSS content for design-overrides.css from light and dark
-    // override arrays. Only includes tokens that have values.
-    // ----------------------------------------------------------------------------
+    // Build override CSS from nonempty known light and dark tokens.
     public static function buildOverrideCss(array $light, array $dark): string
     {
         $lines = ["/* Auto-generated by the admin editor. Do not edit this file.",
@@ -366,11 +297,7 @@ final class Theme
         return implode("\n", $lines) . "\n";
     }
 
-    // ----------------------------------------------------------------------------
-    // Extract CSS custom property declarations from a specific selector block
-    // in a CSS string. Returns a token-keyed array. Only extracts known
-    // variables (from $CSS_TO_TOKEN) to avoid picking up unrelated properties.
-    // ----------------------------------------------------------------------------
+    // Extract known CSS variables from a selector block, keyed by token name.
     private static function extractCssVarBlock(string $css, string $selector): array
     {
         if ($css === '') {
@@ -383,8 +310,7 @@ final class Theme
             return [];
         }
 
-        // Strip CSS comments so inline comments like /* hover variant */ don't
-        // get captured as part of the value
+        // Strip comments from CSS values.
         $block = preg_replace('#/\*.*?\*/#s', '', $match[1]);
         $result = [];
 
@@ -402,9 +328,7 @@ final class Theme
         return $result;
     }
 
-    // ----------------------------------------------------------------------------
     // Read a file and return its contents, or empty string if missing/unreadable.
-    // ----------------------------------------------------------------------------
     private static function readFile(string $path): string
     {
         if (!is_file($path)) {
@@ -414,11 +338,7 @@ final class Theme
         return $raw !== false ? $raw : '';
     }
 
-    // ----------------------------------------------------------------------------
-    // Check whether a CSS font-family value contains a known Google Font name.
-    // Returns the family=... query string for the Google Fonts CSS API if found,
-    // or null for system font stacks that don't need loading.
-    // ----------------------------------------------------------------------------
+    // Return the matching Google Fonts family query, or null for an unknown/system font.
     public static function googleFontUrl(string $fontValue): ?string
     {
         foreach (self::$FONT_OPTIONS as $opt) {
@@ -429,10 +349,7 @@ final class Theme
         return null;
     }
 
-    // ----------------------------------------------------------------------------
-    // Return the Google Fonts name→query map for the admin JS to load font
-    // preview stylesheets on the fly. Derived from $FONT_OPTIONS.
-    // ----------------------------------------------------------------------------
+    // Map Google Font names to queries for admin previews.
     public static function googleFontList(): array
     {
         $map = [];
@@ -444,20 +361,13 @@ final class Theme
         return $map;
     }
 
-    // ----------------------------------------------------------------------------
-    // Return the full font options list for the admin Design tab. The JS uses
-    // this to build font dropdowns instead of maintaining its own copy.
-    // ----------------------------------------------------------------------------
+    // Return font options for the admin Design controls.
     public static function fontOptions(): array
     {
         return self::$FONT_OPTIONS;
     }
 
-    // ----------------------------------------------------------------------------
-    // Include a partial by name. Looks in custom/includes/ first, falls back to
-    // the core includes/ directory. Throws if neither file exists, since this
-    // is the strict variant used for required core partials (header, sidebar).
-    // ----------------------------------------------------------------------------
+    // Include the first matching custom, theme, or core partial. Throw if missing.
     public static function include(string $name): void
     {
         $resolved = self::resolve($name);
@@ -467,12 +377,8 @@ final class Theme
         self::requireWithGlobals($resolved);
     }
 
-    // ----------------------------------------------------------------------------
-    // Same as include(), but silently returns if the partial does not exist in
-    // either location. Kept for backward compatibility; new code should prefer
-    // includeStack() for injection slots so both theme- and site-level files
-    // can fire.
-    // ----------------------------------------------------------------------------
+    // Include the first matching partial, if present. Use includeStack() to run both theme
+    // and site injection files.
     public static function includeOptional(string $name): void
     {
         $resolved = self::resolve($name);
@@ -481,14 +387,7 @@ final class Theme
         }
     }
 
-    // ----------------------------------------------------------------------------
-    // Run an injection slot at every layer that defines it. Unlike include(),
-    // this is additive: the active theme's version runs first (if any), then
-    // the site-level version (if any). Used by head-extra.php and body-end.php
-    // so a theme can preload a webfont AND a site can fire its analytics on
-    // the same page without one stomping on the other. No-op when neither
-    // file exists. Theme runs first so site code can override theme behavior.
-    // ----------------------------------------------------------------------------
+    // Run the theme injection file, then the site file, when present.
     public static function includeStack(string $name): void
     {
         self::validateName($name);
@@ -504,32 +403,15 @@ final class Theme
         }
     }
 
-    // ----------------------------------------------------------------------------
-    // Require a partial in a scope that mirrors index.php's top-level scope.
-    // Because index.php is the front controller and runs at the global scope,
-    // all of its local variables ($basePath, $mainMenu, $isLoggedIn, etc.) are
-    // available in $GLOBALS. We extract them here so the included partial sees
-    // exactly the same variables it would have seen via a plain `include` from
-    // index.php — preserving the original "templates inherit caller scope"
-    // behavior even though the require now happens inside a static method.
-    // ----------------------------------------------------------------------------
+    // Expose front-controller globals to the included partial.
     private static function requireWithGlobals(string $path): void
     {
-        // EXTR_SKIP: never overwrite a name that already exists in this scope
-        // (notably $path itself, which the partial must not be able to clobber)
+        // Keep local variables, especially $path, when importing globals.
         extract($GLOBALS, EXTR_SKIP);
         require $path;
     }
 
-    // ----------------------------------------------------------------------------
-    // Resolve a partial name to an absolute path. Checks three locations in
-    // order, returning the first one that exists:
-    //   1. custom/includes/<name>                       — site override (wins)
-    //   2. themes/<active>/includes/<name>              — active theme override
-    //   3. includes/<name>                              — core fallback
-    // Site overrides win over theme overrides so a downstream site can patch
-    // a single partial without forking the whole theme it has selected.
-    // ----------------------------------------------------------------------------
+    // Resolve the first match: custom/includes/, themes/<active>/includes/, core/includes/.
     private static function resolve(string $name): ?string
     {
         self::validateName($name);
@@ -538,11 +420,7 @@ final class Theme
             ?? self::corePath($name);
     }
 
-    // ----------------------------------------------------------------------------
-    // Reject any name containing path separators or parent-directory segments
-    // as a defense against path traversal even though only core code calls
-    // through this class. Throws on any unsafe input.
-    // ----------------------------------------------------------------------------
+    // Reject empty names, path separators, and '..'.
     private static function validateName(string $name): void
     {
         if (!self::isSafeName($name)) {
@@ -550,20 +428,14 @@ final class Theme
         }
     }
 
-    // ----------------------------------------------------------------------------
-    // Return the absolute path to a partial under custom/includes/ if the file
-    // exists, else null. Site-level overrides have the highest precedence.
-    // ----------------------------------------------------------------------------
+    // Return an existing custom/includes/ partial path, or null.
     private static function sitePath(string $name): ?string
     {
         $path = dirname(__DIR__) . '/custom/includes/' . $name;
         return is_file($path) ? $path : null;
     }
 
-    // ----------------------------------------------------------------------------
-    // Return the absolute path to a partial under the active theme's
-    // includes/ directory if a theme is active and the file exists, else null.
-    // ----------------------------------------------------------------------------
+    // Return an existing active-theme partial path, or null.
     private static function themePath(string $name): ?string
     {
         if (self::$activeTheme === null) {
@@ -573,10 +445,7 @@ final class Theme
         return is_file($path) ? $path : null;
     }
 
-    // ----------------------------------------------------------------------------
-    // Return the absolute path to the core includes/<name> if it exists, else
-    // null. This is the last-resort fallback when no override is defined.
-    // ----------------------------------------------------------------------------
+    // Return an existing core/includes/ partial path, or null.
     private static function corePath(string $name): ?string
     {
         $path = __DIR__ . '/includes/' . $name;

@@ -75,8 +75,8 @@
                     progress = null;
                     break;
                 }
-                // Stay below MailerLite's 120 requests/minute limit for this scan.
-                // Other traffic can still cause a 429; in that case stop and allow retry.
+                // Space requests by 600 ms; stop on rate limiting so the scan can be
+                // retried.
                 if (!paused) await new Promise(resolve => setTimeout(resolve, 600));
             }
             if (paused && progress) status.textContent = "Sync paused. " + summary();

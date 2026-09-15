@@ -1,18 +1,6 @@
 <?php
-// ----------------------------------------------------------------------------
-// Admin login form.
-//
-// GET  → render the form.
-// POST → verify username + password against admins.htpasswd, store the user
-//        in the session on success, then redirect to ?next= (validated) or
-//        the admin home /admin/.
-//
-// CSRF protection is intentionally not used on this form: a CSRF token only
-// matters once a user is already authenticated, and submitting a victim's
-// credentials gains an attacker nothing. The form does protect against
-// session fixation by regenerating the session ID on successful login, and
-// against open redirects by validating the ?next= parameter.
-// ----------------------------------------------------------------------------
+// Render the admin login form. On valid credentials, rotate the session ID and redirect to
+// a validated ?next= path or the admin home.
 
 declare(strict_types=1);
 
@@ -23,11 +11,7 @@ editor_start_session();
 $basePath = editor_detect_base_path();
 $adminHome = ($basePath === '' ? '' : $basePath) . '/admin/';
 
-// ----------------------------------------------------------------------------
-// Validate a ?next= redirect target. Only same-origin absolute paths are
-// allowed — anything else falls back to the admin home. Protocol-relative
-// URLs (//evil.com) and full URLs (http://...) are explicitly rejected.
-// ----------------------------------------------------------------------------
+// Accept local absolute redirect paths; fall back to the admin home for other targets.
 $sanitizeNext = static function (?string $next) use ($adminHome): string {
     if (!is_string($next) || $next === '') return $adminHome;
     if (strlen($next) > 500) return $adminHome;
@@ -49,12 +33,7 @@ $configured = !empty($admins);
 $error = null;
 $submittedUser = '';
 
-// ----------------------------------------------------------------------------
-// Handle a sign-in attempt. Walks the admin list once and password_verify()s
-// each entry that matches the submitted username. Successful matches store a
-// minimal user record in the session and rotate the session ID to defeat
-// session fixation attacks.
-// ----------------------------------------------------------------------------
+// Verify credentials, store the admin session, and rotate its ID.
 if ($configured && strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $submittedUser = trim((string) ($_POST['username'] ?? ''));
     $submittedPass = (string) ($_POST['password'] ?? '');
@@ -81,9 +60,7 @@ if ($configured && strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         exit;
     }
 
-    // Log the failed attempt and add a small delay to slow brute-force probing.
-    // 0.5s is enough to make password spraying impractical without annoying real
-    // users who fat-fingered their password.
+    // Log failed logins and delay the response by 0.5 seconds.
     editor_log('Failed login attempt for: ' . $submittedUser);
     usleep(500000);
     $error = 'Invalid username or password.';
@@ -92,8 +69,7 @@ if ($configured && strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 $nextValue = (string) ($_POST['next'] ?? $_GET['next'] ?? '');
 $siteName = \LiteMD\ConfigLoader::get('admin_title', 'LiteMD');
 
-// No browser cache for the login page — failed-attempt state shouldn't survive
-// a back-button press, and a stale form on a logged-in user is just confusing.
+// Prevent caching login state.
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 ?>
 <!DOCTYPE html>

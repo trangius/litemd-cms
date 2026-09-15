@@ -5,7 +5,7 @@
 
     # Editor endpoints
     RewriteRule ^admin/login/?$ admin/login.php [L,QSA]
-    # /admin/editor is a legacy alias for the admin home; the editor lives at /admin/ now
+    # Legacy alias for the admin home.
     RewriteRule ^admin/editor/?$ admin/index.php [L,QSA]
     RewriteRule ^admin/menus/?$ admin/menus-editor.php [L,QSA]
     RewriteRule ^admin/help/?$ admin/help.php [L,QSA]
@@ -25,35 +25,28 @@
     RewriteCond %{THE_REQUEST} \s/+([^\s]+)\.html[?\s] [NC]
     RewriteRule ^ /%1 [R=301,L]
 
-    # Block executable extensions in upload directories — defence in depth.
-    # Uploads are validated by extension whitelist in admin/api.php, but this
-    # ensures that even a misvalidated upload cannot run on the server.
-    # Matches the public /files/ /images/ aliases and the underlying
-    # content/public/ and content/staging/ paths (plus the legacy content/ form).
+    # Block executable file types in media URLs and storage paths.
     RewriteRule ^(content/((public|staging)/)?)?(files|images)/.*\.(php|phtml|phar|pht|php[3-8]|cgi|pl|py|sh|exe|html?)$ - [F,NC]
 
-    # Staged media and CSS for logged-in admins: routed through a PHP
-    # passthrough that checks the admin session, so drafts never leak.
-    # The content/... form covers legacy absolute references in old pages.
+    # Require an admin session for staged media and CSS, including legacy URLs.
     RewriteRule ^admin/staging/((images|files)/.+)$ admin/staging-media.php?p=$1 [L,QSA]
     RewriteRule ^admin/staging/content/((images|files)/.+)$ admin/staging-media.php?p=$1 [L,QSA]
     RewriteRule ^admin/staging/custom\.css$ admin/staging-media.php?p=custom.css [L,QSA]
 
-    # The staging tree is never served directly — only through the passthrough
+    # Block direct staging access.
     RewriteRule ^content/staging/ - [F]
 
     # Map images/ and files/ to the published snapshot
     RewriteRule ^images/(.*)$ content/public/images/$1 [L]
     RewriteRule ^files/(.*)$ content/public/files/$1 [L]
 
-    # Legacy absolute references (/content/images/...) in old page content
-    # also resolve to the published snapshot
+    # Resolve legacy /content/images/ and /content/files/ URLs to public media.
     RewriteRule ^content/(images|files)/(.*)$ content/public/$1/$2 [L]
 
-    # Block hidden files and directories — covers .htaccess, .history/, .sessions/, .DS_Store, .git/, etc.
+    # Block dotted files and directories.
     RewriteRule (^|/)\. - [F]
 
-    # Block source files — markdown and menus must go through the front controller, never served raw
+    # Block raw Markdown and menu files.
     RewriteRule \.(md|menu)$ - [F]
 
     # Protect legacy debug logs left by earlier plugin versions.
@@ -62,9 +55,7 @@
     # Block admin internals — bcrypt password hashes, log files
     RewriteRule ^admin/(admins\.htpasswd|logs/) - [F]
 
-    # Content is private by default. Only published media and site CSS may be
-    # served as files; pages and plugin data are read through PHP. This also
-    # protects legacy plugin data while it awaits migration to _plugins/.
+    # Allow direct content access only to published media and custom.css.
     RewriteRule ^content(/(?!public/(images/|files/|custom\.css$)).*)?$ - [F,NC]
 
     # Serve existing files and directories directly

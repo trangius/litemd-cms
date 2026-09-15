@@ -2,15 +2,8 @@
 
 declare(strict_types=1);
 
-// ----------------------------------------------------------------------------
-// Staged media passthrough. Serves files from content/staging/ to logged-in
-// admins only — the staging tree is blocked from direct web access so drafts
-// never leak, and static rules can't check a PHP session, so media goes
-// through this checkpoint instead. Reached via the .htaccess rewrite
-//   /admin/staging/(images|files)/...  and  /admin/staging/custom.css
-// which set ?p=<relative path>. Used by the admin media browsers and the
-// editor preview; traffic is one logged-in admin, so readfile() is plenty.
-// ----------------------------------------------------------------------------
+// Serve staged media and custom.css to authenticated admins. Rewrite rules pass the
+// staging-relative path as ?p=.
 
 require_once __DIR__ . '/bootstrap.php';
 
@@ -31,8 +24,7 @@ if (!$allowed || strpos($requested, '..') !== false) {
     exit;
 }
 
-// Resolve and contain the path inside the staging tree (realpath collapses
-// any traversal or symlink escape that survived the string checks)
+// Resolve the path and reject traversal or symlink escapes from staging.
 $stagingDir = realpath(\LiteMD\Content::stagingDir());
 $file = $stagingDir !== false ? realpath($stagingDir . '/' . $requested) : false;
 if ($stagingDir === false || $file === false || !is_file($file)
@@ -53,8 +45,7 @@ $mimeTypes = [
 $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
 $mime = $mimeTypes[$ext] ?? 'application/octet-stream';
 
-// Cheap caching for media browser thumbnails: ETag from size + mtime,
-// private because the content is staged (admin-only)
+// Use a private ETag based on size and mtime for staged media.
 $etag = '"' . filesize($file) . '-' . filemtime($file) . '"';
 header('Cache-Control: private, max-age=0, must-revalidate');
 header('ETag: ' . $etag);

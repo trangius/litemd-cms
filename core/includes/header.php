@@ -4,8 +4,7 @@ declare(strict_types=1);
 use LiteMD\ConfigLoader;
 use LiteMD\MenuRenderer;
 
-// Guard against undefined variables when this partial is included outside
-// the normal front controller flow; provide safe defaults
+// Default missing template variables.
 $mainMenu = $mainMenu ?? [];
 $siteName = $siteName ?? ConfigLoader::get('site_name', 'LiteMD');
 ?>
@@ -30,7 +29,7 @@ $siteName = $siteName ?? ConfigLoader::get('site_name', 'LiteMD');
             <!-- User account button (rendered by the Users plugin via slot) -->
 <?php \LiteMD\Plugin::renderSlot('user-menu', ['isLoggedIn' => $isLoggedIn ?? false, 'currentUser' => $currentUser ?? null]); ?>
 
-            <!-- Theme toggle button: switches between light (sun) and dark (moon) mode -->
+            <!-- Light/dark theme toggle. -->
 <?php include __DIR__ . '/theme-toggle.php'; ?>
 
             <!-- Hamburger button: opens the mobile menu panel on small screens -->

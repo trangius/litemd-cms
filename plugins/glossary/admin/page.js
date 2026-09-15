@@ -6,9 +6,7 @@
     var Utils = window.EditorUtils;
     var config = window.EDITOR_CONFIG || {};
 
-    // -----------------------------------------------------------------------
     // Load all terms and render one row per word, sorted alphabetically.
-    // -----------------------------------------------------------------------
     function loadTerms() {
         Utils.apiGet({ action: "glossary-get" })
             .then(function (data) {
@@ -27,10 +25,7 @@
             });
     }
 
-    // -----------------------------------------------------------------------
-    // Add one editable row. The word input is normalized to the characters
-    // the ^word^ pattern matches (letters, numbers, hyphen, underscore).
-    // -----------------------------------------------------------------------
+    // Add an editable term row, restricting keys to the tag's allowed characters.
     function addRow(word, desc) {
         var container = document.getElementById("glossary-rows");
 
@@ -67,10 +62,7 @@
         return row;
     }
 
-    // -----------------------------------------------------------------------
-    // Gather the rows into a { word: description } map, skipping incomplete
-    // rows, and save the whole list.
-    // -----------------------------------------------------------------------
+    // Save complete rows as a word-to-description map.
     function saveTerms() {
         var terms = {};
         document.querySelectorAll("#glossary-rows .glossary-row").forEach(function (row) {
@@ -87,9 +79,7 @@
         });
     }
 
-    // -----------------------------------------------------------------------
     // Wire up event listeners on DOM ready.
-    // -----------------------------------------------------------------------
     function init() {
         loadTerms();
 

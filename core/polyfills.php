@@ -1,12 +1,8 @@
 <?php
 
-// Polyfills for PHP functions not available in older versions, plus
-// cross-platform utility functions. Loaded early by both the front
-// controller and admin bootstrap.
+// PHP compatibility helpers and path utilities, loaded by public and admin entry points.
 
-// ----------------------------------------------------------------------------
 // Polyfill: str_ends_with for PHP versions earlier than 8.0
-// ----------------------------------------------------------------------------
 if (!function_exists('str_ends_with')) {
     /**
      * Polyfill for PHP < 8.0.
@@ -25,9 +21,7 @@ if (!function_exists('str_ends_with')) {
     }
 }
 
-// ----------------------------------------------------------------------------
 // Polyfill: str_starts_with for PHP versions earlier than 8.0
-// ----------------------------------------------------------------------------
 if (!function_exists('str_starts_with')) {
     /**
      * Polyfill for PHP < 8.0.
@@ -41,9 +35,7 @@ if (!function_exists('str_starts_with')) {
     }
 }
 
-// ----------------------------------------------------------------------------
 // Polyfill: str_contains for PHP versions earlier than 8.0
-// ----------------------------------------------------------------------------
 if (!function_exists('str_contains')) {
     /**
      * Polyfill for PHP < 8.0.
@@ -61,9 +53,7 @@ if (!function_exists('str_contains')) {
     }
 }
 
-// ----------------------------------------------------------------------------
 // Polyfill: array_key_last for PHP versions earlier than 7.3
-// ----------------------------------------------------------------------------
 if (!function_exists('array_key_last')) {
     /**
      * Polyfill for PHP < 7.3.
@@ -82,11 +72,7 @@ if (!function_exists('array_key_last')) {
     }
 }
 
-// ----------------------------------------------------------------------------
-// Convert Windows backslashes to forward slashes for cross-platform path
-// consistency. Used throughout the project on any path that may come from
-// PHP's filesystem functions on Windows (realpath, dirname, SplFileInfo, etc.).
-// ----------------------------------------------------------------------------
+// Normalize Windows path separators to forward slashes.
 function normalize_slashes(string $path): string
 {
     return str_replace('\\', '/', $path);

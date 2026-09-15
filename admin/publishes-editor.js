@@ -1,6 +1,4 @@
-// Publish history page: lists every publish, expands one to show its
-// added/modified/deleted files, opens diffs for text files, and restores a
-// published state back into staging for review and re-publishing.
+// Browse publish history, view text diffs, and restore a publish into staging.
 
 (function () {
     "use strict";
@@ -19,9 +17,7 @@
     let diffOverlay = null;
     let confirmOverlay = null;
 
-    // ----------------------------------------------------------------------------
     // Load and render the publish list, newest first.
-    // ----------------------------------------------------------------------------
     async function loadPublishes() {
         let publishes;
         try {
@@ -59,10 +55,7 @@
         listEl.innerHTML = html;
     }
 
-    // ----------------------------------------------------------------------------
-    // Expand or collapse one publish row. The change lists load lazily on
-    // first expand and are kept in the DOM afterwards.
-    // ----------------------------------------------------------------------------
+    // Expand or collapse a publish; load and retain its changes on first expansion.
     async function toggleRow(row) {
         const body = row.querySelector(".publish-row-body");
         const toggle = row.querySelector(".publish-row-toggle");
@@ -102,9 +95,7 @@
         body.dataset.loaded = "1";
     }
 
-    // ----------------------------------------------------------------------------
     // Open the diff modal for one file in one publish (vs its predecessor).
-    // ----------------------------------------------------------------------------
     async function openDiff(publishId, path, kind) {
         if (!diffOverlay) {
             diffOverlay = EditorUtils.createModalOverlay({
@@ -149,11 +140,8 @@
         bodyEl.innerHTML = EditorUtils.renderDiffRows(rows);
     }
 
-    // ----------------------------------------------------------------------------
-    // Confirm and run a rollback: staging is overwritten with the selected
-    // published state (current staging versions are kept in page history),
-    // then the admin reviews in the preview and publishes.
-    // ----------------------------------------------------------------------------
+    // Confirm restoring the selected publish into staging; current files are recorded in
+    // history first.
     function openRollbackConfirm(publishId, dateLabel) {
         if (!confirmOverlay) {
             confirmOverlay = EditorUtils.createModalOverlay({
@@ -209,10 +197,7 @@
         confirmOverlay.querySelector('[data-action="close"]').textContent = "Cancel";
     }
 
-    // ----------------------------------------------------------------------------
-    // One delegated click handler for the whole list: row headers expand,
-    // clickable file lines open diffs, restore buttons confirm a rollback.
-    // ----------------------------------------------------------------------------
+    // Delegate list clicks to expansion, diff viewing, and restore confirmation.
     listEl.addEventListener("click", function (e) {
         const row = e.target.closest(".publish-row");
         if (!row) return;

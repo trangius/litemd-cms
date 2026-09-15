@@ -1,22 +1,8 @@
-// Shared media picker modal — opens a file browser in a popup for selecting
-// images or files in the page editor and plugin admin pages.
-//
-// Usage:
-//   openMediaPicker({
-//       title: "Insert Image",
-//       rootLabel: "images",
-//       listAction: "images-list",
-//       listKey: "images",             // key in API response for the file array
-//       moveAction: "image-move",
-//       createFolderAction: "image-create-folder",
-//       deleteFolderAction: "image-delete-folder",
-//       baseUrl: "content/images/",  // for thumbnails
-//       showThumbnails: true,
-//       multiple: true,             // optional; callbacks receive an ordered path array
-//       buttons: [                      // insert buttons shown at bottom
-//           { label: "Insert", icon: "...", callback: function(path, desc) { ... } }
-//       ],
-//   });
+// Media picker shared by pages and plugins.
+// openMediaPicker takes title, rootLabel, listAction, listKey, moveAction,
+// createFolderAction, deleteFolderAction, baseUrl, showThumbnails, and buttons.
+// Each button has label, icon, and callback(path, desc); multiple=true passes ordered paths
+// instead of one path.
 
 (function () {
     "use strict";
@@ -27,14 +13,11 @@
     const escapeHtml = EditorUtils.escapeHtml;
     const apiGet = EditorUtils.apiGet;
 
-    // ----------------------------------------------------------------------------
     // Create the modal DOM (once, reused across calls).
-    // ----------------------------------------------------------------------------
     function ensureModal() {
         if (overlay) return;
 
-        // Shared modal scaffold wires the header and all close paths
-        // (× button, backdrop click, Escape)
+        // Use the shared header, close button, backdrop, and Escape handling.
         overlay = EditorUtils.createModalOverlay({
             overlayClass: "media-picker-overlay",
             modalClass: "media-picker-modal",
@@ -65,8 +48,7 @@
                 '<div class="media-picker-actions"></div>',
         });
 
-        // Convert width value when switching between px and % units.
-        // Reference width: 800px (typical content column width for conversions).
+        // Convert px/% widths using an 800px reference column.
         const REF_WIDTH_PX = 800;
         const widthNumInput   = overlay.querySelector(".media-picker-width-num");
         const widthUnitSelect = overlay.querySelector(".media-picker-width-unit");
@@ -89,9 +71,7 @@
         currentBrowser = null;
     }
 
-    // ----------------------------------------------------------------------------
     // Open the media picker with the given config.
-    // ----------------------------------------------------------------------------
     window.openMediaPicker = function (config) {
         closeMediaPicker();
         ensureModal();

@@ -72,9 +72,7 @@ window.PageEditor.create = function () {
             let cls = "fb-file-item";
             if (isSelected) cls += " selected";
             if (isActive) cls += " active";
-            // Small menu-lines sign on pages that appear in at least one menu.
-            // menuRank is a number for pages in a menu, null otherwise (set in
-            // refreshFileList from the list API's per-file menuRank).
+            // Show a menu icon when the page has a numeric menu rank.
             const inMenu = typeof file.menuRank === "number"
                 ? '<svg class="fb-menu-sign" width="12" height="12" viewBox="0 0 20 20" aria-hidden="true"><title>In a menu</title><line x1="4" y1="6" x2="16" y2="6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><line x1="4" y1="10" x2="16" y2="10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><line x1="4" y1="14" x2="16" y2="14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>'
                 : '';
@@ -104,13 +102,11 @@ window.PageEditor.create = function () {
             EditorUtils.duplicateFile("page-duplicate", path, fileBrowser, refreshFileList);
         },
         onFileMoved: function (fromPath, toPath) {
-            // Re-point the open tab (and its draft) if the moved file was open,
-            // preserving its unsaved content.
+            // Rekey the moved tab and draft, preserving unsaved edits.
             documents.rekeyTab(fromPath, toPath);
         },
         onFolderMoved: function (fromFolder, toFolder) {
-            // Remap every open tab that lived inside the moved folder. Snapshot
-            // the paths first since documents.rekeyTab mutates documents.listTabs().
+            // Snapshot paths before rekeyTab mutates the tab list.
             const affected = documents.listTabs()
                 .filter(function (t) { return t.path.indexOf(fromFolder + "/") === 0; })
                 .map(function (t) { return t.path; });
@@ -124,10 +120,7 @@ window.PageEditor.create = function () {
         },
     });
 
-    // ----------------------------------------------------------------------------
-    // Synchronise the enabled/disabled state and labels of the toolbar buttons
-    // (toggle preview, history, save) with the current editor state.
-    // ----------------------------------------------------------------------------
+    // Update toolbar states and labels.
     function updateEditorButtons() {
         const hasFile = !!getCurrentPath();
         elements.togglePreviewButton.disabled = !hasFile;
@@ -136,17 +129,12 @@ window.PageEditor.create = function () {
         elements.saveButton.disabled = !hasFile || !documents.isDirty() || !!(documents.getActiveTab() && documents.getActiveTab().saving);
     }
 
-    // ----------------------------------------------------------------------------
     // Re-render the file browser with current data.
-    // ----------------------------------------------------------------------------
     function renderFileList() {
         fileBrowser.render();
     }
 
-    // ----------------------------------------------------------------------------
-    // Choose the best file to open by default: "index.md" at the root, then
-    // any nested index.md, then the first file in the list.
-    // ----------------------------------------------------------------------------
+    // Prefer root index.md, then a nested index.md, then the first file.
     function preferredDefaultFile(files) {
         if (!Array.isArray(files) || files.length === 0) {
             return null;
@@ -162,12 +150,7 @@ window.PageEditor.create = function () {
         return files[0];
     }
 
-    // ----------------------------------------------------------------------------
-    // Fetch the file list from the API and push it into the file browser, then
-    // re-render. Refreshes the created/modified timestamps so date-based sorting
-    // reflects the latest save. Does NOT touch the open file — safe to call after
-    // a save to make the just-edited page jump to the top of an "Edited" sort.
-    // ----------------------------------------------------------------------------
+    // Refresh file metadata and the browser without changing open tabs.
     async function refreshFileList() {
         const response = await apiGet({ action: "list" });
         files = Array.isArray(response.files) ? response.files : [];
@@ -192,11 +175,7 @@ window.PageEditor.create = function () {
         renderFileList();
     }
 
-    // ----------------------------------------------------------------------------
-    // Refresh the file tree, drop any open tabs whose file no longer exists, and
-    // optionally open a specific file. When asked to select nothing and there are
-    // no tabs open, fall back to opening a sensible default file.
-    // ----------------------------------------------------------------------------
+    // Refresh files, close missing tabs, and open the requested or default page.
     async function loadFiles(selectPath) {
         await refreshFileList();
         documents.reconcileTabs();
@@ -216,20 +195,14 @@ window.PageEditor.create = function () {
         }
     }
 
-    // ----------------------------------------------------------------------------
-    // Extract a "file" query-string parameter from the current URL so the
-    // editor can open a specific file on load.
-    // ----------------------------------------------------------------------------
+    // Read ?file= to select a page on startup.
     function parseInitialFileFromUrl() {
         const params = new URLSearchParams(window.location.search);
         const file = params.get("file");
         return file && file.trim() !== "" ? file.trim() : null;
     }
 
-    // ----------------------------------------------------------------------------
-    // Prompt for a file name, create a new .md file in the current folder,
-    // and open it in the editor.
-    // ----------------------------------------------------------------------------
+    // Prompt for a filename, create it in the current folder, and open it.
     async function createNewFile() {
         let name = window.prompt("New page name (e.g. my-page.md):");
         if (!name || name.trim() === "") return;
@@ -257,16 +230,13 @@ window.PageEditor.create = function () {
         }
     }
 
-    // ----------------------------------------------------------------------------
-    // Delete the currently open file after confirming with the user. The API
-    // will reject deletion if the file is referenced in a menu.
-    // ----------------------------------------------------------------------------
+    // Check deletion blockers and confirm deleting the active page.
     async function deleteCurrent() {
         if (!getCurrentPath()) {
             return;
         }
 
-        // Pre-check: ask the API if this file can be deleted (menu reference check)
+        // Check all page deletion blockers.
         try {
             await apiPost("delete-check", {
                 path: getCurrentPath(),
@@ -298,19 +268,14 @@ window.PageEditor.create = function () {
         }
         loadLogTail();
 
-        // Drop the local draft and close the tab for the now-deleted file, then
-        // refresh the list (documents.removeTab activates a neighbour or empties the editor).
+        // Remove the deleted page's draft and tab, then refresh files.
         const deletedPath = getCurrentPath();
         documents.clearDraft(deletedPath);
         documents.removeTab(deletedPath);
         await refreshFileList();
     }
 
-    // ----------------------------------------------------------------------------
-    // Delete the selected pages and folders from the file browser. Uses the
-    // shared deleteWithCheck flow, then clears the editor if the open file was
-    // deleted — directly or as part of a deleted folder.
-    // ----------------------------------------------------------------------------
+    // Delete checked pages/folders and close any affected tabs.
     async function deleteSelectedPages(files, folders) {
         var deleted = await EditorUtils.deleteWithCheck({
             checkAction: "delete-check",
@@ -324,8 +289,7 @@ window.PageEditor.create = function () {
         });
         if (deleted.files.length === 0 && deleted.folders.length === 0) return;
 
-        // Close (and clear the draft of) every open tab whose file was deleted —
-        // either directly or as part of a deleted folder.
+        // Clear drafts and tabs for deleted files, including those inside deleted folders.
         const gonePaths = documents.listTabs()
             .filter(function (t) {
                 return deleted.files.indexOf(t.path) !== -1
@@ -342,11 +306,7 @@ window.PageEditor.create = function () {
         if (typeof loadLogTail === "function") loadLogTail();
     }
 
-    // ----------------------------------------------------------------------------
-    // Rename the selected page. Prompts for a new filename, calls the
-    // page-rename API, and updates the editor state if the currently open
-    // file was renamed. Menu references are updated server-side.
-    // ----------------------------------------------------------------------------
+    // Rename the page and update its tab. The server rewrites menu references.
     async function renameSelectedPage(path) {
         var currentName = path.split("/").pop();
         var nameWithoutExt = currentName.replace(/\.md$/i, "");
@@ -385,10 +345,7 @@ window.PageEditor.create = function () {
         if (typeof loadLogTail === "function") loadLogTail();
     }
 
-    // ----------------------------------------------------------------------------
-    // Wire up all DOM event listeners: editor input, scroll syncing, toolbar
-    // buttons, keyboard shortcuts, and the splitter.
-    // ----------------------------------------------------------------------------
+    // Bind page actions, tab controls, splitter events, and draft flushing.
     function bindEvents() {
         elements.historyButton.addEventListener("click", function () {
             if (!getCurrentPath()) return;
@@ -418,9 +375,7 @@ window.PageEditor.create = function () {
             });
         }
 
-        // The overflow arrows (and their scroll/resize handling) are the shared
-        // scrollable-nav mechanism; keep the returned updater so documents.renderTabs can
-        // re-evaluate arrow visibility when the tab set changes.
+        // Keep the scroll-arrow updater for changes to the tab strip.
         tabScrollUpdate = EditorUtils.initScrollableNav(document.getElementById("editor-tabs"));
 
         elements.togglePreviewButton.addEventListener("click", function () {
@@ -436,11 +391,8 @@ window.PageEditor.create = function () {
         });
 
         window.addEventListener("beforeunload", function () {
-            // Flush the active tab's latest content to its draft (the others were
-            // already flushed when switched away) so nothing in the debounce
-            // window is lost. No "leave site?" prompt: unsaved edits are kept as
-            // local drafts and silently restored on return, so leaving costs
-            // nothing — the dirty dot already signals what isn't saved to the server.
+            // Flush the active draft before leaving; inactive tabs were flushed when
+            // switching away.
             documents.flushDraft(documents.getActiveTab(), view.value);
         });
 
@@ -449,10 +401,7 @@ window.PageEditor.create = function () {
 
     // handleError provided by EditorUtils
 
-    // ----------------------------------------------------------------------------
-    // Initialise the page editor: restore saved pane ratio, bind events, set
-    // default UI state, load the file list, and reopen the saved set of tabs.
-    // ----------------------------------------------------------------------------
+    // Initialize the editor, load files, and restore tabs.
     async function init() {
         preview.loadPaneRatio();
         bindEvents();

@@ -10,14 +10,11 @@ window.PageEditor.createHistory = function (options) {
     let historyOverlay = null;
     let trashOverlay = null;
     const historyState = { versions: [], selectedIdx: null, viewMode: "markdown", cachedContent: "" };
-    // ----------------------------------------------------------------------------
     // Create the history modal DOM (once, reused across calls).
-    // ----------------------------------------------------------------------------
     function ensureHistoryModal() {
         if (historyOverlay) return;
 
-        // Shared modal scaffold wires the header and all close paths
-        // (× button, backdrop click, Escape)
+        // Use the shared modal header and close handling.
         historyOverlay = EditorUtils.createModalOverlay({
             modalClass: "history-modal",
             title: "Versions",
@@ -63,9 +60,7 @@ window.PageEditor.createHistory = function (options) {
         });
     }
 
-    // ----------------------------------------------------------------------------
     // Close the history modal and reset selection state.
-    // ----------------------------------------------------------------------------
     function closeHistory() {
         if (historyOverlay) historyOverlay.hidden = true;
         historyState.versions = [];
@@ -73,10 +68,7 @@ window.PageEditor.createHistory = function (options) {
         historyState.cachedContent = "";
     }
 
-    // ----------------------------------------------------------------------------
-    // Switch the history content view between raw markdown and rendered preview.
-    // Renders via the preview API when switching to "rendered" mode.
-    // ----------------------------------------------------------------------------
+    // Switch history between Markdown and rendered preview; fetch rendering when needed.
     function setHistoryViewMode(mode) {
         historyState.viewMode = mode;
 
@@ -99,10 +91,7 @@ window.PageEditor.createHistory = function (options) {
         }
     }
 
-    // ----------------------------------------------------------------------------
-    // Render markdown content into the history preview iframe using the same
-    // HTML wrapper as the main editor preview.
-    // ----------------------------------------------------------------------------
+    // Render history with the main preview's HTML wrapper.
     function renderHistoryPreview(markdownContent) {
         const iframeEl = historyOverlay.querySelector(".history-preview-frame");
         iframeEl.srcdoc = "";
@@ -130,10 +119,7 @@ window.PageEditor.createHistory = function (options) {
         });
     }
 
-    // ----------------------------------------------------------------------------
-    // Open the history modal for the current file: fetch stored versions from
-    // the API and render them as a list sorted newest-first.
-    // ----------------------------------------------------------------------------
+    // Open the current file's version list, newest first.
     async function openHistory() {
         if (!getCurrentPath()) return;
         ensureHistoryModal();
@@ -176,13 +162,7 @@ window.PageEditor.createHistory = function (options) {
             return;
         }
 
-        // The current version leads the list, tagged with its publish state
-        // (when it equals the newest stored version, the server tags that row
-        // via v.current instead of duplicating it). Tags render in two
-        // fixed-width columns so the badges line up across rows: column 1
-        // holds the event tag (current, deleted, restored, before restore),
-        // column 2 the publish state (★ Published with the publish message
-        // as tooltip, or "not published yet" for a pending draft)
+        // Show the current version first, with event and publish-state tags.
         let html = "";
         for (let i = 0; i < historyState.versions.length; i++) {
             const v = historyState.versions[i];
@@ -214,10 +194,7 @@ window.PageEditor.createHistory = function (options) {
         listEl.innerHTML = html;
     }
 
-    // ----------------------------------------------------------------------------
-    // Fetch and display the content of a selected version by its list index.
-    // Highlights the active item and shows the content in a read-only preview.
-    // ----------------------------------------------------------------------------
+    // Load a history version and highlight it in the read-only viewer.
     async function viewHistoryVersion(idx) {
         const version = historyState.versions[idx];
         if (!version) return;
@@ -229,8 +206,7 @@ window.PageEditor.createHistory = function (options) {
             items[i].classList.toggle("active", items[i].getAttribute("data-idx") === String(idx));
         }
 
-        // Enable restore button (pointless for the current version \u2014 it is
-        // already the file) and show the view toggle
+        // Allow restoring older versions and show the view toggle.
         historyOverlay.querySelector(".history-restore-btn").disabled = !!version.current;
         historyOverlay.querySelector(".history-view-toggle").hidden = false;
 
@@ -243,10 +219,7 @@ window.PageEditor.createHistory = function (options) {
         iframeEl.hidden = true;
         contentWrap.hidden = false;
 
-        // Fetch content. An unmerged current row is the live staging file
-        // (its content may not be in the blob store yet), so it loads via the
-        // normal get action; everything else — including a stored version
-        // merely tagged as current — has a blob and uses history-get.
+        // Load an unstored current version from staging; load stored versions by blob hash.
         try {
             const response = version.event === "current"
                 ? await apiGet({ action: "get", path: getCurrentPath() })
@@ -264,10 +237,7 @@ window.PageEditor.createHistory = function (options) {
         }
     }
 
-    // ----------------------------------------------------------------------------
-    // Restore the selected stored version: records the current file in the
-    // version store first, then overwrites it with the old version's content.
-    // ----------------------------------------------------------------------------
+    // Restore a stored version after recording the current file.
     async function restoreHistoryVersion() {
         const version = historyState.selectedIdx !== null ? historyState.versions[historyState.selectedIdx] : null;
         // The current version cannot be restored onto itself
@@ -286,10 +256,7 @@ window.PageEditor.createHistory = function (options) {
                 csrf: config.csrfToken || "",
             });
 
-            // Load the restored content into the editor. The staging file now
-            // holds this content, so update the tab's conflict baseline too —
-            // otherwise the next save would see a stale baseHash and report a
-            // false conflict.
+            // Update the tab's save baseline to match the restored staging content.
             applyRestoredContent(response);
             await previewCurrent();
             loadLogTail();
@@ -299,9 +266,7 @@ window.PageEditor.createHistory = function (options) {
         }
     }
 
-    // ----------------------------------------------------------------------------
     // Open the trash modal and load the deleted-file list from the API.
-    // ----------------------------------------------------------------------------
     async function openTrash() {
         if (!trashOverlay) {
             trashOverlay = EditorUtils.createModalOverlay({
@@ -358,10 +323,7 @@ window.PageEditor.createHistory = function (options) {
         listEl.innerHTML = html;
     }
 
-    // ----------------------------------------------------------------------------
-    // Restore one deleted file to its original path, remove its row, and
-    // refresh the page list so a restored page shows up immediately.
-    // ----------------------------------------------------------------------------
+    // Restore a deleted file, remove its trash row, and refresh files.
     async function restoreDeletedFile(path, hash, btn) {
         btn.disabled = true;
         btn.textContent = "Restoring…";

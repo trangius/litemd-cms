@@ -2,23 +2,14 @@
 
 declare(strict_types=1);
 
-// ----------------------------------------------------------------------------
-// Start the admin PHP session with an extended lifetime, an isolated save
-// path, and secure cookie parameters. Must be called before any $_SESSION
-// access. The long lifetime (7 days) prevents idle editor tabs from silently
-// dropping the CSRF token; the isolated save path stops other sites sharing
-// the same PHP session directory from garbage-collecting our session files
-// with their own (possibly shorter) gc_maxlifetime setting.
-// ----------------------------------------------------------------------------
+// Start the shared site session with a seven-day lifetime and isolated storage. Call before
+// accessing $_SESSION.
 function editor_start_session(): void
 {
     \LiteMD\Session::start();
 }
 
-// ----------------------------------------------------------------------------
-// Return the current session's CSRF token, generating and storing a new one
-// if none exists yet. Requires an active session (call editor_start_session first).
-// ----------------------------------------------------------------------------
+// Get or create the CSRF token in an active session.
 function editor_get_or_create_csrf(): string
 {
     if (!isset($_SESSION['editor_csrf']) || !is_string($_SESSION['editor_csrf']) || $_SESSION['editor_csrf'] === '') {
@@ -32,10 +23,7 @@ function editor_get_or_create_csrf(): string
     return $_SESSION['editor_csrf'];
 }
 
-// ----------------------------------------------------------------------------
-// Verify that a submitted CSRF token matches the one stored in the session.
-// Sends a 403 error response and exits if the token is missing or wrong.
-// ----------------------------------------------------------------------------
+// Reject a missing or mismatched session CSRF token with HTTP 403.
 function editor_require_csrf(string $token): void
 {
     $sessionCsrf = $_SESSION['editor_csrf'] ?? '';
@@ -45,11 +33,8 @@ function editor_require_csrf(string $token): void
     }
 }
 
-// ----------------------------------------------------------------------------
-// Load all admin users from admins.htpasswd. If the file does not exist,
-// seed it with a default superadmin account. Returns an array of
-// ['username' => ..., 'hash' => ..., 'role' => ...] entries.
-// ----------------------------------------------------------------------------
+// Load and cache username/hash/role entries from admins.htpasswd. Return an empty array if
+// missing or unreadable.
 function editor_load_admins(): array
 {
     static $cache = null;
@@ -88,11 +73,7 @@ function editor_load_admins(): array
     return $admins;
 }
 
-// ----------------------------------------------------------------------------
-// Write the admin users array back to admins.htpasswd. Each entry must have
-// 'username', 'hash', and 'role' keys. Clears the static cache so the next
-// call to editor_load_admins() re-reads the file.
-// ----------------------------------------------------------------------------
+// Write username:hash:role entries to admins.htpasswd. The read cache is unchanged.
 function editor_save_admins(array $admins): bool
 {
     $lines = [];
@@ -106,13 +87,7 @@ function editor_save_admins(array $admins): bool
     return $result !== false;
 }
 
-// ----------------------------------------------------------------------------
-// Replace the named admin's password hash in admins.htpasswd. Returns 'ok'
-// on success, 'not-found' when no admin has that username, or 'save-failed'
-// when the file could not be written. Shared by the superadmin password
-// update and the change-own-password action; the callers map the statuses
-// to their own error messages.
-// ----------------------------------------------------------------------------
+// Update an admin's password. Return 'ok', 'not-found', or 'save-failed'.
 function editor_set_admin_password(string $username, string $password): string
 {
     $admins = editor_load_admins();
@@ -134,35 +109,21 @@ function editor_set_admin_password(string $username, string $password): string
     return editor_save_admins($admins) ? 'ok' : 'save-failed';
 }
 
-// ----------------------------------------------------------------------------
-// Return the current authenticated user's info from the session, or null
-// if no user is logged in. Returns ['username' => ..., 'role' => ...].
-// ----------------------------------------------------------------------------
+// Return the session's admin username and role, or null.
 function editor_current_user(): ?array
 {
     return $_SESSION['editor_user'] ?? null;
 }
 
-// ----------------------------------------------------------------------------
-// Check whether admin authentication has been configured (i.e. at least one
-// admin user exists in the htpasswd file).
-// ----------------------------------------------------------------------------
+// Return whether admins.htpasswd contains an account.
 function editor_auth_is_configured(): bool
 {
     $admins = editor_load_admins();
     return count($admins) > 0;
 }
 
-// ----------------------------------------------------------------------------
-// Require an authenticated admin user for this request. Reads the current
-// user from the session (populated by admin/login.php on successful sign-in).
-//
-// If no admin users are configured at all, sends a 503 first-run hint and
-// halts. If no session user exists, sends a JSON 401 for API requests, or
-// redirects HTML page requests to the login form with a ?next= return URL.
-// On success, the session user's role is refreshed from admins.htpasswd in
-// case a superadmin changed it after this session was created.
-// ----------------------------------------------------------------------------
+// Require an admin session and refresh its role. Return 503 if unconfigured, or 401 for
+// unauthenticated API calls; redirect other unauthenticated requests to login.
 function editor_require_auth(): void
 {
     $admins = editor_load_admins();
@@ -177,8 +138,7 @@ function editor_require_auth(): void
     // Session must be active before we can read the authenticated user
     editor_start_session();
 
-    // Happy path: session has a user — re-sync their role from the htpasswd file
-    // so role changes take effect without forcing a re-login.
+    // Refresh the session user's role from admins.htpasswd.
     if (isset($_SESSION['editor_user']['username'])
         && is_string($_SESSION['editor_user']['username'])) {
         $username = $_SESSION['editor_user']['username'];
@@ -192,9 +152,7 @@ function editor_require_auth(): void
         unset($_SESSION['editor_user']);
     }
 
-    // Not authenticated. API endpoints get a JSON 401; HTML pages get redirected
-    // to the login form. Detection is based on the running script — api.php is
-    // the only entry point for JSON callers, and it sets SCRIPT_NAME accordingly.
+    // Return JSON 401 for api.php; redirect other requests to login.
     $script = $_SERVER['SCRIPT_NAME'] ?? '';
     if (str_ends_with($script, '/api.php')) {
         http_response_code(401);
@@ -203,9 +161,7 @@ function editor_require_auth(): void
         exit;
     }
 
-    // Build the login URL respecting the deployment's base path, and pass the
-    // current REQUEST_URI as ?next= so we can bounce back after a successful
-    // sign-in. The login page validates ?next= to prevent open-redirect abuse.
+    // Preserve the request URL as ?next= for the login page to validate.
     $basePath = editor_detect_base_path();
     $loginUrl = ($basePath === '' ? '' : $basePath) . '/admin/login';
     $requestUri = (string) ($_SERVER['REQUEST_URI'] ?? '');
@@ -216,11 +172,7 @@ function editor_require_auth(): void
     exit;
 }
 
-// ----------------------------------------------------------------------------
-// Require that the current user has one of the given roles. Sends a 403
-// JSON error and halts if the user's role is not in the allowed list.
-// Must be called after editor_require_auth() and editor_start_session().
-// ----------------------------------------------------------------------------
+// Require one of the listed roles after authentication; otherwise return HTTP 403.
 function editor_require_role(string ...$roles): void
 {
     $user = editor_current_user();

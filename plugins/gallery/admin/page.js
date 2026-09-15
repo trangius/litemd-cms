@@ -12,9 +12,7 @@
     var match = window.location.pathname.match(/^(.*?)\/admin\//);
     if (match) basePath = match[1];
 
-    // -----------------------------------------------------------------------
     // Load the gallery list into the sidebar.
-    // -----------------------------------------------------------------------
     function loadGalleryList() {
         var listEl = document.getElementById("gallery-list");
         if (!listEl) return;
@@ -39,9 +37,7 @@
             });
     }
 
-    // -----------------------------------------------------------------------
     // Select a gallery and load it into the editor panel.
-    // -----------------------------------------------------------------------
     function selectGallery(slug) {
         currentSlug = slug;
 
@@ -58,10 +54,7 @@
             });
     }
 
-    // -----------------------------------------------------------------------
-    // Render image cards in the editor. Each card has a thumbnail, path,
-    // description input, drag handle, and remove button.
-    // -----------------------------------------------------------------------
+    // Render image cards with thumbnails, descriptions, drag handles, and remove buttons.
     function renderImageCards(images) {
         var container = document.getElementById("gallery-images");
         container.innerHTML = "";
@@ -119,9 +112,7 @@
         initDragReorder(container);
     }
 
-    // -----------------------------------------------------------------------
     // Drag-and-drop reorder using native HTML5 drag events.
-    // -----------------------------------------------------------------------
     function initDragReorder(container) {
         var dragItem = null;
 
@@ -158,9 +149,7 @@
         });
     }
 
-    // -----------------------------------------------------------------------
     // Gather current editor state into an images array.
-    // -----------------------------------------------------------------------
     function gatherImages() {
         var cards = document.querySelectorAll("#gallery-images .gallery-image-card");
         var images = [];
@@ -177,9 +166,7 @@
         return images;
     }
 
-    // -----------------------------------------------------------------------
     // Save the current gallery.
-    // -----------------------------------------------------------------------
     function saveGallery() {
         if (!currentSlug) return;
 
@@ -192,9 +179,7 @@
         });
     }
 
-    // -----------------------------------------------------------------------
     // Create a new gallery. Prompts for an identifier (becomes the filename).
-    // -----------------------------------------------------------------------
     function createGallery() {
         var slug = prompt("Gallery identifier (used in <gallery>identifier</gallery>):");
         if (!slug || !slug.trim()) return;
@@ -212,9 +197,7 @@
         });
     }
 
-    // -----------------------------------------------------------------------
     // Delete the current gallery after confirmation.
-    // -----------------------------------------------------------------------
     function deleteGallery() {
         if (!currentSlug) return;
         if (!confirm("Delete this gallery? This cannot be undone.")) return;
@@ -246,9 +229,7 @@
         });
     }
 
-    // -----------------------------------------------------------------------
     // Add the selected images from the picker to the gallery editor.
-    // -----------------------------------------------------------------------
     function addSelectedImages(paths) {
         // Get current images, add new ones, re-render
         var current = gatherImages();
@@ -264,9 +245,7 @@
         renderImageCards(current);
     }
 
-    // -----------------------------------------------------------------------
     // Wire up event listeners on DOM ready.
-    // -----------------------------------------------------------------------
     function init() {
         loadGalleryList();
 

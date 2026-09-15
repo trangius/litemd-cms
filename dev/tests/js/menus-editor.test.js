@@ -1,13 +1,4 @@
-// ----------------------------------------------------------------------------
-// Integration tests for admin/menus-editor.js — indent/outdent (move in/out)
-// and move up/down with proper disabled-state management.
-//
-// The menus-editor is an IIFE that auto-initializes on load, so we:
-// 1. Create all the DOM elements it expects
-// 2. Mock fetch to return menu data
-// 3. Load the script
-// 4. Interact via button clicks and inspect the rendered tree
-// ----------------------------------------------------------------------------
+// Test menu moves and button states using DOM controls and mocked API responses.
 
 const { loadScripts, setupEditorConfig, createEl } = require("./setup");
 
@@ -132,9 +123,7 @@ beforeEach(() => {
     jest.restoreAllMocks();
 });
 
-// ============================================================================
 // Indent (Move In)
-// ============================================================================
 describe("Menu indent (Move In)", () => {
     test("indenting makes an item a child of its previous sibling", async () => {
         setupEditorConfig();
@@ -185,9 +174,7 @@ describe("Menu indent (Move In)", () => {
     });
 });
 
-// ============================================================================
 // Outdent (Move Out)
-// ============================================================================
 describe("Menu outdent (Move Out)", () => {
     test("outdenting moves a child up to its parent's level", async () => {
         setupEditorConfig();
@@ -235,9 +222,7 @@ describe("Menu outdent (Move Out)", () => {
     });
 });
 
-// ============================================================================
 // Move Up / Move Down boundary states
-// ============================================================================
 describe("Menu move up/down button states", () => {
     test("Move Up is disabled for the first item", async () => {
         setupEditorConfig();
@@ -264,9 +249,7 @@ describe("Menu move up/down button states", () => {
     });
 });
 
-// ============================================================================
 // Round-trip: indent then outdent restores original structure
-// ============================================================================
 describe("Menu indent/outdent round-trip", () => {
     test("indent then outdent restores original tree", async () => {
         setupEditorConfig();
@@ -295,9 +278,7 @@ describe("Menu indent/outdent round-trip", () => {
     });
 });
 
-// ============================================================================
 // Move Up / Move Down — swap items
-// ============================================================================
 describe("Menu moveSelectedMenuItem", () => {
     test("moving an item down swaps it with the next sibling", async () => {
         setupEditorConfig();
@@ -385,9 +366,7 @@ describe("Menu moveSelectedMenuItem", () => {
     });
 });
 
-// ============================================================================
 // Remove selected menu item
-// ============================================================================
 describe("Menu removeSelectedMenuItem", () => {
     test("removes the selected item and selects the first remaining item", async () => {
         setupEditorConfig();
@@ -454,9 +433,7 @@ describe("Menu removeSelectedMenuItem", () => {
     });
 });
 
-// ============================================================================
 // Add menu item (root and child)
-// ============================================================================
 describe("Menu addMenuItem", () => {
     test("adding a root item appends it to the tree", async () => {
         setupEditorConfig();
@@ -473,9 +450,7 @@ describe("Menu addMenuItem", () => {
         const modal = document.getElementById("add-menu-modal");
         expect(modal.hidden).toBe(false);
 
-        // Click the "Add Root" button directly — we need to select a page first.
-        // The pages in the modal are rendered from state.menuPages. Simulate
-        // clicking a page item.
+        // Select a page from the add-item modal.
         const pageItems = document.querySelectorAll(".add-menu-page-item");
         if (pageItems.length > 0) {
             pageItems[0].click(); // select first available page
@@ -538,9 +513,7 @@ describe("Menu addMenuItem", () => {
     });
 });
 
-// ============================================================================
 // renderMenuTree — DOM structure for nested items
-// ============================================================================
 describe("Menu renderMenuTree", () => {
     test("renders correct nested DOM structure for parent with children", async () => {
         setupEditorConfig();
@@ -612,9 +585,7 @@ describe("Menu renderMenuTree", () => {
     });
 });
 
-// ============================================================================
 // renderMenuDetails — detail panel shows selected item data
-// ============================================================================
 describe("Menu renderMenuDetails", () => {
     test("detail panel shows selected item title and path", async () => {
         setupEditorConfig();

@@ -179,14 +179,9 @@ class Plugin
         return ob_get_clean();
     }
 
-    // ========================================================================
     // Registration hook — auto-subscribe new users
-    // ========================================================================
 
-    // ----------------------------------------------------------------------------
-    // Called via the 'user-registered' event after a new account is created.
-    // Adds the user to MailerLite and stores only the status MailerLite confirms.
-    // ----------------------------------------------------------------------------
+    // After user registration, add the subscriber and store the status MailerLite confirms.
     public static function onUserRegistered(array $ctx = []): void
     {
         $userId = (int) ($ctx['user_id'] ?? 0);
@@ -200,14 +195,9 @@ class Plugin
         }
     }
 
-    // ========================================================================
     // Login hook — poll MailerLite to reconcile local state
-    // ========================================================================
 
-    // ----------------------------------------------------------------------------
-    // Called after a user logs in or registers. Checks MailerLite for their
-    // current subscription status and updates the local column to match.
-    // ----------------------------------------------------------------------------
+    // Fetch MailerLite's subscription status and update the local user record.
     public static function syncOnLogin(int $userId): bool
     {
         if (self::getApiKey() === '') return false;
@@ -220,14 +210,10 @@ class Plugin
         }
     }
 
-    // ========================================================================
     // Public toggle route — called from the auth dropdown checkbox
-    // ========================================================================
 
-    // ----------------------------------------------------------------------------
     // Handle POST to /newsletter-toggle from logged-in users toggling the
     // checkbox in the auth dropdown.
-    // ----------------------------------------------------------------------------
     public static function handleToggleRoute(): void
     {
         if (strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
@@ -242,14 +228,10 @@ class Plugin
         self::toggleResponse((int) $user['id'], !empty($payload['subscribe']));
     }
 
-    // ========================================================================
     // Webhook handler — MailerLite notifies us of changes
-    // ========================================================================
 
-    // ----------------------------------------------------------------------------
     // Handle incoming webhook from MailerLite. Updates the local newsletter
     // column when a subscriber's status changes.
-    // ----------------------------------------------------------------------------
     public static function handleWebhook(): void
     {
         if (strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
@@ -297,14 +279,9 @@ class Plugin
         return is_string($status) ? Client::subscriptionFlag($status) : null;
     }
 
-    // ========================================================================
     // Admin API — toggle subscription
-    // ========================================================================
 
-    // ----------------------------------------------------------------------------
-    // Toggle a user's newsletter subscription. Called from the frontend
-    // checkbox and the admin panel.
-    // ----------------------------------------------------------------------------
+    // Handle admin subscription toggles.
     public static function apiToggle(array $payload = []): void
     {
         $id = (int) ($payload['user_id'] ?? 0);
@@ -312,13 +289,9 @@ class Plugin
         self::toggleResponse($id, !empty($payload['subscribe']));
     }
 
-    // ========================================================================
     // MailerLite API helper
-    // ========================================================================
 
-    // ----------------------------------------------------------------------------
     // Build the shared subscription workflow from the declared database dependency.
-    // ----------------------------------------------------------------------------
     private static function synchronizer(): Synchronizer
     {
         return PluginRegistry::getService('mailerlite');
@@ -364,30 +337,21 @@ class Plugin
         Http::errorResponse('Could not save the local status. Run sync again to reconcile it.', 500, 'syncing MailerLite');
     }
 
-    // ----------------------------------------------------------------------------
     // Get the MailerLite API key from config.
-    // ----------------------------------------------------------------------------
     private static function getApiKey(): string
     {
         $pluginConfig = ConfigLoader::getPluginConfig('mailerlite', []);
         return (string) ($pluginConfig['api_key'] ?? '');
     }
 
-    // ----------------------------------------------------------------------------
     // Get the contact email shown when re-subscribe fails.
-    // ----------------------------------------------------------------------------
     private static function getContactEmail(): string
     {
         $pluginConfig = ConfigLoader::getPluginConfig('mailerlite', []);
         return (string) ($pluginConfig['contact_email'] ?? '');
     }
 
-    // ----------------------------------------------------------------------------
-    // Persist the API settings into config.php via the shared
-    // ConfigLoader API (reads fresh, records the old config in the version
-    // store, writes atomically, and logs). Available in both public and admin
-    // contexts. Shared by setup() and apiSaveSettings().
-    // ----------------------------------------------------------------------------
+    // Save API settings through ConfigLoader with history and logging.
     private static function saveSettings(string $apiKey, string $contactEmail, string $webhookSecret): void
     {
         ConfigLoader::updatePlugin('mailerlite', function (array &$settings) use ($apiKey, $contactEmail, $webhookSecret) {

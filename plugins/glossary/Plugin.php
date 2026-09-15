@@ -10,11 +10,10 @@ use LiteMD\ActivityLog;
 use LiteMD\Plugin as PluginRegistry;
 use LiteMD\BasePath;
 
-// Glossary plugin.
-// Defines words with descriptions and renders %word% in pages as a hover tooltip.
+// Render ^word^ glossary terms as tooltips.
 class Plugin
 {
-    /** @var array<string, string>|null Cached terms so a page with many %words% reads the file once */
+    /** @var array<string, string>|null Terms cached for repeated ^word^ matches. */
     private static ?array $termsCache = null;
 
     // Plugin metadata.
@@ -51,16 +50,13 @@ class Plugin
         ];
     }
 
-    // Register the %word% tag, assets, admin page, and API actions.
+    // Register the ^word^ tag, assets, admin page, and API actions.
     public static function register(): void
     {
         // Remove /admin so asset URLs work on both sides.
         $base = BasePath::detect('/admin');
 
-        // Replace ^word^ (optionally ^word|Display text^) with a tooltip span.
-        // Runs on the raw markdown before Parsedown, like all custom tags.
-        // ParsedownExtra footnotes ([^1]) use a single caret inside brackets,
-        // so they never match this two-caret pattern.
+        // Replace ^word^ or ^word|Display text^ with a tooltip before Markdown rendering.
         PluginRegistry::addCustomTag([
             'name'    => 'glossary',
             'pattern' => '/\^([\p{L}\p{N}_-]+)(?:\|([^^\n]+))?\^/u',
@@ -86,12 +82,8 @@ class Plugin
         PluginRegistry::addApiAction('glossary-save', [self::class, 'apiSave'], 'POST');
     }
 
-    // ----------------------------------------------------------------------------
-    // Render one ^word^ match as a tooltip span. The lookup is case-insensitive
-    // (keys are stored lowercase). ^word|Display text^ shows "Display text" but
-    // looks up "word" — useful for capitalization or plural forms. Unknown words
-    // are left exactly as written so typos stay visible on the page.
-    // ----------------------------------------------------------------------------
+    // Look up ^word^ case-insensitively; an optional |label changes its display text. Leave
+    // unknown terms unchanged.
     public static function renderTag(array $matches): string
     {
         $key = mb_strtolower(trim($matches[1]));
@@ -119,11 +111,8 @@ class Plugin
         ]);
     }
 
-    // ----------------------------------------------------------------------------
-    // Save the full term list. Keys are lowercased and must only contain letters,
-    // numbers, hyphens, and underscores (the same set the ^word^ pattern matches),
-    // so every saved term is actually reachable from a page.
-    // ----------------------------------------------------------------------------
+    // Save lowercase terms using the tag's allowed letters, numbers, hyphens, and
+    // underscores.
     public static function apiSave(array $payload = []): void
     {
         $terms = $payload['terms'] ?? [];
@@ -158,17 +147,13 @@ class Plugin
         Http::jsonResponse(['ok' => true, 'count' => count($cleaned)]);
     }
 
-    // Return the glossary file path. Context-dependent: the admin reads and
-    // writes the staging tree; the live site reads the published snapshot.
+    // Resolve the glossary file in the current content tree.
     private static function glossaryFile(): string
     {
         return \LiteMD\Content::current() . '/glossary.json';
     }
 
-    // ----------------------------------------------------------------------------
-    // Load the term map (lowercase word => description) from the glossary file.
-    // Cached for the request since the tag handler runs once per %word% match.
-    // ----------------------------------------------------------------------------
+    // Load and cache lowercase terms once per request for ^word^ rendering.
     private static function loadTerms(): array
     {
         if (self::$termsCache !== null) {

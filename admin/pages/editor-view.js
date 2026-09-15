@@ -6,14 +6,7 @@ window.PageEditor.createView = function (options) {
         config, textarea, onChange, onSave,
     } = options;
 
-    // ----------------------------------------------------------------------------
-    // Initialize CodeMirror 6 in place of the textarea and expose document
-    // and selection operations without sharing the CodeMirror view.
-    // ----------------------------------------------------------------------------
-    // ----------------------------------------------------------------------------
-    // The shared markdown editing extensions (highlighting, custom tags, front
-    // matter, line wrapping). Each tab uses the same extension set.
-    // ----------------------------------------------------------------------------
+    // Shared Markdown extensions: highlighting, custom tags, front matter, and wrapping.
     function markdownBaseExtensions() {
         const CM = window.CM;
         return [
@@ -25,12 +18,8 @@ window.PageEditor.createView = function (options) {
             CM.EditorView.lineWrapping,
         ];
     }
-    // ----------------------------------------------------------------------------
-    // Build a fresh CodeMirror EditorState for a document. Each open tab owns one
-    // of these, so the single shared view can swap between them (preserving each
-    // tab's cursor, scroll and undo history). Adds the main editor's dirty/preview
-    // listener and the Mod-s save shortcut on top of the shared base extensions.
-    // ----------------------------------------------------------------------------
+    // Create per-tab editor state with shared Markdown extensions, change listeners, and
+    // Mod-s saving.
     function makeEditorState(doc) {
         const CM = window.CM;
         return CM.EditorState.create({

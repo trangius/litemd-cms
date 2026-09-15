@@ -1,6 +1,5 @@
 <?php
-// Router for plugin admin pages. Looks up the slug in Plugin::adminPages()
-// and includes the plugin's registered page file inside the admin layout.
+// Find the registered plugin page by slug and render it in the admin layout.
 
 require_once __DIR__ . '/bootstrap.php';
 

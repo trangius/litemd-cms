@@ -1,6 +1,4 @@
-// Users plugin: auth dropdown handler. Toggle on button click, close on
-// outside click or Escape, handle login/register form submissions, logout,
-// account deletion, and form switching.
+// Handle auth menus, login, registration, logout, and account deletion.
 (function () {
     "use strict";
 
@@ -21,9 +19,7 @@
             });
         }
 
-        // Helper: position a fixed-position dropdown next to its trigger button.
-        // If the dropdown uses position:fixed (e.g. console theme sidebar), place
-        // it to the right of the button; otherwise leave CSS positioning alone.
+        // Position fixed dropdowns beside their triggers; leave other positioning to CSS.
         function positionDropdown(triggerBtn, dropdown) {
             var style = window.getComputedStyle(dropdown);
             if (style.position !== 'fixed') return;
@@ -40,9 +36,7 @@
             });
         }
 
-        // Bind per-wrapper handlers (themes may emit multiple copies of
-        // the user menu — e.g. one in the core header for mobile, another
-        // in the console sidebar for desktop)
+        // Bind each user menu separately; themes can render more than one.
         wrappers.forEach(function (wrapper) {
             var btn = wrapper.querySelector('.user-btn');
             var dd = wrapper.querySelector('.auth-dropdown');

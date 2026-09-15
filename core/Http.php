@@ -4,17 +4,12 @@ declare(strict_types=1);
 
 namespace LiteMD;
 
-// ----------------------------------------------------------------------------
-// Shared HTTP response utilities used by both the public auth API and the
-// admin editor API. Centralizes JSON output, Content-Type, and cache headers.
-// ----------------------------------------------------------------------------
+// Shared JSON responses and cache headers for public and admin APIs.
 final class Http
 {
-    // ----------------------------------------------------------------------------
-    // Send a JSON response with the given HTTP status code and exit. Always
-    // disables caching so API consumers get fresh data.
-    // ----------------------------------------------------------------------------
     /**
+     * Send uncached JSON with the supplied HTTP status, then exit.
+     *
      * @param array<string, mixed> $data
      */
     public static function jsonResponse(array $data, int $status = 200): void

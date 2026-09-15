@@ -15,27 +15,21 @@ $pageConfigFn = function () use (&$basePath) {
 
     $prefix = $basePath === '' ? '' : $basePath;
 
-    // Theme tokens are now in the theme's custom.css — no inline style needed.
-    // Just collect the CSS files for the preview iframe.
+    // Collect theme and custom CSS for the preview iframe.
     \LiteMD\Theme::initFromConfig();
     $extraCssHrefs = \LiteMD\Theme::collectCssHrefs($prefix, true);
 
-    // Include plugin assets (e.g. glossary tooltips, gallery grid) so plugin
-    // markup renders in the preview iframe the same way as on the public site.
-    // Plugins are already registered — layout.php loads bootstrap.php first.
+    // Load registered plugin assets into the preview iframe.
     $extraCssHrefs = array_merge($extraCssHrefs, \LiteMD\Plugin::assets('css'));
     $pluginJsSrcs = \LiteMD\Plugin::assets('js');
 
-    // Cache-bust the base stylesheet by its modification time so edits to
-    // styles.css show up in the preview iframe immediately (the theme/custom
-    // CSS above is already busted via collectCssHrefs's second argument).
+    // Use the stylesheet's modification time to refresh the preview cache.
     $baseCss = dirname(__DIR__) . '/core/assets/css/styles.css';
     $baseCssVer = is_file($baseCss) ? '?v=' . filemtime($baseCss) : '';
 
     return [
         'previewCssHref' => $prefix . '/core/assets/css/styles.css' . $baseCssVer,
-        // The preview iframe resolves relative URLs (images/x.png) under
-        // /admin/staging/ so media shows the staged version, not the published one
+        // Resolve relative preview URLs under /admin/staging/.
         'previewBaseHref' => $prefix . '/admin/staging/',
         'previewExtraCssHrefs' => $extraCssHrefs,
         'previewPluginJsSrcs' => $pluginJsSrcs,

@@ -158,10 +158,7 @@ class Plugin
         ];
     }
 
-    // Persist the connection settings into config.php via the shared
-    // ConfigLoader API (reads fresh, records the old config in the version
-    // store, writes atomically, and logs). Available in both public and admin
-    // contexts. Shared by setup() and apiSaveSettings().
+    // Save connection settings through ConfigLoader with history and logging.
     private static function saveSettings(string $host, string $name, string $user, string $pass): void
     {
         ConfigLoader::updatePlugin('mysql', function (array &$settings) use ($host, $name, $user, $pass) {

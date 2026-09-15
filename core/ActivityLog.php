@@ -18,9 +18,7 @@ final class ActivityLog
         self::$actorProvider = $provider;
     }
 
-    // ----------------------------------------------------------------------------
     // Return the path to the logs directory, creating it if needed.
-    // ----------------------------------------------------------------------------
     public static function directory(): string
     {
         $dir = dirname(__DIR__) . '/admin/logs';
@@ -30,10 +28,7 @@ final class ActivityLog
         return $dir;
     }
 
-    // ----------------------------------------------------------------------------
-    // Find the current (newest) log file in admin/logs/. Returns null if none exist.
-    // Files are named editor-YYYY-MM-DD_HHMMSS.log so alphabetical = chronological.
-    // ----------------------------------------------------------------------------
+    // Return the newest activity log path, or null.
     public static function current(): ?string
     {
         $files = glob(self::directory() . '/editor-*.log');
@@ -44,17 +39,13 @@ final class ActivityLog
         return end($files);
     }
 
-    // ----------------------------------------------------------------------------
-    // Append a timestamped message to the editor activity log. Log files rotate
-    // automatically: each file holds up to 1000 lines, then a new file starts.
-    // Files are append-only and never rewritten.
-    // ----------------------------------------------------------------------------
+    // Append a timestamped log entry; rotate at log_lines_per_file (default 1,000).
     public static function write(string $message): void
     {
         $dir = self::directory();
         $current = self::current();
 
-        // Rotate when the current file hits 1000 lines (or no file exists yet)
+        // Rotate at the configured line limit, or create the first log.
         $needsNew = ($current === null);
         if (!$needsNew) {
             $lines = @file($current, FILE_IGNORE_NEW_LINES);
@@ -83,11 +74,7 @@ final class ActivityLog
         }
     }
 
-    // ----------------------------------------------------------------------------
-    // Read the last N lines from the editor activity log, returned in newest-first
-    // order so the status bar shows recent entries at the top. Reads across
-    // multiple rotated files if needed.
-    // ----------------------------------------------------------------------------
+    // Read the newest N lines across rotated logs, newest first.
     public static function tail(int $lines = 20): array
     {
         $files = glob(self::directory() . '/editor-*.log');

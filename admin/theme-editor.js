@@ -1,6 +1,5 @@
-// Theme editor: manages theme browser, design customization, and custom CSS.
-// Loaded on the Advanced page and initialized lazily by advanced-editor.js
-// when the "Theme" sub-tab is first shown.
+// Theme browser, design controls, and CSS editor; initialized when the Advanced Theme tab
+// opens.
 
 (function () {
     "use strict";
@@ -8,11 +7,7 @@
     var Utils = window.EditorUtils;
     var config = window.EDITOR_CONFIG || {};
 
-    // -----------------------------------------------------------------------
-    // Nested sub-tab switching using the shared initTabSwitcher helper.
-    // Uses .theme-subtab buttons and #theme-panel-* containers to avoid
-    // conflicts with the parent advanced-editor tab system.
-    // -----------------------------------------------------------------------
+    // Use theme-specific selectors for nested tabs.
     var restoreSubtabs;
     function initSubtabs() {
         Utils.initScrollableNav(document.querySelector(".theme-subtabs"));
@@ -27,8 +22,7 @@
                 if (target === "customize" && !state.designLoaded) loadDesign();
                 if (target === "css" && !state.cssLoaded) loadCSS();
 
-                // Reload the preview iframe in the newly-visible panel so it
-                // always reflects the latest on-disk theme CSS
+                // Refresh the newly visible preview to pick up CSS changes.
                 var panel = document.getElementById("theme-panel-" + target);
                 if (panel) {
                     var iframe = panel.querySelector(".themes-preview-iframe");
@@ -40,9 +34,7 @@
         });
     }
 
-    // -----------------------------------------------------------------------
     // State tracking for lazy-loading
-    // -----------------------------------------------------------------------
     var state = {
         themesLoaded: false,
         designLoaded: false,
@@ -54,13 +46,9 @@
     // Track which theme is being previewed
     var previewThemeName = "";
 
-    // ========================================================================
     // Themes tab
-    // ========================================================================
 
-    // -----------------------------------------------------------------------
     // Load installed themes from the API and render the card grid.
-    // -----------------------------------------------------------------------
     function loadThemes() {
         Utils.apiGet({ action: "themes-list" })
             .then(function (data) {
@@ -78,10 +66,7 @@
             });
     }
 
-    // -----------------------------------------------------------------------
-    // Render a card for each installed theme showing name, color swatches,
-    // and an Active badge. Clicking a card previews it in the iframe.
-    // -----------------------------------------------------------------------
+    // Render theme cards with names, swatches, and active state; click to preview.
     function renderThemeCards(themes) {
         var container = document.getElementById("themes-list");
         if (!container) return;
@@ -190,14 +175,8 @@
         });
     }
 
-    // -----------------------------------------------------------------------
-    // Load the public site into an iframe with a given theme applied. Fetches
-    // a short-lived preview token, then sets the iframe src. Used by both
-    // the Themes browser and the Customize tab.
-    // -----------------------------------------------------------------------
-    // After a preview iframe loads, force theme-dark on or off based on the
-    // preview_dark_mode setting so it doesn't inherit the visitor's preference.
-    // Uses { once: true } so repeated loadPreview calls don't stack listeners.
+    // Apply preview_dark_mode after iframe load. A one-shot listener avoids stacking
+    // handlers.
     function syncPreviewDarkMode(iframe) {
         if (!iframe) return;
         iframe.addEventListener("load", function () {
@@ -231,10 +210,7 @@
             });
     }
 
-    // -----------------------------------------------------------------------
-    // Preview a theme in the Themes browser. Loads the preview and highlights
-    // the card being previewed.
-    // -----------------------------------------------------------------------
+    // Load the theme preview and highlight its card.
     function previewTheme(themeName) {
         previewThemeName = themeName;
 
@@ -247,9 +223,7 @@
 
     }
 
-    // -----------------------------------------------------------------------
     // Activate a theme by calling the API, then refresh the card list.
-    // -----------------------------------------------------------------------
     function activateTheme(themeName) {
         Utils.apiPost("theme-activate", { theme: themeName, csrf: config.csrfToken || "" })
             .then(function () {
@@ -296,12 +270,9 @@
             });
     }
 
-    // ========================================================================
     // Customize Theme tab (design tokens)
-    // ========================================================================
 
-    // All preview iframe IDs across the admin. Used by reloadAllPreviews()
-    // to refresh every iframe after a design save or reset.
+    // Preview iframe IDs to refresh after design changes.
     var ALL_PREVIEW_IFRAMES = [
         "themes-preview-iframe",
         "customize-preview-iframe",
@@ -309,10 +280,7 @@
         "settings-preview-iframe",
     ];
 
-    // -----------------------------------------------------------------------
-    // Reload all preview iframes with a fresh preview token. Called after
-    // design save/reset so every tab reflects the latest state.
-    // -----------------------------------------------------------------------
+    // Reload previews with fresh tokens after saving or resetting design.
     function reloadAllPreviews() {
         if (!activeThemeName) return;
         ALL_PREVIEW_IFRAMES.forEach(function (id) {
@@ -337,9 +305,8 @@
         [{ key: "background",     label: "Background" },     { key: "background_alt", label: "Background Alt" }],
     ];
 
-    // Design tab state: theme defaults (light + dark), user overrides
-    // (light + dark), Google Font map, and font options list (all loaded
-    // from the API — PHP is the single source of truth for the font list).
+    // Design state loaded from the API: defaults, overrides, font queries, and font
+    // options.
     var designDefaults = {};
     var designOverrides = {};
     var darkDefaults = {};
@@ -347,10 +314,7 @@
     var googleFontMap = {};
     var fontOptions = [];
 
-    // -----------------------------------------------------------------------
-    // Load design tokens from the API: theme defaults, user overrides, and
-    // the Google Font map for preview loading.
-    // -----------------------------------------------------------------------
+    // Load defaults, overrides, and font options from the API.
     function loadDesign() {
         Utils.apiGet({ action: "advanced-design-get" })
             .then(function (data) {
@@ -385,10 +349,8 @@
             });
     }
 
-    // -----------------------------------------------------------------------
     // Build a single color picker + hex input row for a token. Returns the
     // field element. The onchange callback receives (key, value).
-    // -----------------------------------------------------------------------
     function buildColorField(token, defaults, overrides, onchange) {
         var current = overrides[token.key] || defaults[token.key] || "#000000";
         var isOverridden = token.key in overrides;
@@ -452,11 +414,7 @@
         return field;
     }
 
-    // -----------------------------------------------------------------------
-    // Render the color section: light mode on top, dark mode below. Each
-    // section renders two color fields per row using DESIGN_COLOR_ROWS.
-    // Dark mode section only appears if the theme has dark tokens.
-    // -----------------------------------------------------------------------
+    // Render paired light color fields, plus dark fields when the theme defines them.
     function renderDesignColors() {
         var container = document.getElementById("design-colors");
         if (!container) return;
@@ -501,11 +459,7 @@
         }
     }
 
-    // -----------------------------------------------------------------------
-    // Build font dropdown for heading and body fonts. Each dropdown has a
-    // preview line rendered in the selected font, and loads Google Font
-    // stylesheets on the fly for preview.
-    // -----------------------------------------------------------------------
+    // Build heading/body font dropdowns with live previews and Google Font loading.
     function renderDesignFonts() {
         var container = document.getElementById("design-fonts");
         if (!container) return;
@@ -574,10 +528,8 @@
         });
     }
 
-    // -----------------------------------------------------------------------
     // Build border-radius slider with a live preview box that shows the
     // current radius applied to its corners.
-    // -----------------------------------------------------------------------
     function renderDesignShape() {
         var container = document.getElementById("design-shape");
         if (!container) return;
@@ -640,9 +592,7 @@
         });
     }
 
-    // -----------------------------------------------------------------------
     // Mark a light mode token as overridden and push to the preview iframe.
-    // -----------------------------------------------------------------------
     function markOverride(key, value) {
         designOverrides[key] = value;
         var cssVar = TOKEN_TO_CSS[key];
@@ -656,19 +606,13 @@
         }
     }
 
-    // -----------------------------------------------------------------------
-    // Mark a dark mode token as overridden and push to the preview iframe
-    // by injecting/updating a <style> element with body.theme-dark overrides.
-    // -----------------------------------------------------------------------
+    // Store a dark override and update the iframe's body.theme-dark styles.
     function markDarkOverride(key, value) {
         darkOverrides[key] = value;
         pushDarkTokensToPreview();
     }
 
-    // -----------------------------------------------------------------------
-    // Build a body.theme-dark { ... } style block from all dark overrides
-    // and inject it into the customize preview iframe.
-    // -----------------------------------------------------------------------
+    // Inject dark defaults and overrides into the preview iframe.
     function pushDarkTokensToPreview() {
         try {
             var iframe = document.getElementById("customize-preview-iframe");
@@ -703,12 +647,7 @@
         } catch (e) {}
     }
 
-    // -----------------------------------------------------------------------
-    // Compare two font-family values by their first font name, ignoring
-    // quotes and fallback fonts. This handles cases where the theme default
-    // is "Lora", Georgia, serif but the dropdown stores "Lora", Georgia, serif
-    // with slightly different quoting.
-    // -----------------------------------------------------------------------
+    // Compare the first font name, ignoring quotes and fallback fonts.
     function fontNamesMatch(a, b) {
         function firstName(v) {
             return v.replace(/"/g, "").split(",")[0].trim().toLowerCase();
@@ -716,10 +655,7 @@
         return firstName(a) === firstName(b);
     }
 
-    // -----------------------------------------------------------------------
-    // Inject a Google Fonts <link> tag into <head> for live font preview in
-    // the admin. Each font only loads once (deduped by element id).
-    // -----------------------------------------------------------------------
+    // Load a Google Font once for the admin preview.
     function loadGoogleFontForPreview(fontValue) {
         for (var name in googleFontMap) {
             if (fontValue.indexOf(name) !== -1) {
@@ -755,10 +691,7 @@
         }
     }
 
-    // -----------------------------------------------------------------------
-    // Save design overrides: collect only values that differ from theme
-    // defaults and POST them to the API.
-    // -----------------------------------------------------------------------
+    // Save only design values that differ from defaults.
     function saveDesign() {
         var overridesToSave = {};
 
@@ -788,10 +721,7 @@
             });
     }
 
-    // -----------------------------------------------------------------------
-    // Reset all design overrides to theme defaults by deleting design-overrides.css,
-    // then re-render the controls with default values.
-    // -----------------------------------------------------------------------
+    // Delete design overrides and reload default controls.
     function resetDesign() {
         if (!window.confirm("Reset all design overrides to theme defaults?")) {
             return;
@@ -814,13 +744,9 @@
             });
     }
 
-    // ========================================================================
     // CSS tab
-    // ========================================================================
 
-    // -----------------------------------------------------------------------
     // Load custom CSS content from the API.
-    // -----------------------------------------------------------------------
     function loadCSS() {
         Utils.apiGet({ action: "advanced-css-get" })
             .then(function (data) {
@@ -833,9 +759,7 @@
             });
     }
 
-    // -----------------------------------------------------------------------
     // Save custom CSS content via the API.
-    // -----------------------------------------------------------------------
     function saveCSS() {
         var css = document.getElementById("css-editor").value;
         Utils.apiPost("advanced-css-save", { css: css, csrf: config.csrfToken || "" })
@@ -846,13 +770,9 @@
             });
     }
 
-    // ========================================================================
     // Initialization
-    // ========================================================================
 
-    // -----------------------------------------------------------------------
     // Wire up event listeners and load the default tab's data.
-    // -----------------------------------------------------------------------
     function init() {
         initSubtabs();
 

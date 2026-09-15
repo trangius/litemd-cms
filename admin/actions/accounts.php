@@ -147,15 +147,14 @@ function editor_action_change_own_password(array $payload, string $contentDir): 
         return;
     }
 
-    // Clear cached session so the next request re-verifies with the new hash
+    // Clear the admin login so the next request requires sign-in.
     unset($_SESSION['editor_user']);
 
     editor_log('User ' . $currentUser['username'] . ' changed their own password');
     editor_json_response(['ok' => true]);
 }
 
-// Return a fresh CSRF token so the client can transparently recover from
-// a rare stale-token situation (e.g. session file rotated) without losing work
+// Return a fresh CSRF token for retrying a rejected request.
 function editor_action_csrf_refresh(array $payload, string $contentDir): void
 {
     editor_json_response([

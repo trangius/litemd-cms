@@ -1,9 +1,7 @@
 /* ===================================
    CSS Custom Properties
    =================================== */
-/* Color, font, and border-radius variables are defined by the active theme
-   (loaded via inline <style> from theme.php). This file only declares
-   layout variables that are theme-independent. */
+/* Theme CSS defines colors, fonts, and border radius; these variables define shared layout. */
 :root {
     /* Spacing */
     --spacing-xs: 0.5rem;
@@ -24,9 +22,7 @@
     /* Transitions */
     --transition-speed: 0.3s;
 
-    /* Active menu-item highlight — a light tint of the accent over the page
-       background, so the selected sub-menu item reads clearly instead of a
-       solid accent bar. Resolves per-theme and in dark mode via the tokens. */
+    /* Tint active menu items using the theme's accent and background. */
     --menu-active-bg:       color-mix(in srgb, var(--primary-base) 15%, var(--background));
     --menu-active-bg-hover: color-mix(in srgb, var(--primary-base) 24%, var(--background));
 }
@@ -701,10 +697,7 @@ body.theme-dark .theme-toggle-icon--sun {
     margin: var(--spacing-lg) 0;
 }
 
-/* Anchor-jump offset — the site header is position: fixed, so jumping to a
-   heading via an in-page link (#section) would otherwise land it behind the
-   header. scroll-margin-top reserves the header height (plus a little gap) so
-   the target heading stops just below the header. */
+/* Keep anchor targets below the fixed header. */
 .main-content :where(h1, h2, h3, h4, h5, h6)[id] {
     scroll-margin-top: calc(var(--header-height) + var(--spacing-sm));
 }
@@ -890,10 +883,10 @@ body.theme-dark .theme-toggle-icon--sun {
         display: block;
     }
 
-    /* The course sidebar is fixed to the viewport bottom, so on a short page it
-       runs past the content and any footer, leaving the sidebar hanging below.
-       Make the page a full-height column and let the content grow, so the footer
-       is pushed to the bottom and aligns with the sidebar instead. */
+    /*
+     * Extend short pages to the viewport height so the footer aligns with the fixed
+     * sidebar.
+     */
     body.has-sidebar {
         display: flex;
         flex-direction: column;

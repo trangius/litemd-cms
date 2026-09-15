@@ -8,27 +8,20 @@ use PHPUnit\Framework\TestCase;
 
 require_once dirname(__DIR__, 4) . '/admin/bootstrap.php';
 
-// ----------------------------------------------------------------------------
-// Tests for editor_check_media_references() in admin/bootstrap.php.
-// Verifies that the function correctly detects (or not) media file references
-// inside .md pages, using both relative and absolute path variants.
-// ----------------------------------------------------------------------------
+// Tests for media-reference checks in admin/lib/media.php, including relative and legacy
+// absolute paths.
 final class MediaReferencesTest extends TestCase
 {
     private string $fixtureDir;
 
-    // ----------------------------------------------------------------------------
     // Create a temporary content directory with .md fixtures for each test.
-    // ----------------------------------------------------------------------------
     protected function setUp(): void
     {
         $this->fixtureDir = sys_get_temp_dir() . '/midl_test_media_refs_' . uniqid();
         mkdir($this->fixtureDir, 0777, true);
     }
 
-    // ----------------------------------------------------------------------------
     // Clean up the temp directory after each test.
-    // ----------------------------------------------------------------------------
     protected function tearDown(): void
     {
         $this->removeDir($this->fixtureDir);
@@ -56,9 +49,7 @@ final class MediaReferencesTest extends TestCase
         file_put_contents($full, $content);
     }
 
-    // ========================================================================
     // Detection of relative path references
-    // ========================================================================
 
     public function test_detects_relative_image_reference(): void
     {
@@ -81,9 +72,7 @@ final class MediaReferencesTest extends TestCase
         $this->assertContains('docs.md', $refs);
     }
 
-    // ========================================================================
     // Non-matching cases
-    // ========================================================================
 
     public function test_returns_empty_when_not_referenced(): void
     {
@@ -94,17 +83,13 @@ final class MediaReferencesTest extends TestCase
 
     public function test_does_not_match_partial_filenames(): void
     {
-        // "logo.png" should not match "logo.png.bak" or "my-logo.png"
-        // but note: strpos will match substrings, so "images/logo.png" WILL
-        // match inside "images/logo.png.bak". This is current behavior.
+        // An unrelated image path must not count as a reference.
         $this->createPage('index.md', '![alt](images/other-image.png)');
         $refs = editor_check_media_references($this->fixtureDir, 'images', 'logo.png');
         $this->assertEmpty($refs);
     }
 
-    // ========================================================================
     // Multiple pages and nested folders
-    // ========================================================================
 
     public function test_finds_references_across_multiple_pages(): void
     {
@@ -125,9 +110,7 @@ final class MediaReferencesTest extends TestCase
         $this->assertContains('index.md', $refs);
     }
 
-    // ========================================================================
     // Edge cases
-    // ========================================================================
 
     public function test_returns_empty_when_no_md_files_exist(): void
     {

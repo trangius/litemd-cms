@@ -1,19 +1,6 @@
 <?php
-// ----------------------------------------------------------------------------
-// Shared definitions of admin top-nav tabs. Used by includes/topnav.php to
-// render the tab strip — keeping these in one place avoids hardcoding the
-// SVG icon markup at the call site.
-//
-// Each entry is keyed by its slug (also used as the relative href by default).
-// Fields:
-//   label  — text shown in the tab
-//   icon   — inner SVG markup for a 20x20 viewBox (no <svg> wrapper)
-//   role   — minimum role required to see this tab (default 'editor')
-//   href   — override the link target (defaults to the array key / slug)
-//
-// The Pages tab is the admin home (URL /admin/), so its href is '.' rather
-// than a slug like 'editor'.
-// ----------------------------------------------------------------------------
+// Admin tabs keyed by slug: label, icon (inner SVG, 20x20), role (minimum; defaults to
+// editor), and optional href (defaults to slug). Pages uses href '.'.
 return [
     'editor' => [
         'label' => 'Pages',

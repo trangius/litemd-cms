@@ -3,8 +3,7 @@ declare(strict_types=1);
 
 use LiteMD\MenuRenderer;
 
-// Guard clause: if there are no sidebar menu items, skip rendering entirely.
-// $activeSidebarMenu is set by index.php from the resolved sidebar config.
+// Skip an empty sidebar; index.php supplies the selected menu.
 $activeSidebarMenu = $activeSidebarMenu ?? [];
 
 if (empty($activeSidebarMenu)) {

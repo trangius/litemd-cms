@@ -6,13 +6,8 @@ namespace LiteMD;
 
 final class MenuLoader
 {
-    // ----------------------------------------------------------------------------
-    // Load and parse a menu definition file into a nested array structure.
-    // Each line uses leading hyphens to indicate hierarchy depth.
-    // ----------------------------------------------------------------------------
     /**
-     * Load a hierarchical menu definition from a text file using
-     * leading hyphens to indicate depth (e.g. -, --, ---).
+     * Load a hyphen-depth menu tree and resolve its links.
      *
      * @param string $filePath     Absolute path to the menu text file.
      * @param string $contentDir   Absolute path to the markdown content directory.
@@ -28,13 +23,9 @@ final class MenuLoader
         return self::enrichItems($rawItems, $contentDir, $basePath, 0);
     }
 
-    // ----------------------------------------------------------------------------
-    // Parse a menu file into a simple nested tree of {title, path, children}
-    // items. This is the single source of truth for reading the hyphen-based
-    // menu format. Used directly by the admin editor and indirectly by load()
-    // which enriches the raw items with URLs, slugs, and md-existence flags.
-    // ----------------------------------------------------------------------------
     /**
+     * Parse hyphen-depth menu lines into {title, path, children} trees.
+     *
      * @return array<int, array{title:string, path:string, children:array}>
      */
     public static function parseRaw(string $filePath): array
@@ -96,11 +87,9 @@ final class MenuLoader
         return $root;
     }
 
-    // ----------------------------------------------------------------------------
-    // Convert raw {title, path, children} items into full menu items with URL,
-    // slug, mdPath, mdExists, depth, isActive, and isAncestor fields.
-    // ----------------------------------------------------------------------------
     /**
+     * Add URLs, file state, depth, and active flags to raw menu items.
+     *
      * @param array<int, array{title:string, path:string, children:array}> $rawItems
      * @return array<int, array<string, mixed>>
      */
@@ -116,13 +105,8 @@ final class MenuLoader
         return $result;
     }
 
-    // ----------------------------------------------------------------------------
-    // Recursively walk the menu tree and flag items matching the current slug
-    // as active, and their parent items as ancestors.
-    // ----------------------------------------------------------------------------
     /**
-     * Mark active items based on the current slug.
-     * Adds boolean flags `isActive` and `isAncestor` to each item.
+     * Mark matching slugs active and their parents as ancestors.
      *
      * @param array<int, array<string, mixed>> $items
      */
@@ -159,12 +143,8 @@ final class MenuLoader
         }
     }
 
-    // ----------------------------------------------------------------------------
-    // Search the menu tree depth-first and return the first item whose slug
-    // matches the given value, or null if not found.
-    // ----------------------------------------------------------------------------
     /**
-     * Locate the first menu item that matches the provided slug.
+     * Return the first depth-first slug match, or null.
      *
      * @param array<int, array<string, mixed>> $items
      */
@@ -190,12 +170,8 @@ final class MenuLoader
         return null;
     }
 
-    // ----------------------------------------------------------------------------
-    // Parse a single menu line into its depth level, display title, and
-    // file path by splitting on leading hyphens and the colon separator.
-    // ----------------------------------------------------------------------------
     /**
-     * Extract depth, title and path components from a menu line.
+     * Parse leading hyphens and the first colon into depth, title, and path.
      *
      * @return array{0:int,1:string,2:string}|null
      */
@@ -227,23 +203,14 @@ final class MenuLoader
         return [$depth, $title, $path];
     }
 
-    // ----------------------------------------------------------------------------
-    // True when a menu path is an absolute external URL (anything with a
-    // scheme:// prefix, e.g. https://...). The single place that knows how
-    // menu paths distinguish external links from internal page references;
-    // used here and by the admin's menu walkers.
-    // ----------------------------------------------------------------------------
+    // Recognize external menu URLs by their scheme:// prefix.
     public static function isExternalPath(string $path): bool
     {
         return preg_match('/^[a-z][a-z0-9+\-.]*:\/\//i', $path) === 1;
     }
 
-    // ----------------------------------------------------------------------------
-    // Build a canonical menu item array from a title and path. Resolves
-    // internal markdown paths to URLs and checks whether the .md file exists.
-    // ----------------------------------------------------------------------------
     /**
-     * Build the canonical representation for a menu entry.
+     * Build a menu item, resolving internal URLs and checking Markdown file existence.
      *
      * @return array<string, mixed>
      */
@@ -262,8 +229,7 @@ final class MenuLoader
             // External URL (https://, http://, and other scheme:// links)
             $url = $normalizedPath;
         } else {
-            // Normalize internal path: ensure .md extension, strip content/ prefix,
-            // derive slug and build the final internal URL
+            // Normalize the Markdown path and derive its slug and URL.
             $normalizedPath = normalize_slashes(ltrim($normalizedPath, '/'));
 
             if ($normalizedPath === '') {
@@ -313,9 +279,7 @@ final class MenuLoader
         return $item;
     }
 
-    // ----------------------------------------------------------------------------
     // Compare two slugs for equality after normalizing trailing /index segments.
-    // ----------------------------------------------------------------------------
     private static function slugEquals(?string $itemSlug, string $target): bool
     {
         if ($itemSlug === null || $itemSlug === '') {
@@ -328,10 +292,7 @@ final class MenuLoader
         return $normalItemSlug === $normalTarget;
     }
 
-    // ----------------------------------------------------------------------------
-    // Strip leading/trailing slashes and collapse trailing /index so that
-    // "foo/index" and "foo" are treated as equivalent slugs.
-    // ----------------------------------------------------------------------------
+    // Trim slashes and map foo/index to foo.
     private static function normalizeSlug(string $slug): string
     {
         $slug = trim($slug, '/');
@@ -347,10 +308,7 @@ final class MenuLoader
         return $slug;
     }
 
-    // ----------------------------------------------------------------------------
-    // Construct a site-relative URL from a slug and optional base path prefix.
-    // The "index" slug maps to the root of the base path.
-    // ----------------------------------------------------------------------------
+    // Build a URL with the base prefix; index maps to its root.
     private static function buildInternalUrl(string $slug, string $basePath): string
     {
         $slug = ltrim($slug, '/');
@@ -367,11 +325,7 @@ final class MenuLoader
 
         return $prefix . '/' . $slug;
     }
-    // ----------------------------------------------------------------------------
-    // Discover all menu files in the content directory by scanning for _*.menu
-    // files. Returns a keyed array where _main.menu is type "header" and all
-    // others are type "sidebar". Keys are derived from filenames.
-    // ----------------------------------------------------------------------------
+    // Discover _*.menu files: main is the header; other filename keys are sidebars.
     public static function discoverMenus(string $contentDir): array
     {
         $menus = [];
@@ -414,5 +368,4 @@ final class MenuLoader
     }
 }
 
-// Polyfills are now in src/polyfills.php, loaded early by both
-// the front controller and admin bootstrap.
+// core/polyfills.php is loaded by the public and admin entry points.

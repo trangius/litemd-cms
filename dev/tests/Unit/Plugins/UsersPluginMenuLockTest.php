@@ -7,20 +7,14 @@ namespace LiteMD\Tests\Unit\Plugins;
 use LiteMD\Plugins\Users\Plugin as UsersPlugin;
 use PHPUnit\Framework\TestCase;
 
-// ----------------------------------------------------------------------------
-// Tests for the users plugin's menu_items filter — the member-only tagging
-// that used to live in MenuLoader::markMemberOnly(). The filter sets the
-// generic 'locked' flag (read by MenuRenderer) on items whose linked .md file
-// declares "member: yes" in front matter, but only for anonymous visitors.
-// ----------------------------------------------------------------------------
+// Test that the users plugin marks member: yes menu items as locked for anonymous visitors.
 final class UsersPluginMenuLockTest extends TestCase
 {
     private string $tmpDir;
 
     protected function setUp(): void
     {
-        // The plugin lives outside the LiteMD\ core namespace the test
-        // autoloader covers, so it is required directly
+        // Load the plugin explicitly; it is outside the core autoloader's class map.
         require_once PROJECT_ROOT . '/plugins/users/Plugin.php';
 
         $this->tmpDir = sys_get_temp_dir() . '/litemd_test_' . uniqid();
@@ -36,9 +30,7 @@ final class UsersPluginMenuLockTest extends TestCase
         @rmdir($this->tmpDir);
     }
 
-    // ----------------------------------------------------------------------------
     // Run the filter as an anonymous visitor against this test's content dir.
-    // ----------------------------------------------------------------------------
     private function filterAnonymous(array $items): array
     {
         return UsersPlugin::filterMenuItems($items, [
