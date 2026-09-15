@@ -44,42 +44,19 @@ $webhookUrl = rtrim(
                             </svg>
                         </button>
                     </div>
-                    <span class="advanced-hint">Paste this into MailerLite under Integrations &rarr; Webhooks. Select the <code>subscriber.unsubscribed</code> event.</span>
+                    <span class="advanced-hint">Paste this into MailerLite under Integrations &rarr; Webhooks. Select <code>subscriber.created</code>, <code>subscriber.updated</code>, and <code>subscriber.unsubscribed</code>.</span>
                 </div>
 
                 <div class="advanced-actions">
                     <button class="advanced-btn advanced-btn-primary" id="mailerlite-settings-save">Save</button>
                 </div>
+                <h2 class="advanced-section-title">Newsletter sync</h2>
+                <p class="advanced-section-desc">Check members against MailerLite and correct their local newsletter status. MailerLite is the source of truth. Members absent from MailerLite are marked unsubscribed locally.</p>
+                <div class="advanced-actions">
+                    <button type="button" class="advanced-btn" id="mailerlite-sync">Sync from MailerLite</button>
+                    <button type="button" class="advanced-btn" id="mailerlite-sync-pause" hidden>Pause</button>
+                </div>
+                <p id="mailerlite-sync-status" class="advanced-hint" role="status" aria-live="polite"></p>
             </div>
 
-<script>
-(function () {
-    var saveBtn = document.getElementById("mailerlite-settings-save");
-    if (!saveBtn) return;
-
-    // Copy webhook URL to clipboard
-    var copyBtn = document.getElementById("mailerlite-copy-btn");
-    if (copyBtn) {
-        copyBtn.addEventListener("click", function () {
-            var url = document.getElementById("mailerlite-webhook-url").textContent;
-            navigator.clipboard.writeText(url).then(function () {
-                copyBtn.classList.add("ml-copied");
-                setTimeout(function () { copyBtn.classList.remove("ml-copied"); }, 1500);
-            });
-        });
-    }
-
-    saveBtn.addEventListener("click", function () {
-        EditorUtils.apiPost("mailerlite-settings-save", {
-            api_key: document.getElementById("mailerlite-api-key").value,
-            webhook_secret: document.getElementById("mailerlite-webhook-secret").value,
-            contact_email: document.getElementById("mailerlite-contact-email").value,
-            csrf: (window.EDITOR_CONFIG || {}).csrfToken || ""
-        }).then(function () {
-            alert("MailerLite settings saved.");
-        }).catch(function (err) {
-            alert(err.message || "Failed to save.");
-        });
-    });
-})();
-</script>
+<script defer src="<?= htmlspecialchars($basePath, ENT_QUOTES, 'UTF-8') ?>/plugins/mailerlite/assets/settings.js?v=<?= filemtime(__DIR__ . '/../assets/settings.js') ?>"></script>

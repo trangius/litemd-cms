@@ -8,6 +8,10 @@ use LiteMD\Plugin as PluginRegistry;
 use LiteMD\ConfigLoader;
 use LiteMD\BasePath;
 use LiteMD\Http;
+use LiteMD\OperationException;
+use LiteMD\ActivityLog;
+
+require_once __DIR__ . '/Synchronizer.php';
 
 // MailerLite plugin.
 // Syncs the site newsletter setting with MailerLite.
@@ -39,10 +43,7 @@ class Plugin
         }
 
         // Test the API key before saving it.
-        $response = self::mailerliteRequest('GET', 'subscribers?limit=1', [], $apiKey);
-        if ($response === null) {
-            throw new \RuntimeException('Could not connect to MailerLite. Check your API key.');
-        }
+        (new Client($apiKey))->checkConnection();
 
         // Save the settings into config.php.
         self::saveSettings($apiKey, $contactEmail, trim((string) ($data['webhook_secret'] ?? '')));
@@ -95,6 +96,11 @@ class Plugin
         // Remove /admin so asset URLs work on both sides.
         $base = BasePath::detect('/admin');
 
+        // Expose the same lazy workflow to hooks, routes, and maintenance callers.
+        PluginRegistry::addService('mailerlite', function () {
+            return new Synchronizer(PluginRegistry::getService('database'), new Client(self::getApiKey()));
+        });
+
         // Subscribe new users automatically.
         PluginRegistry::addToSlot('user-registered', [self::class, 'onUserRegistered']);
 
@@ -121,6 +127,9 @@ class Plugin
             'file'  => __DIR__ . '/admin/settings.php',
         ]);
 
+        // Reconciliation is an admin operation and uses the normal CSRF gate.
+        PluginRegistry::addApiAction('mailerlite-sync', [self::class, 'apiSync'], 'POST', ['admin', 'superadmin']);
+
         // Add the settings save action.
         PluginRegistry::addApiAction('mailerlite-settings-save', [self::class, 'apiSaveSettings'], 'POST', ['admin', 'superadmin']);
     }
@@ -136,11 +145,7 @@ class Plugin
         }
 
         // Test the key before saving it.
-        $response = self::mailerliteRequest('GET', 'subscribers?limit=1', [], $apiKey);
-        if ($response === null) {
-            Http::errorResponse('Could not connect to MailerLite. Check your API key.', 400, 'saving MailerLite settings');
-            return;
-        }
+        (new Client($apiKey))->checkConnection();
 
         // Update the stored settings.
         self::saveSettings($apiKey, $contactEmail, trim((string) ($payload['webhook_secret'] ?? '')));
@@ -154,9 +159,9 @@ class Plugin
         $currentUser = $ctx['currentUser'] ?? null;
         if (!$currentUser) return '';
 
-        if (($_SESSION['newsletter_synced'] ?? null) !== $currentUser['id']) {
-            self::syncOnLogin((int) $currentUser['id'], $currentUser['email']);
-            $_SESSION['newsletter_synced'] = $currentUser['id'];
+        if (($_SESSION['newsletter_synced'] ?? null) !== (int) $currentUser['id']
+            && self::syncOnLogin((int) $currentUser['id'])) {
+            $_SESSION['newsletter_synced'] = (int) $currentUser['id'];
         }
 
         // Read the newsletter field directly from this plugin's column.
@@ -180,34 +185,19 @@ class Plugin
 
     // ----------------------------------------------------------------------------
     // Called via the 'user-registered' slot after a new account is created.
-    // Adds the user to MailerLite and sets the local newsletter flag to 1.
+    // Adds the user to MailerLite and stores only the status MailerLite confirms.
     // ----------------------------------------------------------------------------
     public static function onUserRegistered(array $ctx = []): string
     {
         $userId = (int) ($ctx['user_id'] ?? 0);
-        $email = (string) ($ctx['email'] ?? '');
-        if ($userId <= 0 || $email === '') return '';
-
-        $apiKey = self::getApiKey();
-        if ($apiKey === '') return '';
-
-        // Add to MailerLite
-        $response = self::mailerliteRequest('POST', 'subscribers', [
-            'email' => $email,
-            'status' => 'active',
-        ], $apiKey);
-
-        // Update local flag (even if MailerLite fails, we set it so the
-        // checkbox shows checked — the login sync will reconcile later)
-        $pdo = PluginRegistry::getService('database');
-        if ($pdo) {
-            $stmt = $pdo->prepare('UPDATE users SET newsletter = 1 WHERE id = ?');
-            $stmt->execute([$userId]);
+        if ($userId <= 0 || self::getApiKey() === '') return '';
+        try {
+            self::synchronizer()->setSubscription($userId, true);
+            $_SESSION['newsletter_synced'] = $userId;
+        } catch (\Throwable $e) {
+            // Registration succeeds independently; a failed remote write changes no local flag.
+            ActivityLog::write('Newsletter registration was not confirmed for member #' . $userId . '.');
         }
-
-        // Mark session as synced so we don't poll MailerLite again immediately
-        $_SESSION['newsletter_synced'] = $_SESSION['user_id'];
-
         return '';
     }
 
@@ -219,23 +209,15 @@ class Plugin
     // Called after a user logs in or registers. Checks MailerLite for their
     // current subscription status and updates the local column to match.
     // ----------------------------------------------------------------------------
-    public static function syncOnLogin(int $userId, string $email): void
+    public static function syncOnLogin(int $userId): bool
     {
-        $apiKey = self::getApiKey();
-        if ($apiKey === '') return;
-
-        $response = self::mailerliteRequest('GET', 'subscribers/' . urlencode($email), [], $apiKey);
-
-        $isActive = false;
-        if ($response !== null && isset($response['data']['status'])) {
-            $isActive = ($response['data']['status'] === 'active');
-        }
-
-        // Update local column
-        $pdo = PluginRegistry::getService('database');
-        if ($pdo) {
-            $stmt = $pdo->prepare('UPDATE users SET newsletter = ? WHERE id = ?');
-            $stmt->execute([$isActive ? 1 : 0, $userId]);
+        if (self::getApiKey() === '') return false;
+        try {
+            self::synchronizer()->syncUser($userId);
+            return true;
+        } catch (\Throwable $e) {
+            // Leave both the local status and the session sync marker untouched on failure.
+            return false;
         }
     }
 
@@ -252,78 +234,13 @@ class Plugin
         if (strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
             Http::jsonResponse(['ok' => false, 'error' => 'Method not allowed.'], 405);
         }
-
-        // Require login
-        if (!isset($_SESSION['user_id']) || !is_int($_SESSION['user_id'])) {
-            Http::jsonResponse(['ok' => false, 'error' => 'Not logged in.'], 401);
-        }
-
+        // Use the Users service so deleted members and stale sessions are rejected.
+        $auth = PluginRegistry::getService('auth');
+        $user = $auth ? $auth->currentUser() : null;
+        if (!$user) Http::jsonResponse(['ok' => false, 'error' => 'Not logged in.'], 401);
         $payload = json_decode((string) file_get_contents('php://input'), true);
-        if (!is_array($payload)) {
-            Http::jsonResponse(['ok' => false, 'error' => 'Invalid request.'], 400);
-        }
-
-        // Only allow users to toggle their own subscription
-        $userId = $_SESSION['user_id'];
-        $subscribe = !empty($payload['subscribe']);
-
-        // Get the user's email
-        $pdo = PluginRegistry::getService('database');
-        if (!$pdo) {
-            Http::jsonResponse(['ok' => false, 'error' => 'Database not available.'], 500);
-        }
-
-        $stmt = $pdo->prepare('SELECT email FROM users WHERE id = ?');
-        $stmt->execute([$userId]);
-        $user = $stmt->fetch();
-        if (!$user) {
-            Http::jsonResponse(['ok' => false, 'error' => 'User not found.'], 404);
-        }
-
-        $apiKey = self::getApiKey();
-        $email = $user['email'];
-
-        // Update MailerLite first
-        if ($subscribe) {
-            $response = self::mailerliteRequest('POST', 'subscribers', [
-                'email' => $email,
-                'status' => 'active',
-            ], $apiKey);
-        } else {
-            $response = self::mailerliteRequest('PUT', 'subscribers/' . urlencode($email), [
-                'status' => 'unsubscribed',
-            ], $apiKey);
-        }
-
-        if ($response === null) {
-            Http::jsonResponse(['ok' => false, 'error' => 'Could not reach MailerLite.'], 502);
-        }
-
-        // Check the actual status MailerLite set — it may differ from what
-        // we requested (e.g. MailerLite won't re-subscribe someone who
-        // previously unsubscribed via their own unsubscribe link)
-        $actualStatus = $response['data']['status'] ?? '';
-        $actuallyActive = ($actualStatus === 'active');
-
-        // Update local column to match what MailerLite actually did
-        $stmt = $pdo->prepare('UPDATE users SET newsletter = ? WHERE id = ?');
-        $stmt->execute([$actuallyActive ? 1 : 0, $userId]);
-
-        // If we tried to subscribe but MailerLite refused, tell the user
-        if ($subscribe && !$actuallyActive) {
-            $contactEmail = self::getContactEmail();
-            $msg = 'This email was previously unsubscribed and cannot be re-subscribed automatically.';
-            if ($contactEmail !== '') {
-                $msg .= ' Contact ' . $contactEmail;
-            }
-            Http::jsonResponse([
-                'ok' => false,
-                'error' => $msg,
-                'newsletter' => 0,
-            ]);
-        }
-
-        Http::jsonResponse(['ok' => true, 'newsletter' => $actuallyActive ? 1 : 0]);
+        if (!is_array($payload)) Http::jsonResponse(['ok' => false, 'error' => 'Invalid request.'], 400);
+        self::toggleResponse((int) $user['id'], !empty($payload['subscribe']));
     }
 
     // ========================================================================
@@ -356,14 +273,11 @@ class Plugin
             Http::jsonResponse(['ok' => true, 'message' => 'Event ignored.']);
         }
 
-        $pdo = PluginRegistry::getService('database');
-        if (!$pdo) {
-            Http::jsonResponse(['ok' => false, 'error' => 'Database not available.'], 500);
+        try {
+            self::synchronizer()->syncEmail($email);
+        } catch (\Throwable $e) {
+            self::syncError($e);
         }
-
-        // Update local column based on event type
-        $stmt = $pdo->prepare('UPDATE users SET newsletter = ? WHERE email = ?');
-        $stmt->execute([$subscribed, $email]);
 
         Http::jsonResponse(['ok' => true]);
     }
@@ -381,8 +295,7 @@ class Plugin
         if ($event === 'subscriber.unsubscribed') return 0;
         if (!in_array($event, ['subscriber.created', 'subscriber.updated'], true)) return null;
         $status = $payload['status'] ?? '';
-        if ($status === 'active') return 1;
-        return in_array($status, ['unsubscribed', 'bounced', 'junk', 'unconfirmed'], true) ? 0 : null;
+        return is_string($status) ? Client::subscriptionFlag($status) : null;
     }
 
     // ========================================================================
@@ -395,62 +308,9 @@ class Plugin
     // ----------------------------------------------------------------------------
     public static function apiToggle(array $payload = []): void
     {
-        $userId = (int) ($payload['user_id'] ?? 0);
-        $subscribe = !empty($payload['subscribe']);
-
-        if ($userId <= 0) {
-            Http::errorResponse('Invalid user ID.', 400, 'toggling newsletter');
-            return;
-        }
-
-        // Get the user's email
-        $pdo = PluginRegistry::getService('database');
-        $stmt = $pdo->prepare('SELECT email FROM users WHERE id = ?');
-        $stmt->execute([$userId]);
-        $user = $stmt->fetch();
-        if (!$user) {
-            Http::errorResponse('User not found.', 404, 'toggling newsletter');
-            return;
-        }
-
-        $apiKey = self::getApiKey();
-        $email = $user['email'];
-
-        if ($subscribe) {
-            $response = self::mailerliteRequest('POST', 'subscribers', [
-                'email' => $email,
-                'status' => 'active',
-            ], $apiKey);
-        } else {
-            $response = self::mailerliteRequest('PUT', 'subscribers/' . urlencode($email), [
-                'status' => 'unsubscribed',
-            ], $apiKey);
-        }
-
-        if ($response === null) {
-            Http::errorResponse('Could not reach MailerLite.', 502, ($subscribe ? 'subscribing ' : 'unsubscribing ') . $email);
-            return;
-        }
-
-        // Check the actual status MailerLite set
-        $actualStatus = $response['data']['status'] ?? '';
-        $actuallyActive = ($actualStatus === 'active');
-
-        // Update local column to match what MailerLite actually did
-        $stmt = $pdo->prepare('UPDATE users SET newsletter = ? WHERE id = ?');
-        $stmt->execute([$actuallyActive ? 1 : 0, $userId]);
-
-        if ($subscribe && !$actuallyActive) {
-            $contactEmail = self::getContactEmail();
-            $msg = 'This email was previously unsubscribed and cannot be re-subscribed automatically.';
-            if ($contactEmail !== '') {
-                $msg .= ' Contact ' . $contactEmail;
-            }
-            Http::errorResponse($msg, 400, 'subscribing ' . $email);
-            return;
-        }
-
-        Http::jsonResponse(['ok' => true, 'newsletter' => $actuallyActive ? 1 : 0]);
+        $id = (int) ($payload['user_id'] ?? 0);
+        if ($id <= 0) Http::errorResponse('Invalid member ID.', 400);
+        self::toggleResponse($id, !empty($payload['subscribe']));
     }
 
     // ========================================================================
@@ -458,49 +318,51 @@ class Plugin
     // ========================================================================
 
     // ----------------------------------------------------------------------------
-    // Make a request to the MailerLite API (v2). Returns the decoded JSON
-    // response or null on failure.
+    // Build the shared subscription workflow from the declared database dependency.
     // ----------------------------------------------------------------------------
-    private static function mailerliteRequest(string $method, string $endpoint, array $body = [], string $apiKey = ''): ?array
+    private static function synchronizer(): Synchronizer
     {
-        if ($apiKey === '') {
-            $apiKey = self::getApiKey();
+        return PluginRegistry::getService('mailerlite');
+    }
+
+    // Both public and admin toggles return the confirmed status, including refusals.
+    private static function toggleResponse(int $userId, bool $subscribe): void
+    {
+        try {
+            $flag = self::synchronizer()->setSubscription($userId, $subscribe);
+        } catch (\Throwable $e) {
+            self::syncError($e);
         }
-        if ($apiKey === '') return null;
-
-        $url = 'https://connect.mailerlite.com/api/' . ltrim($endpoint, '/');
-
-        $headers = [
-            'Authorization: Bearer ' . $apiKey,
-            'Content-Type: application/json',
-            'Accept: application/json',
-        ];
-
-        $ch = curl_init();
-        curl_setopt($ch, CURLOPT_URL, $url);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 10);
-
-        if ($method === 'POST') {
-            curl_setopt($ch, CURLOPT_POST, true);
-            curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body));
-        } elseif ($method === 'PUT') {
-            curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'PUT');
-            curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body));
-        } elseif ($method === 'DELETE') {
-            curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'DELETE');
+        $result = ['ok' => true, 'newsletter' => $flag];
+        if ($flag !== (int) $subscribe) {
+            $result['ok'] = false;
+            $result['error'] = 'MailerLite did not confirm the requested subscription change.';
+            $contact = self::getContactEmail();
+            if ($contact !== '') $result['error'] .= ' Contact ' . $contact;
         }
+        Http::jsonResponse($result);
+    }
 
-        $result = curl_exec($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-
-        if ($result === false || $httpCode >= 500) {
-            return null;
+    // Run one resumable reconciliation step. No MailerLite writes are performed.
+    public static function apiSync(array $payload = []): void
+    {
+        $after = max(0, (int) ($payload['after_id'] ?? 0));
+        $max = isset($payload['max_id']) ? max(0, (int) $payload['max_id']) : null;
+        try {
+            $result = self::synchronizer()->syncNext($after, $max);
+        } catch (\Throwable $e) {
+            self::syncError($e);
         }
+        Http::jsonResponse(['ok' => true] + $result);
+    }
 
-        return json_decode($result, true) ?: [];
+    // Keep database details out of responses while preserving actionable upstream failures.
+    private static function syncError(\Throwable $error): void
+    {
+        if ($error instanceof OperationException) {
+            Http::errorResponse($error->getMessage(), $error->status, 'syncing MailerLite');
+        }
+        Http::errorResponse('Could not save the local status. Run sync again to reconcile it.', 500, 'syncing MailerLite');
     }
 
     // ----------------------------------------------------------------------------

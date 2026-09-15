@@ -17,8 +17,8 @@
                 ?.parentElement?.querySelector('.auth-newsletter-error');
 
             checkbox.addEventListener('change', function () {
-                var userId = parseInt(checkbox.dataset.userId, 10);
                 var subscribe = checkbox.checked;
+                checkbox.disabled = true;
 
                 // Clear any previous error
                 if (errorEl) {
@@ -31,15 +31,15 @@
                     credentials: 'same-origin',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        subscribe: subscribe,
-                        user_id: userId
+                        subscribe: subscribe
                     })
                 })
                 .then(function (r) { return r.json(); })
                 .then(function (data) {
+                    // A confirmed remote status wins even when MailerLite declined the request.
+                    checkbox.checked = typeof data.newsletter === 'number' ? data.newsletter === 1 : (data.ok ? subscribe : !subscribe);
                     if (!data.ok) {
-                        // Revert on failure and show the error message
-                        checkbox.checked = !subscribe;
+                        // Display the error beside the confirmed (or unchanged) checkbox.
                         if (errorEl && data.error) {
                             errorEl.textContent = data.error;
                             errorEl.hidden = false;
@@ -49,7 +49,7 @@
                 .catch(function () {
                     // Revert on network error
                     checkbox.checked = !subscribe;
-                });
+                }).finally(function () { checkbox.disabled = false; });
             });
         });
     }
