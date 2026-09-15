@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace LiteMD\Plugins\Glossary;
 
+use LiteMD\Storage;
+use LiteMD\Http;
+use LiteMD\ActivityLog;
 use LiteMD\Plugin as PluginRegistry;
 use LiteMD\BasePath;
 
@@ -110,7 +113,7 @@ class Plugin
     // Return all terms for the admin editor.
     public static function apiGet(array $payload = []): void
     {
-        editor_json_response([
+        Http::jsonResponse([
             'ok'    => true,
             'terms' => self::loadTerms(),
         ]);
@@ -125,7 +128,7 @@ class Plugin
     {
         $terms = $payload['terms'] ?? [];
         if (!is_array($terms)) {
-            editor_error_response('Invalid terms payload.', 400);
+            Http::errorResponse('Invalid terms payload.', 400);
             return;
         }
 
@@ -145,14 +148,14 @@ class Plugin
             JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
         );
 
-        if (!write_atomic(self::glossaryFile(), $json)) {
-            editor_error_response('Could not save glossary.', 500);
+        if (!Storage::writeAtomic(self::glossaryFile(), $json)) {
+            Http::errorResponse('Could not save glossary.', 500);
             return;
         }
 
         self::$termsCache = null;
-        editor_log('Glossary saved (' . count($cleaned) . ' terms)');
-        editor_json_response(['ok' => true, 'count' => count($cleaned)]);
+        ActivityLog::write('Glossary saved (' . count($cleaned) . ' terms)');
+        Http::jsonResponse(['ok' => true, 'count' => count($cleaned)]);
     }
 
     // Return the glossary file path. Context-dependent: the admin reads and

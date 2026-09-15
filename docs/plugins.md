@@ -24,7 +24,7 @@ Your `Plugin.php` must declare a class with four static methods:
 <?php
 namespace LiteMD\Plugins\MyPlugin;
 
-use LiteMD\Plugin;
+use LiteMD\Plugin as PluginRegistry;
 
 class Plugin
 {
@@ -73,24 +73,24 @@ In `register()`, call these to hook into the site:
 
 ```php
 // Put HTML into a named slot in the page template
-Plugin::addToSlot('header-actions', [self::class, 'renderHeader']);
+PluginRegistry::addToSlot('header-actions', [self::class, 'renderHeader']);
 
 // Claim a URL — your handler runs instead of the normal markdown page
-Plugin::addRoute('/my-plugin/action', [self::class, 'handleAction']);
+PluginRegistry::addRoute('/my-plugin/action', [self::class, 'handleAction']);
 
 // Add a page to the admin nav
-Plugin::addAdminPage([
+PluginRegistry::addAdminPage([
     'slug'  => 'my-plugin',
     'label' => 'My Plugin',
     'file'  => __DIR__ . '/admin/page.php',
 ]);
 
 // Add CSS or JS to every page
-Plugin::addAsset('css', '/plugins/my-plugin/assets/style.css');
-Plugin::addAsset('js', '/plugins/my-plugin/assets/script.js');
+PluginRegistry::addAsset('css', '/plugins/my-plugin/assets/style.css');
+PluginRegistry::addAsset('js', '/plugins/my-plugin/assets/script.js');
 
 // Provide a shared service other plugins can use
-Plugin::addService('database', [self::class, 'connect']);
+PluginRegistry::addService('database', [self::class, 'connect']);
 ```
 
 ## Available slots
@@ -140,7 +140,7 @@ Then click Install in Admin > Advanced > Plugins.
 
 ## Admin API permissions
 
-`Plugin::addApiAction($action, $handler, $method, $roles)` accepts an explicit
+`PluginRegistry::addApiAction($action, $handler, $method, $roles)` accepts an explicit
 role list. The default permits authenticated editors, admins, and superadmins.
 Use `['admin', 'superadmin']` for settings and `['superadmin']` for destructive
 administration. Core checks roles before calling the handler; POST actions also
@@ -190,3 +190,57 @@ Plugins with media references in their own storage can register these filters:
 Always use the supplied `contentDir`; the admin updates staging, leaving the
 published snapshot unchanged until the next publish. Gallery implements both
 filters and records previous JSON versions before rewriting them.
+
+
+## Shared core APIs
+
+Core loads these classes alongside the plugin registry in public and admin
+requests. CLI callers can `require_once` `core/Plugin.php` to load the shared
+APIs, without loading `admin/bootstrap.php`. Registration only declares hooks;
+perform writes in an explicit setup, upgrade, or request handler.
+
+| API | Contract |
+| --- | --- |
+| `ConfigLoader::getPluginConfig($slug, $default)` | Read this plugin's settings. |
+| `ConfigLoader::updatePlugin($slug, $modify, $message)` | Update this plugin's settings, preserving other plugins and site settings. |
+| `ConfigLoader::update($modify, $message)` | Update the site configuration, including removing a plugin section. |
+| `Storage::writeAtomic($absolutePath, $contents)` | Replace a file atomically; return `true` on success, `false` on failure. The parent directory must exist. |
+| `History::record($absolutePath, $relativePath, $event = 'save')` | Record existing content before a change; return its hash or `null` on failure. |
+| `ActivityLog::write($message)` | Append a non-sensitive activity message using the existing log format. |
+| `Http::jsonResponse($data, $status = 200)` | Send JSON and finish the request. |
+| `Http::errorResponse($message, $status = 400, $context = '')` | Log an error, send the standard JSON error response, and finish the request. |
+
+Configuration callbacks mutate an array by reference. Updates read the latest
+file under an exclusive lock, record its previous version, write atomically,
+and refresh the request cache. A callback exception leaves the file unchanged;
+storage/history failures throw `LiteMD\OperationException`. Callbacks should
+only modify their supplied array; do not call another configuration update
+inside one. The empty `.config.lock` file is retained between updates.
+
+```php
+use LiteMD\ConfigLoader;
+
+ConfigLoader::updatePlugin('my-plugin', function (array &$settings): void {
+    $settings['enabled'] = true;
+}, 'Updated my-plugin settings');
+```
+
+Storage APIs use explicit paths. Continue using `Content::current()` or an
+explicit hook-provided content directory, and validate user-supplied filenames
+before constructing paths. Atomic writes do not automatically record history:
+call `History::record()` before replacing existing versioned content. Published
+blobs remain protected when history is pruned, even outside admin requests.
+
+The logger works without a session. Admin supplies an optional actor callback
+for username/role labels; public and CLI callers can log without it. It keeps
+the existing `admin/logs/` location. Do not log credentials or request payloads.
+
+Use `Http` only at HTTP boundaries. Reusable plugin operations should return
+results or throw `OperationException`, so they also work in filters and CLI
+commands. These APIs do not grant permissions: admin actions still use the
+registry's role checks and CSRF gate; public handlers must enforce their own
+access rules.
+
+Plugins should not call `save_config()`, `write_atomic()`, `history_record()`,
+`editor_log()`, or other global admin helpers. Those wrappers exist for older
+admin callers and delegate to the same core implementations.

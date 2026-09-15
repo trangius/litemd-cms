@@ -1,4 +1,5 @@
 /config.php
+/.config.lock
 admin/admins.htpasswd
 admin/logs/
 admin/.sessions/

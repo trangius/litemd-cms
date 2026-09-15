@@ -20,7 +20,7 @@ final class PluginSecurityTest extends TestCase
     public function test_api_dispatch_checks_role_before_running_handler(): void
     {
         $code = 'require ' . var_export(PROJECT_ROOT . '/core/Plugin.php', true) . ';'
-            . 'require ' . var_export(PROJECT_ROOT . '/core/Http.php', true) . ';'
+            . 'require_once ' . var_export(PROJECT_ROOT . '/core/Http.php', true) . ';'
             . '\LiteMD\Plugin::addApiAction("settings", function () {echo "HANDLER RAN";}, "POST", ["admin"]);'
             . '\LiteMD\Plugin::dispatchApiAction("settings", "POST", [], "editor");';
         exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($code), $output, $status);

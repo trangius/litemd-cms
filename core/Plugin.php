@@ -4,6 +4,14 @@ declare(strict_types=1);
 
 namespace LiteMD;
 
+// Core capabilities available to plugins in public, admin, and CLI contexts.
+require_once __DIR__ . '/ConfigLoader.php';
+require_once __DIR__ . '/Storage.php';
+require_once __DIR__ . '/History.php';
+require_once __DIR__ . '/ActivityLog.php';
+require_once __DIR__ . '/Http.php';
+require_once __DIR__ . '/OperationException.php';
+
 // ----------------------------------------------------------------------------
 // Plugins push things into these five lists. Core reads the lists to decide
 // what to render, which routes exist, and what JS/CSS to load.

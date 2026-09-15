@@ -109,4 +109,67 @@ final class ConfigLoader
         }
         return self::DEFAULT_ALLOWED_FILE_EXTENSIONS;
     }
+
+    // Update the site configuration under a lock, preserving unrelated keys and history.
+    // The callback mutates a fresh array by reference. No write happens if it throws.
+    public static function update(callable $modify, string $logMessage): void
+    {
+        require_once __DIR__ . '/Storage.php';
+        require_once __DIR__ . '/History.php';
+        require_once __DIR__ . '/ActivityLog.php';
+        require_once __DIR__ . '/OperationException.php';
+
+        $file = dirname(__DIR__) . '/config.php';
+        $lock = fopen(dirname(__DIR__) . '/.config.lock', 'c');
+        if ($lock === false) {
+            throw new OperationException('Could not lock config.php.', 500, 'saving config');
+        }
+        try {
+            if (!flock($lock, LOCK_EX)) {
+                throw new OperationException('Could not lock config.php.', 500, 'saving config');
+            }
+            $config = self::readFresh();
+            $modify($config);
+            if (is_file($file) && History::record($file, 'config.php') === null) {
+                throw new OperationException('Could not record config.php before saving.', 500, 'saving config');
+            }
+            $export = "<?php\n\nreturn " . self::export($config) . ";\n";
+            if (!Storage::writeAtomic($file, $export)) {
+                throw new OperationException('Could not write config.php.', 500, 'saving config');
+            }
+            self::$config = $config;
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+        ActivityLog::write($logMessage);
+    }
+
+    // Update just one plugin's settings; the callback receives that plugin's array.
+    public static function updatePlugin(string $name, callable $modify, string $logMessage): void
+    {
+        self::update(function (array &$config) use ($name, $modify): void {
+            $settings = $config['plugins'][$name] ?? [];
+            $modify($settings);
+            $config['plugins'][$name] = $settings;
+        }, $logMessage);
+    }
+
+    // Format configuration as readable PHP arrays (also used by legacy admin callers).
+    public static function export($value, int $indent = 0): string
+    {
+        if (!is_array($value)) {
+            return var_export($value, true);
+        }
+        $pad = str_repeat('    ', $indent);
+        $inner = str_repeat('    ', $indent + 1);
+        $lines = [];
+        // Check if sequential (list) or associative
+        $isSequential = array_keys($value) === range(0, count($value) - 1);
+        foreach ($value as $k => $v) {
+            $key = $isSequential ? '' : var_export($k, true) . ' => ';
+            $lines[] = $inner . $key . self::export($v, $indent + 1) . ',';
+        }
+        return "[\n" . implode("\n", $lines) . "\n" . $pad . ']';
+    }
 }

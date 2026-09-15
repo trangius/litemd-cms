@@ -21,7 +21,7 @@ require_once dirname(__DIR__) . '/core/Content.php';
 // ----------------------------------------------------------------------------
 function publish_manifests_dir(): string
 {
-    return history_dir() . '/publishes';
+    return \LiteMD\History::manifestsDir();
 }
 
 // ----------------------------------------------------------------------------
@@ -65,22 +65,7 @@ function publish_scan_staging(): array
 // ----------------------------------------------------------------------------
 function publish_list_manifests(): array
 {
-    $dir = publish_manifests_dir();
-    if (!is_dir($dir)) {
-        return [];
-    }
-    $files = glob($dir . '/*.json') ?: [];
-    sort($files, SORT_NATURAL);
-
-    $manifests = [];
-    foreach ($files as $file) {
-        $raw = file_get_contents($file);
-        $data = $raw !== false ? json_decode($raw, true) : null;
-        if (is_array($data) && isset($data['files'])) {
-            $manifests[] = $data;
-        }
-    }
-    return $manifests;
+    return \LiteMD\History::manifests();
 }
 
 // ----------------------------------------------------------------------------
@@ -98,13 +83,7 @@ function publish_last_manifest(): ?array
 // ----------------------------------------------------------------------------
 function publish_referenced_hashes(): array
 {
-    $hashes = [];
-    foreach (publish_list_manifests() as $manifest) {
-        foreach (($manifest['files'] ?? []) as $hash) {
-            $hashes[$hash] = true;
-        }
-    }
-    return array_keys($hashes);
+    return \LiteMD\History::publishedHashes();
 }
 
 // ----------------------------------------------------------------------------

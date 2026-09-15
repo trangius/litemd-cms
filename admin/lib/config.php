@@ -10,19 +10,7 @@ require_once dirname(__DIR__, 2) . '/core/Theme.php';
 // ----------------------------------------------------------------------------
 function var_export_short($value, int $indent = 0): string
 {
-    if (!is_array($value)) {
-        return var_export($value, true);
-    }
-    $pad = str_repeat('    ', $indent);
-    $inner = str_repeat('    ', $indent + 1);
-    $lines = [];
-    // Check if sequential (list) or associative
-    $isSequential = array_keys($value) === range(0, count($value) - 1);
-    foreach ($value as $k => $v) {
-        $key = $isSequential ? '' : var_export($k, true) . ' => ';
-        $lines[] = $inner . $key . var_export_short($v, $indent + 1) . ',';
-    }
-    return "[\n" . implode("\n", $lines) . "\n" . $pad . ']';
+    return \LiteMD\ConfigLoader::export($value, $indent);
 }
 
 // ----------------------------------------------------------------------------
@@ -43,22 +31,5 @@ function ensure_active_theme(): void
 // ----------------------------------------------------------------------------
 function save_config(callable $modify, string $logMessage): void
 {
-    // Read config fresh from disk (not PHP's require cache) so we don't
-    // overwrite changes made earlier in the same request (e.g. by plugin setup)
-    $configFile = editor_project_root() . '/config.php';
-    $existing = \LiteMD\ConfigLoader::readFresh();
-    $modify($existing);
-
-    // Record the old config.php in the version store before overwriting.
-    // The file lives outside content/, but the store keys by relative path
-    // string, so "config.php" is simply its key in the journal.
-    if (is_file($configFile)) {
-        history_record($configFile, 'config.php');
-    }
-
-    $export = "<?php\n\nreturn " . var_export_short($existing) . ";\n";
-    if (!write_atomic($configFile, $export)) {
-        throw new EditorOperationException('Could not write config.php.', 500, 'saving config');
-    }
-    editor_log($logMessage);
+    \LiteMD\ConfigLoader::update($modify, $logMessage);
 }

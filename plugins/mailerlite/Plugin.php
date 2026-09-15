@@ -81,7 +81,7 @@ class Plugin
                     }
 
                     // Remove the stored settings.
-                    save_config(function (array &$config) {
+                    ConfigLoader::update(function (array &$config) {
                         unset($config['plugins']['mailerlite']);
                     }, 'Removed MailerLite settings from config');
                 },
@@ -131,21 +131,21 @@ class Plugin
         $apiKey = trim((string) ($payload['api_key'] ?? ''));
         $contactEmail = trim((string) ($payload['contact_email'] ?? ''));
         if ($apiKey === '') {
-            editor_error_response('API key is required.', 400, 'saving MailerLite settings');
+            Http::errorResponse('API key is required.', 400, 'saving MailerLite settings');
             return;
         }
 
         // Test the key before saving it.
         $response = self::mailerliteRequest('GET', 'subscribers?limit=1', [], $apiKey);
         if ($response === null) {
-            editor_error_response('Could not connect to MailerLite. Check your API key.', 400, 'saving MailerLite settings');
+            Http::errorResponse('Could not connect to MailerLite. Check your API key.', 400, 'saving MailerLite settings');
             return;
         }
 
         // Update the stored settings.
         self::saveSettings($apiKey, $contactEmail, trim((string) ($payload['webhook_secret'] ?? '')));
 
-        editor_json_response(['ok' => true]);
+        Http::jsonResponse(['ok' => true]);
     }
 
     // Render the newsletter checkbox.
@@ -399,7 +399,7 @@ class Plugin
         $subscribe = !empty($payload['subscribe']);
 
         if ($userId <= 0) {
-            editor_error_response('Invalid user ID.', 400, 'toggling newsletter');
+            Http::errorResponse('Invalid user ID.', 400, 'toggling newsletter');
             return;
         }
 
@@ -409,7 +409,7 @@ class Plugin
         $stmt->execute([$userId]);
         $user = $stmt->fetch();
         if (!$user) {
-            editor_error_response('User not found.', 404, 'toggling newsletter');
+            Http::errorResponse('User not found.', 404, 'toggling newsletter');
             return;
         }
 
@@ -428,7 +428,7 @@ class Plugin
         }
 
         if ($response === null) {
-            editor_error_response('Could not reach MailerLite.', 502, ($subscribe ? 'subscribing ' : 'unsubscribing ') . $email);
+            Http::errorResponse('Could not reach MailerLite.', 502, ($subscribe ? 'subscribing ' : 'unsubscribing ') . $email);
             return;
         }
 
@@ -446,11 +446,11 @@ class Plugin
             if ($contactEmail !== '') {
                 $msg .= ' Contact ' . $contactEmail;
             }
-            editor_error_response($msg, 400, 'subscribing ' . $email);
+            Http::errorResponse($msg, 400, 'subscribing ' . $email);
             return;
         }
 
-        editor_json_response(['ok' => true, 'newsletter' => $actuallyActive ? 1 : 0]);
+        Http::jsonResponse(['ok' => true, 'newsletter' => $actuallyActive ? 1 : 0]);
     }
 
     // ========================================================================
@@ -522,18 +522,15 @@ class Plugin
     }
 
     // ----------------------------------------------------------------------------
-    // Persist the API settings into config.php via the admin's shared
-    // save_config helper (reads fresh, records the old config in the version
-    // store, writes atomically, and logs). Only runs in admin API context,
-    // where save_config is always loaded. Shared by setup() and apiSaveSettings().
+    // Persist the API settings into config.php via the shared
+    // ConfigLoader API (reads fresh, records the old config in the version
+    // store, writes atomically, and logs). Available in both public and admin
+    // contexts. Shared by setup() and apiSaveSettings().
     // ----------------------------------------------------------------------------
     private static function saveSettings(string $apiKey, string $contactEmail, string $webhookSecret): void
     {
-        save_config(function (array &$config) use ($apiKey, $contactEmail, $webhookSecret) {
-            if (!isset($config['plugins'])) {
-                $config['plugins'] = [];
-            }
-            $config['plugins']['mailerlite'] = [
+        ConfigLoader::updatePlugin('mailerlite', function (array &$settings) use ($apiKey, $contactEmail, $webhookSecret) {
+            $settings = [
                 'api_key' => $apiKey,
                 'contact_email' => $contactEmail,
                 'webhook_secret' => $webhookSecret,

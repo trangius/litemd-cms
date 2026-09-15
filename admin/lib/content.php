@@ -36,21 +36,7 @@ function editor_content_dir(): string
 // ----------------------------------------------------------------------------
 function write_atomic(string $absolutePath, string $content): bool
 {
-    $directory = dirname($absolutePath);
-    $tmpName = '.' . basename($absolutePath) . '.tmp-' . unique_token(8);
-    $tmpPath = $directory . '/' . $tmpName;
-
-    $written = file_put_contents($tmpPath, $content, LOCK_EX);
-    if ($written === false) {
-        return false;
-    }
-
-    if (!rename($tmpPath, $absolutePath)) {
-        @unlink($tmpPath);
-        return false;
-    }
-
-    return true;
+    return \LiteMD\Storage::writeAtomic($absolutePath, $content);
 }
 
 // ----------------------------------------------------------------------------
@@ -59,11 +45,7 @@ function write_atomic(string $absolutePath, string $content): bool
 // ----------------------------------------------------------------------------
 function unique_token(int $bytes = 8): string
 {
-    try {
-        return bin2hex(random_bytes($bytes));
-    } catch (Exception $e) {
-        return sha1(uniqid('', true));
-    }
+    return \LiteMD\Storage::uniqueToken($bytes);
 }
 
 // ----------------------------------------------------------------------------

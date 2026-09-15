@@ -20,8 +20,9 @@ Plugin handlers retain their own registered role restrictions.
 
 `bootstrap.php` loads core dependencies and `lib/`, selects staging content,
 then registers installed plugins. It does not dispatch requests. Configuration
-helpers such as `save_config()` are available before registration; plugins do
-not need to include an API entry point or action file.
+and storage APIs come from core; plugins use `ConfigLoader`, `Storage`,
+`History`, `ActivityLog`, and `Http` directly (see [plugins.md](plugins.md)).
+The global admin helpers remain compatibility wrappers.
 
 ## Reusable operations
 
@@ -37,13 +38,15 @@ not need to include an API entry point or action file.
 | `navigation.php` | Plugin navigation registration and collection |
 
 Content, media, menu, and configuration operations return results or throw
-`EditorOperationException`; they do not send HTTP responses. Callers outside
+`LiteMD\OperationException` (also available under the legacy admin name
+`EditorOperationException`); they do not send HTTP responses. Callers outside
 `api.php` must handle those results and exceptions themselves. In particular,
 folder moves and renames return `unchanged` for no-ops, and page saves return a
 `conflict` result that the save handler maps to HTTP 409.
 
-`history.php` and `publish.php` remain the version-store and publication
-implementations. Bootstrap loads them for operations that record history.
+`core/History.php` owns the version store and publish-manifest reads.
+`admin/history.php` delegates to it. `admin/publish.php` retains publication
+and rollback operations. The core history store works without loading admin code.
 
 ## Page editor
 

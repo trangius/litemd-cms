@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace LiteMD\Plugins\Mysql;
 
+use LiteMD\Http;
 use LiteMD\Plugin as PluginRegistry;
 use LiteMD\ConfigLoader;
 
@@ -73,7 +74,7 @@ class Plugin
                 'destructive' => false,
                 'execute'     => function () {
                     // Remove the stored MySQL settings.
-                    save_config(function (array &$config) {
+                    ConfigLoader::update(function (array &$config) {
                         unset($config['plugins']['mysql']);
                     }, 'Removed MySQL settings from config');
 
@@ -109,7 +110,7 @@ class Plugin
         $pass = (string) ($payload['pass'] ?? '');
 
         if ($name === '') {
-            editor_error_response('Database name is required.', 400, 'saving MySQL settings');
+            Http::errorResponse('Database name is required.', 400, 'saving MySQL settings');
             return;
         }
 
@@ -119,7 +120,7 @@ class Plugin
         // Force the next request to reconnect.
         self::$pdo = null;
 
-        editor_json_response(['ok' => true]);
+        Http::jsonResponse(['ok' => true]);
     }
 
     // Return the shared PDO connection.
@@ -157,17 +158,14 @@ class Plugin
         ];
     }
 
-    // Persist the connection settings into config.php via the admin's shared
-    // save_config helper (reads fresh, records the old config in the version
-    // store, writes atomically, and logs). Only runs in admin API context,
-    // where save_config is always loaded. Shared by setup() and apiSaveSettings().
+    // Persist the connection settings into config.php via the shared
+    // ConfigLoader API (reads fresh, records the old config in the version
+    // store, writes atomically, and logs). Available in both public and admin
+    // contexts. Shared by setup() and apiSaveSettings().
     private static function saveSettings(string $host, string $name, string $user, string $pass): void
     {
-        save_config(function (array &$config) use ($host, $name, $user, $pass) {
-            if (!isset($config['plugins'])) {
-                $config['plugins'] = [];
-            }
-            $config['plugins']['mysql'] = [
+        ConfigLoader::updatePlugin('mysql', function (array &$settings) use ($host, $name, $user, $pass) {
+            $settings = [
                 'host' => $host,
                 'name' => $name,
                 'user' => $user,

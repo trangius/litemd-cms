@@ -41,17 +41,7 @@ function editor_json_response(array $payload, int $status = 200): void
 // ----------------------------------------------------------------------------
 function editor_error_response(string $message, int $status = 400, string $context = ''): void
 {
-    $logMsg = ($context !== '' ? $context . ': ' : '') . $message;
-    // 500+ = real system error, anything else = user mistake / validation
-    if ($status >= 500) {
-        editor_log('ERROR: ' . $logMsg);
-    } else {
-        editor_log('Warning: ' . $logMsg);
-    }
-    editor_json_response([
-        'ok' => false,
-        'error' => $message,
-    ], $status);
+    \LiteMD\Http::errorResponse($message, $status, $context);
 }
 
 // ----------------------------------------------------------------------------

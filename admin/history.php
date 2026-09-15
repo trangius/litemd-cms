@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-require_once dirname(__DIR__) . '/core/Content.php';
+require_once dirname(__DIR__) . '/core/History.php';
 
 // ----------------------------------------------------------------------------
 // Content version store.
@@ -21,7 +21,7 @@ require_once dirname(__DIR__) . '/core/Content.php';
 // ----------------------------------------------------------------------------
 function history_dir(): string
 {
-    return \LiteMD\Content::historyDir();
+    return \LiteMD\History::directory();
 }
 
 // ----------------------------------------------------------------------------
@@ -29,7 +29,7 @@ function history_dir(): string
 // ----------------------------------------------------------------------------
 function history_blob_path(string $hash): string
 {
-    return history_dir() . '/objects/' . $hash;
+    return \LiteMD\History::blobPath($hash);
 }
 
 // ----------------------------------------------------------------------------
@@ -37,7 +37,7 @@ function history_blob_path(string $hash): string
 // ----------------------------------------------------------------------------
 function history_journal_path(): string
 {
-    return history_dir() . '/saves.log';
+    return \LiteMD\History::journalPath();
 }
 
 // ----------------------------------------------------------------------------
@@ -46,7 +46,7 @@ function history_journal_path(): string
 // ----------------------------------------------------------------------------
 function history_is_valid_hash(string $hash): bool
 {
-    return preg_match('/^[0-9a-f]{40}$/', $hash) === 1;
+    return \LiteMD\History::isValidHash($hash);
 }
 
 // ----------------------------------------------------------------------------
@@ -54,8 +54,7 @@ function history_is_valid_hash(string $hash): bool
 // ----------------------------------------------------------------------------
 function history_ensure_objects_dir(): bool
 {
-    $objectsDir = history_dir() . '/objects';
-    return is_dir($objectsDir) || (mkdir($objectsDir, 0775, true) || is_dir($objectsDir));
+    return \LiteMD\History::ensureObjectsDir();
 }
 
 // ----------------------------------------------------------------------------
@@ -65,20 +64,7 @@ function history_ensure_objects_dir(): bool
 // ----------------------------------------------------------------------------
 function history_store_blob(string $content): ?string
 {
-    $hash = sha1($content);
-    $blobPath = history_blob_path($hash);
-
-    if (is_file($blobPath)) {
-        return $hash;
-    }
-    if (!history_ensure_objects_dir()) {
-        return null;
-    }
-    if (!write_atomic($blobPath, $content)) {
-        return null;
-    }
-
-    return $hash;
+    return \LiteMD\History::storeBlob($content);
 }
 
 // ----------------------------------------------------------------------------
@@ -90,24 +76,7 @@ function history_store_blob(string $content): ?string
 // ----------------------------------------------------------------------------
 function history_store_blob_file(string $absolutePath, string $hash): bool
 {
-    $blobPath = history_blob_path($hash);
-    if (is_file($blobPath)) {
-        return true;
-    }
-    if (!history_ensure_objects_dir()) {
-        return false;
-    }
-
-    $tmpPath = $blobPath . '.tmp-' . unique_token(8);
-    if (!copy($absolutePath, $tmpPath)) {
-        return false;
-    }
-    if (!rename($tmpPath, $blobPath)) {
-        @unlink($tmpPath);
-        return false;
-    }
-
-    return true;
+    return \LiteMD\History::storeBlobFile($absolutePath, $hash);
 }
 
 // ----------------------------------------------------------------------------
@@ -116,15 +85,7 @@ function history_store_blob_file(string $absolutePath, string $hash): bool
 // ----------------------------------------------------------------------------
 function history_get_blob(string $hash): ?string
 {
-    if (!history_is_valid_hash($hash)) {
-        return null;
-    }
-    $blobPath = history_blob_path($hash);
-    if (!is_file($blobPath)) {
-        return null;
-    }
-    $content = file_get_contents($blobPath);
-    return $content === false ? null : $content;
+    return \LiteMD\History::getBlob($hash);
 }
 
 // ----------------------------------------------------------------------------
@@ -135,31 +96,7 @@ function history_get_blob(string $hash): ?string
 // ----------------------------------------------------------------------------
 function history_journal_entries(?string $relativePath = null): array
 {
-    $journalPath = history_journal_path();
-    if (!is_file($journalPath)) {
-        return [];
-    }
-
-    $lines = file($journalPath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-    if ($lines === false) {
-        return [];
-    }
-
-    // Decode each line, keeping only well-formed entries (and only the
-    // requested path's entries when a filter is given)
-    $entries = [];
-    foreach ($lines as $line) {
-        $entry = json_decode($line, true);
-        if (!is_array($entry) || !isset($entry['path'], $entry['hash'])) {
-            continue;
-        }
-        if ($relativePath !== null && $entry['path'] !== $relativePath) {
-            continue;
-        }
-        $entries[] = $entry;
-    }
-
-    return $entries;
+    return \LiteMD\History::journalEntries($relativePath);
 }
 
 // ----------------------------------------------------------------------------
@@ -170,31 +107,7 @@ function history_journal_entries(?string $relativePath = null): array
 // ----------------------------------------------------------------------------
 function history_record(string $absolutePath, string $relativePath, string $event = 'save'): ?string
 {
-    $content = file_get_contents($absolutePath);
-    if ($content === false) {
-        return null;
-    }
-
-    $hash = history_store_blob($content);
-    if ($hash === null) {
-        return null;
-    }
-
-    // Append one JSON line to the journal
-    $entry = json_encode([
-        'ts'    => time(),
-        'event' => $event,
-        'path'  => $relativePath,
-        'hash'  => $hash,
-        'size'  => strlen($content),
-    ], JSON_UNESCAPED_SLASHES);
-    if (file_put_contents(history_journal_path(), $entry . "\n", FILE_APPEND | LOCK_EX) === false) {
-        return null;
-    }
-
-    history_prune($relativePath);
-
-    return $hash;
+    return \LiteMD\History::record($absolutePath, $relativePath, $event);
 }
 
 // ----------------------------------------------------------------------------
@@ -205,59 +118,5 @@ function history_record(string $absolutePath, string $relativePath, string $even
 // ----------------------------------------------------------------------------
 function history_prune(string $relativePath): void
 {
-    $maxVersions = (int) \LiteMD\ConfigLoader::get('max_backups', -1);
-    if ($maxVersions < 0) {
-        return;
-    }
-
-    $entries = history_journal_entries();
-
-    // Count this path's entries; nothing to do when within the limit
-    $pathCount = 0;
-    foreach ($entries as $entry) {
-        if ($entry['path'] === $relativePath) {
-            $pathCount++;
-        }
-    }
-    if ($pathCount <= $maxVersions) {
-        return;
-    }
-
-    // Walk oldest-first, dropping this path's entries until within the limit
-    $toDrop = $pathCount - $maxVersions;
-    $kept = [];
-    $droppedHashes = [];
-    foreach ($entries as $entry) {
-        if ($toDrop > 0 && $entry['path'] === $relativePath) {
-            $droppedHashes[] = $entry['hash'];
-            $toDrop--;
-            continue;
-        }
-        $kept[] = $entry;
-    }
-
-    // Rewrite the journal with only the kept entries
-    $lines = '';
-    foreach ($kept as $entry) {
-        $lines .= json_encode($entry, JSON_UNESCAPED_SLASHES) . "\n";
-    }
-    if (!write_atomic(history_journal_path(), $lines)) {
-        return;
-    }
-
-    // Delete dropped blobs unless still referenced — by another journal entry
-    // (the same content can be shared thanks to content addressing) or by a
-    // publish manifest (published versions are permanent).
-    $referenced = [];
-    foreach ($kept as $entry) {
-        $referenced[$entry['hash']] = true;
-    }
-    foreach (publish_referenced_hashes() as $hash) {
-        $referenced[$hash] = true;
-    }
-    foreach ($droppedHashes as $hash) {
-        if (!isset($referenced[$hash])) {
-            @unlink(history_blob_path($hash));
-        }
-    }
+    \LiteMD\History::prune($relativePath);
 }

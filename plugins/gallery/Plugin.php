@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace LiteMD\Plugins\Gallery;
 
+use LiteMD\Storage;
+use LiteMD\OperationException;
+use LiteMD\Http;
+use LiteMD\History;
+use LiteMD\ActivityLog;
 use LiteMD\Plugin as PluginRegistry;
 use LiteMD\BasePath;
 
@@ -121,7 +126,7 @@ class Plugin
     // Return the gallery list.
     public static function apiList(array $payload = []): void
     {
-        editor_json_response([
+        Http::jsonResponse([
             'ok'        => true,
             'galleries' => self::listGalleries(),
         ]);
@@ -132,17 +137,17 @@ class Plugin
     {
         $slug = (string) ($_GET['slug'] ?? '');
         if (self::galleryPath($slug) === null) {
-            editor_error_response('Missing gallery slug.', 400);
+            Http::errorResponse('Missing gallery slug.', 400);
             return;
         }
 
         $gallery = self::loadGallery($slug);
         if ($gallery === null) {
-            editor_error_response('Gallery not found.', 404);
+            Http::errorResponse('Gallery not found.', 404);
             return;
         }
 
-        editor_json_response(['ok' => true, 'gallery' => $gallery]);
+        Http::jsonResponse(['ok' => true, 'gallery' => $gallery]);
     }
 
     // Create or update one gallery.
@@ -150,7 +155,7 @@ class Plugin
     {
         $slug = trim((string) ($payload['slug'] ?? ''));
         if (self::galleryPath($slug) === null) {
-            editor_error_response('Gallery identifier is required.', 400);
+            Http::errorResponse('Gallery identifier is required.', 400);
             return;
         }
 
@@ -174,12 +179,12 @@ class Plugin
         ];
 
         if (!self::saveGallery($slug, $data)) {
-            editor_error_response('Could not save gallery.', 500);
+            Http::errorResponse('Could not save gallery.', 500);
             return;
         }
 
-        editor_log('Gallery saved: ' . $slug);
-        editor_json_response(['ok' => true, 'slug' => $slug]);
+        ActivityLog::write('Gallery saved: ' . $slug);
+        Http::jsonResponse(['ok' => true, 'slug' => $slug]);
     }
 
     // Delete one gallery by slug.
@@ -187,19 +192,19 @@ class Plugin
     {
         $slug = trim((string) ($payload['slug'] ?? ''));
         if (self::galleryPath($slug) === null) {
-            editor_error_response('Missing gallery slug.', 400);
+            Http::errorResponse('Missing gallery slug.', 400);
             return;
         }
 
         $file = self::galleryPath($slug);
         if ($file === null || !is_file($file)) {
-            editor_error_response('Gallery not found.', 404);
+            Http::errorResponse('Gallery not found.', 404);
             return;
         }
 
         unlink($file);
-        editor_log('Gallery deleted: ' . $slug);
-        editor_json_response(['ok' => true]);
+        ActivityLog::write('Gallery deleted: ' . $slug);
+        Http::jsonResponse(['ok' => true]);
     }
 
     // Return the galleries folder path. Context-dependent: the admin reads and
@@ -240,7 +245,7 @@ class Plugin
         if (!is_dir($dir) && !mkdir($dir, 0775, true)) return false;
 
         $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        return write_atomic($file, $json);
+        return Storage::writeAtomic($file, $json);
     }
 
     private static function readGalleries(?string $contentDir = null): iterable
@@ -292,8 +297,8 @@ class Plugin
             if (!$changed) continue;
             $relative = 'galleries/' . $slug . '.json';
             $file = self::galleryPath($slug, $ctx['contentDir']);
-            if (history_record($file, $relative) === null || !self::saveGallery($slug, $gallery, $ctx['contentDir'])) {
-                editor_error_response('Could not update references in ' . $relative, 500);
+            if (History::record($file, $relative) === null || !self::saveGallery($slug, $gallery, $ctx['contentDir'])) {
+                throw new OperationException('Could not update references in ' . $relative, 500);
             }
             $updated[] = $relative;
         }

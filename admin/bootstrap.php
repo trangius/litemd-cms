@@ -25,6 +25,9 @@ require_once __DIR__ . '/lib/config.php';
 require_once __DIR__ . '/lib/logging.php';
 require_once __DIR__ . '/lib/navigation.php';
 
+// Supply actor metadata without making the shared logger depend on admin code.
+\LiteMD\ActivityLog::setActorProvider('editor_current_user');
+
 // Plugins must see the staging tree throughout admin requests.
 \LiteMD\Content::setCurrent(\LiteMD\Content::stagingDir());
 \LiteMD\PluginLoader::loadInstalled();

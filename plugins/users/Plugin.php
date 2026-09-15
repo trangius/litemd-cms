@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace LiteMD\Plugins\Users;
 
+use LiteMD\ConfigLoader;
+use LiteMD\ActivityLog;
 use LiteMD\Plugin as PluginRegistry;
 use LiteMD\BasePath;
 use LiteMD\Http;
@@ -341,7 +343,7 @@ class Plugin
             unset($member['password'], $member['reset_token'], $member['reset_token_expires_at']);
         }
         unset($member);
-        editor_json_response([
+        Http::jsonResponse([
             'ok' => true,
             'members' => $members,
         ]);
@@ -352,18 +354,18 @@ class Plugin
     {
         $id = (int) ($payload['id'] ?? 0);
         if ($id <= 0) {
-            editor_error_response('Invalid member ID.', 400, 'deleting member');
+            Http::errorResponse('Invalid member ID.', 400, 'deleting member');
             return;
         }
         $pdo = PluginRegistry::getService('database');
         $stmt = $pdo->prepare('DELETE FROM users WHERE id = ?');
         $stmt->execute([$id]);
         if ($stmt->rowCount() === 0) {
-            editor_error_response('Member not found.', 404, 'deleting member #' . $id);
+            Http::errorResponse('Member not found.', 404, 'deleting member #' . $id);
             return;
         }
-        editor_log('Deleted member #' . $id);
-        editor_json_response(['ok' => true, 'id' => $id]);
+        ActivityLog::write('Deleted member #' . $id);
+        Http::jsonResponse(['ok' => true, 'id' => $id]);
     }
 
     // Set a new password for one member.
@@ -373,11 +375,11 @@ class Plugin
         $password = (string) ($payload['password'] ?? '');
 
         if ($id <= 0) {
-            editor_error_response('Invalid member ID.', 400, 'setting password');
+            Http::errorResponse('Invalid member ID.', 400, 'setting password');
             return;
         }
         if (strlen($password) < Auth::MIN_PASSWORD_LENGTH) {
-            editor_error_response('Password must be at least ' . Auth::MIN_PASSWORD_LENGTH . ' characters.', 400, 'setting password');
+            Http::errorResponse('Password must be at least ' . Auth::MIN_PASSWORD_LENGTH . ' characters.', 400, 'setting password');
             return;
         }
 
@@ -387,12 +389,12 @@ class Plugin
         $stmt->execute([$hash, $id]);
 
         if ($stmt->rowCount() === 0) {
-            editor_error_response('Member not found.', 404, 'setting password for member #' . $id);
+            Http::errorResponse('Member not found.', 404, 'setting password for member #' . $id);
             return;
         }
 
-        editor_log('Set password for member #' . $id);
-        editor_json_response(['ok' => true, 'id' => $id]);
+        ActivityLog::write('Set password for member #' . $id);
+        Http::jsonResponse(['ok' => true, 'id' => $id]);
     }
 
     // Serve the public reset-password page.
@@ -401,7 +403,7 @@ class Plugin
         $token = (string) ($_GET['token'] ?? '');
         $basePath = BasePath::detect();
         $baseHref = rtrim($basePath, '/') . '/';
-        $siteName = \LiteMD\ConfigLoader::get('site_name', 'LiteMD');
+        $siteName = ConfigLoader::get('site_name', 'LiteMD');
 
         // Load the active theme CSS so the page matches the site.
         $cssHrefs = [];
@@ -431,29 +433,23 @@ class Plugin
 
         // Validate the selected mail mode.
         if ($smtp['use_api'] && $smtp['api_key'] === '') {
-            editor_error_response('API key is required when using MailerSend Web API.', 400, 'saving SMTP settings');
+            Http::errorResponse('API key is required when using MailerSend Web API.', 400, 'saving SMTP settings');
             return;
         }
         if (!$smtp['use_api'] && $smtp['host'] === '') {
-            editor_error_response('SMTP host is required.', 400, 'saving SMTP settings');
+            Http::errorResponse('SMTP host is required.', 400, 'saving SMTP settings');
             return;
         }
         if ($smtp['from_email'] === '') {
-            editor_error_response('From email is required.', 400, 'saving SMTP settings');
+            Http::errorResponse('From email is required.', 400, 'saving SMTP settings');
             return;
         }
 
-        save_config(function (array &$config) use ($smtp) {
-            if (!isset($config['plugins'])) {
-                $config['plugins'] = [];
-            }
-            if (!isset($config['plugins']['users'])) {
-                $config['plugins']['users'] = [];
-            }
-            $config['plugins']['users']['smtp'] = $smtp;
+        ConfigLoader::updatePlugin('users', function (array &$settings) use ($smtp) {
+            $settings['smtp'] = $smtp;
         }, 'Updated SMTP settings');
 
-        editor_json_response(['ok' => true]);
+        Http::jsonResponse(['ok' => true]);
     }
 
     // Send a test email.
@@ -461,20 +457,20 @@ class Plugin
     {
         $testEmail = trim((string) ($payload['test_email'] ?? ''));
         if ($testEmail === '') {
-            editor_error_response('Test email address is required.', 400, 'sending test email');
+            Http::errorResponse('Test email address is required.', 400, 'sending test email');
             return;
         }
 
         require_once __DIR__ . '/Mailer.php';
 
         try {
-            $siteName = \LiteMD\ConfigLoader::get('site_name', 'LiteMD');
+            $siteName = ConfigLoader::get('site_name', 'LiteMD');
             Mailer::send($testEmail, 'Test email from ' . $siteName, '<p>If you can read this, SMTP is working correctly.</p>');
         } catch (\Throwable $e) {
-            editor_error_response($e->getMessage(), 500, 'sending test email');
+            Http::errorResponse($e->getMessage(), 500, 'sending test email');
             return;
         }
 
-        editor_json_response(['ok' => true]);
+        Http::jsonResponse(['ok' => true]);
     }
 }

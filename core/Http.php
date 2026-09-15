@@ -25,4 +25,13 @@ final class Http
         echo json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         exit;
     }
+
+    // Log an API failure and send the same JSON error shape in either context.
+    public static function errorResponse(string $message, int $status = 400, string $context = ''): void
+    {
+        require_once __DIR__ . '/ActivityLog.php';
+        $detail = ($context !== '' ? $context . ': ' : '') . $message;
+        ActivityLog::write(($status >= 500 ? 'ERROR: ' : 'Warning: ') . $detail);
+        self::jsonResponse(['ok' => false, 'error' => $message], $status);
+    }
 }
