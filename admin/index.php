@@ -2,7 +2,12 @@
 $pageTitle = 'Edit Pages';
 $pageDesc = 'Edit markdown in <code>/content/staging</code> with preview and version history on save.';
 $activeTab = 'editor';
-$pageScripts = ['vendor/codemirror-bundle.js', 'file-browser.js', 'media-picker.js', 'pages-editor.js'];
+// Load component factories before the deferred editor entry script.
+$pageScripts = [
+    'vendor/codemirror-bundle.js', 'file-browser.js', 'media-picker.js',
+    'pages/editor-view.js', 'pages/documents.js', 'pages/merge.js',
+    'pages/preview.js', 'pages/history.js', 'pages/toolbar.js', 'pages-editor.js',
+];
 
 // Called by layout after $basePath is set — returns extra config keys
 $pageConfigFn = function () use (&$basePath) {

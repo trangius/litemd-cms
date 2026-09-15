@@ -1,15 +1,15 @@
-const fs = require('fs');
-const path = require('path');
 const { loadScripts } = require('./setup');
 
-// Exercise the real editor IIFE, replacing only startup with access to its
-// operations. CodeMirror's document adapter is mocked; save/draft logic is not.
+// Exercise the actual components through their public interfaces.
+// CodeMirror is mocked; document, draft, and save logic is not.
 function startEditor() {
     document.body.innerHTML = '<div class="editor-panes"><textarea id="editor-text"></textarea></div>'
         + '<span id="current-file"></span><span id="dirty-indicator"></span>'
         + '<button id="save-btn"></button><button id="history-btn"></button>'
         + '<button id="toggle-preview-btn"><span class="toggle-label"></span></button>'
-        + '<iframe id="preview-frame"></iframe>';
+        + '<iframe id="preview-frame"></iframe><div id="pane-splitter"></div>'
+        + '<div id="editor-tabs"><div id="tab-strip"></div></div>';
+    window.matchMedia = jest.fn(() => ({ matches: false }));
     window.EDITOR_CONFIG = { storagePrefix: 'test', csrfToken: 'csrf' };
     loadScripts('editor-utils.js');
     const apiPost = jest.fn(action => Promise.resolve(action === 'save'
@@ -40,9 +40,11 @@ function startEditor() {
     window.CM = { EditorView: View, EditorState: { create: editorState },
         markdown: () => [], syntaxHighlighting: () => [], createCustomTagPlugin: () => [],
         keymap: { of: () => [] } };
-    const source = fs.readFileSync(path.resolve(__dirname, '../../../admin/pages-editor.js'), 'utf8');
-    (0, eval)(source.replace('    init();', '    window.pageTest = { state, elements, buildTab, activateTab, saveCurrent, writeDraft, loadDraft, handleSaveConflict, resolveConflictSave, getConflict: () => conflict };'));
-    return { ...window.pageTest, apiPost };
+    loadScripts('pages/editor-view.js', 'pages/documents.js', 'pages/merge.js', 'pages/preview.js', 'pages/history.js', 'pages/toolbar.js', 'pages-editor.js');
+    const app = window.PageEditor.create();
+    return { ...app.documents, ...app.merge, apiPost, app, elements: {
+        editorText: app.view, saveButton: document.getElementById('save-btn'),
+    } };
 }
 
 let editor;
@@ -54,8 +56,7 @@ beforeEach(() => {
 afterEach(() => { jest.clearAllTimers(); jest.useRealTimers(); });
 
 function addTab(name, content = 'original', hash = 'original-hash') {
-    const tab = editor.buildTab(name, content, hash);
-    editor.state.tabs.push(tab);
+    const tab = editor.addDocument(name, content, hash);
     editor.activateTab(name);
     return tab;
 }
@@ -72,7 +73,8 @@ test('restored drafts keep their original ancestor after another editor saves', 
     addTab('a.md');
     editor.elements.editorText.value = 'my draft';
     editor.writeDraft('a.md', 'my draft');
-    const restored = editor.buildTab('a.md', 'another editor changed this', 'new-server-hash');
+    editor.removeTab('a.md');
+    const restored = editor.addDocument('a.md', 'another editor changed this', 'new-server-hash');
     expect(restored.baseline).toBe('original');
     expect(restored.baseHash).toBe('original-hash');
     expect(restored.cmState.doc.toString()).toBe('my draft');
@@ -86,7 +88,8 @@ test('legacy drafts require an explicit merge instead of assuming a current base
     const save = pendingSave();
     save.reject({ status: 409, payload: { conflict: true, serverContent: 'new server content', serverHash: 'current-hash' } });
     await save.promise;
-    expect(editor.getConflict().clashes[0]).toMatchObject({ mine: ['old draft'], server: ['new server content'] });
+    expect(document.querySelector('#merge3-yours').textContent).toContain('old draft');
+    expect(document.querySelector('#merge3-server').textContent).toContain('new server content');
     expect(editor.apiPost.mock.calls.filter(c => c[0] === 'save')).toHaveLength(1);
 });
 
@@ -133,8 +136,7 @@ test('a replaced tab does not inherit an older tab save response', async () => {
     addTab('a.md');
     editor.elements.editorText.value = 'old tab edits';
     const save = pendingSave();
-    editor.state.tabs = [];
-    editor.state.activeTab = null;
+    editor.removeTab('a.md');
     const replacement = addTab('a.md', 'replacement', 'replacement-hash');
     editor.elements.editorText.value = 'replacement edits';
     save.resolve();
@@ -150,8 +152,8 @@ test('conflict handling includes edits made while awaiting the response', async 
     editor.elements.editorText.value = 'latest content';
     save.reject({ status: 409, payload: { conflict: true, serverContent: 'server change', serverHash: 'new-hash' } });
     await save.promise;
-    expect(editor.getConflict().clashes[0].mine).toEqual(['latest content']);
-    expect(editor.getConflict().serverContent).toBe('server change');
+    expect(document.querySelector('#merge3-yours').textContent).toContain('latest content');
+    expect(document.querySelector('#merge3-server').textContent).toContain('server change');
 });
 
 test('a resolved conflict adopts the server ancestor before retrying', async () => {
@@ -167,4 +169,37 @@ test('a resolved conflict adopts the server ancestor before retrying', async () 
     expect(editor.apiPost).toHaveBeenLastCalledWith('save', expect.objectContaining({ baseHash: 'server-hash', content: 'my version' }));
     await Promise.resolve();
     expect(tab.baseHash).toBe('merged-hash');
+});
+
+
+test('renaming the active tab preserves its draft and derives the current path from the tab', () => {
+    const tab = addTab('before.md');
+    editor.elements.editorText.value = 'unsaved rename';
+    editor.writeDraft('before.md', 'unsaved rename');
+    editor.rekeyTab('before.md', 'after.md');
+    expect(editor.getCurrentPath()).toBe('after.md');
+    expect(editor.getActiveTab()).toBe(tab);
+    expect(editor.isDirty()).toBe(true);
+    expect(editor.loadDraft('before.md')).toBeNull();
+    expect(editor.loadDraft('after.md').content).toBe('unsaved rename');
+    expect(editor.elements.editorText.value).toBe('unsaved rename');
+});
+
+test('startup restores tabs and wires preview and save controls', async () => {
+    window.EditorUtils.apiGet.mockImplementation(({ action, path }) => Promise.resolve(action === 'list'
+        ? { files: ['index.md', 'other.md'] }
+        : { path, content: 'server ' + path, contentHash: 'hash-' + path }));
+    localStorage.setItem('test.editor.openTabs', JSON.stringify(['index.md', 'other.md']));
+    localStorage.setItem('test.editor.activeTab', 'other.md');
+    await editor.app.init();
+    expect(editor.listTabs().map(tab => tab.path)).toEqual(['index.md', 'other.md']);
+    expect(editor.getCurrentPath()).toBe('other.md');
+    expect(editor.elements.editorText.value).toBe('server other.md');
+    expect(document.querySelectorAll('.editor-tab')).toHaveLength(2);
+    document.getElementById('toggle-preview-btn').click();
+    expect(document.querySelector('.editor-panes').classList.contains('preview-hidden')).toBe(true);
+    editor.elements.editorText.value = 'edited after startup';
+    editor.elements.saveButton.click();
+    await Promise.resolve();
+    expect(editor.apiPost).toHaveBeenCalledWith('save', expect.objectContaining({ path: 'other.md', content: 'edited after startup' }));
 });

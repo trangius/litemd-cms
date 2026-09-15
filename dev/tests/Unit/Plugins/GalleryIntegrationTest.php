@@ -12,10 +12,10 @@ final class GalleryIntegrationTest extends TestCase
     protected function setUp(): void
     {
         $this->root = sys_get_temp_dir() . '/litemd-gallery-site-' . bin2hex(random_bytes(6));
-        foreach (['core', 'admin', 'plugins/gallery', 'content/staging/galleries', 'content/staging/images/dest', 'content/public/galleries'] as $dir) {
+        foreach (['core', 'admin', 'admin/lib', 'plugins/gallery', 'content/staging/galleries', 'content/staging/images/dest', 'content/public/galleries'] as $dir) {
             mkdir($this->root . '/' . $dir, 0775, true);
         }
-        $sources = array_merge(glob(PROJECT_ROOT . '/core/*.php'), [
+        $sources = array_merge(glob(PROJECT_ROOT . '/core/*.php'), glob(PROJECT_ROOT . '/admin/lib/*.php'), [
             PROJECT_ROOT . '/admin/bootstrap.php', PROJECT_ROOT . '/admin/history.php',
             PROJECT_ROOT . '/admin/publish.php', PROJECT_ROOT . '/plugins/gallery/Plugin.php',
         ]);
@@ -42,7 +42,7 @@ final class GalleryIntegrationTest extends TestCase
         $code = 'require ' . var_export($this->root . '/admin/bootstrap.php', true) . ';'
             . 'require ' . var_export($this->root . '/plugins/gallery/Plugin.php', true) . ';'
             . '\LiteMD\Plugins\Gallery\Plugin::register(); $staging=\LiteMD\Content::stagingDir();'
-            . $operation;
+            . 'try {' . $operation . '} catch (\\EditorOperationException $e) { echo json_encode(["ok"=>false,"error"=>$e->getMessage()]); }';
         exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($code), $out, $status);
         $this->assertSame(0, $status);
         $decoded = json_decode(implode('', $out), true);
@@ -52,7 +52,7 @@ final class GalleryIntegrationTest extends TestCase
 
     public function test_delete_endpoint_blocks_images_used_only_in_galleries(): void
     {
-        $result = $this->runOperation('editor_delete_media_file($staging,"images","photo.jpg");');
+        $result = $this->runOperation('echo json_encode(editor_delete_media_file($staging,"images","photo.jpg"));');
         $this->assertFalse($result['ok']);
         $this->assertStringContainsString('galleries/album.json', $result['error']);
         $this->assertFileExists($this->root . '/content/staging/images/photo.jpg');
@@ -60,7 +60,7 @@ final class GalleryIntegrationTest extends TestCase
 
     public function test_image_move_updates_gallery_data_and_preserves_published_snapshot(): void
     {
-        $result = $this->runOperation('editor_move_media_file($staging,"images","photo.jpg","dest");');
+        $result = $this->runOperation('echo json_encode(editor_move_media_file($staging,"images","photo.jpg","dest"));');
         $this->assertTrue($result['ok']);
         $this->assertContains('galleries/album.json', $result['updatedPages']);
         $this->assertFileExists($this->root . '/content/staging/images/dest/photo.jpg');
