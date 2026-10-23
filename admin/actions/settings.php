@@ -138,9 +138,22 @@ function editor_action_theme_activate(array $payload, string $contentDir): void
 // Return the last 20 lines of the editor activity log
 function editor_action_log_tail(array $payload, string $contentDir): void
 {
+    $user = editor_current_user();
+    $lines = editor_log_tail(20);
+
+    // Editors only see their own entries; the full log holds failed-login usernames and
+    // other admins' actions.
+    if (!editor_role_satisfies($user['role'] ?? 'editor', 'admin')) {
+        $own = '/^\[[^\]]*\] \[' . preg_quote((string) ($user['username'] ?? ''), '/') . ':/';
+        $lines = array_values(array_filter(editor_log_tail(500), static function (string $line) use ($own): bool {
+            return preg_match($own, $line) === 1;
+        }));
+        $lines = array_slice($lines, 0, 20);
+    }
+
     editor_json_response([
         'ok' => true,
-        'lines' => editor_log_tail(20),
+        'lines' => $lines,
     ]);
 }
 
