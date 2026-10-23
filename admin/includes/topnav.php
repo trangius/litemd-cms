@@ -8,9 +8,8 @@ $helpTab = ['label' => 'Help', 'icon' => '<circle cx="10" cy="10" r="7.5" fill="
 // Merge plugin-registered tabs after core tabs
 $pluginTabs = editor_get_plugin_nav_tabs();
 
-// Role hierarchy for filtering both core and plugin tabs
-$roleLevel = ['editor' => 0, 'admin' => 1, 'superadmin' => 2];
-$userLevel = $roleLevel[$currentUserRole ?? 'editor'] ?? 0;
+// Role hierarchy for filtering both core and plugin tabs lives in editor_role_satisfies().
+$userRole = $currentUserRole ?? 'editor';
 ?>
 <nav class="editor-topnav" aria-label="Editor mode">
     <!-- Left scroll arrow (shown by JS when track overflows) -->
@@ -22,8 +21,7 @@ $userLevel = $roleLevel[$currentUserRole ?? 'editor'] ?? 0;
     <div class="topnav-track scroll-track">
 <?php foreach ($coreTabs as $slug => $tab):
     // Skip tabs the current user's role is too low for
-    $requiredLevel = $roleLevel[$tab['role'] ?? 'editor'] ?? 0;
-    if ($userLevel < $requiredLevel) continue;
+    if (!editor_role_satisfies($userRole, $tab['role'] ?? 'editor')) continue;
     // Use href when supplied; Pages links to '.'.
     $href = $tab['href'] ?? $slug;
 ?>
@@ -32,8 +30,7 @@ $userLevel = $roleLevel[$currentUserRole ?? 'editor'] ?? 0;
 <?php foreach ($pluginTabs as $tab):
     $slug = $tab['slug'] ?? '';
     if ($slug === '') continue;
-    $requiredLevel = $roleLevel[$tab['role'] ?? 'editor'] ?? 0;
-    if ($userLevel < $requiredLevel) continue;
+    if (!editor_role_satisfies($userRole, $tab['role'] ?? 'editor')) continue;
 ?>
         <a href="<?= htmlspecialchars($slug, ENT_QUOTES, 'UTF-8') ?>" class="topnav-btn<?= ($activeTab ?? '') === $slug ? ' is-active' : '' ?>"><svg class="topnav-icon" viewBox="0 0 20 20"><?= $tab['icon'] ?? '' ?></svg><?= htmlspecialchars($tab['label'] ?? $slug, ENT_QUOTES, 'UTF-8') ?></a>
 <?php endforeach; ?>

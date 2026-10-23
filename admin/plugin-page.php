@@ -22,6 +22,13 @@ if (!$pluginPage || empty($pluginPage['file']) || !is_file($pluginPage['file']))
     exit;
 }
 
+// Enforce the page's minimum role (default admin, matching the nav), not just hide its tab.
+if (!editor_role_satisfies(editor_current_user()['role'] ?? 'editor', $pluginPage['role'] ?? 'admin')) {
+    http_response_code(403);
+    echo 'Access denied.';
+    exit;
+}
+
 $pageTitle = $pluginPage['label'] ?? $slug;
 $pageDesc = $pluginPage['description'] ?? '';
 $activeTab = 'plugin-page?slug=' . urlencode($slug);

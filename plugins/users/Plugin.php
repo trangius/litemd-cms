@@ -118,15 +118,17 @@ class Plugin
             'file'        => __DIR__ . '/admin/page.php',
             'scripts'     => ['../plugins/users/admin/page.js'],
             'description' => 'View and manage registered members.',
+            'role'        => 'admin',
         ]);
 
         // Add the reset-password page route.
         PluginRegistry::addRoute('/reset-password', [self::class, 'handleResetPasswordPage']);
 
-        // Add the admin member actions.
-        PluginRegistry::addApiAction('members-list', [self::class, 'apiMembersList'], 'GET');
-        PluginRegistry::addApiAction('member-delete', [self::class, 'apiMemberDelete'], 'POST');
-        PluginRegistry::addApiAction('member-set-password', [self::class, 'apiMemberSetPassword'], 'POST');
+        // Add the admin member actions. Managing member accounts is admin-only work.
+        $memberAdminRoles = ['admin', 'superadmin'];
+        PluginRegistry::addApiAction('members-list', [self::class, 'apiMembersList'], 'GET', $memberAdminRoles);
+        PluginRegistry::addApiAction('member-delete', [self::class, 'apiMemberDelete'], 'POST', $memberAdminRoles);
+        PluginRegistry::addApiAction('member-set-password', [self::class, 'apiMemberSetPassword'], 'POST', $memberAdminRoles);
 
         // Add SMTP settings under Advanced.
         PluginRegistry::addAdvancedTab([

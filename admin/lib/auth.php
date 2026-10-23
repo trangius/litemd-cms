@@ -115,6 +115,13 @@ function editor_current_user(): ?array
     return $_SESSION['editor_user'] ?? null;
 }
 
+// Report whether a role meets a minimum role (editor < admin < superadmin).
+function editor_role_satisfies(string $role, string $minimum): bool
+{
+    $roleLevel = ['editor' => 0, 'admin' => 1, 'superadmin' => 2];
+    return ($roleLevel[$role] ?? 0) >= ($roleLevel[$minimum] ?? 0);
+}
+
 // Return whether admins.htpasswd contains an account.
 function editor_auth_is_configured(): bool
 {
