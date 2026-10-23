@@ -335,19 +335,31 @@ final class Auth
         return ['ok' => true];
     }
 
-    // Delete the current user's account.
-    public static function deleteCurrentUser(): void
+    // Delete the current user's account after confirming their password, so a hijacked
+    // session or forged request alone cannot remove it.
+    public static function deleteCurrentUser(string $password): array
     {
         if (!self::isLoggedIn()) {
-            return;
+            return ['ok' => false, 'error' => 'Not logged in.'];
         }
 
         $pdo = PluginRegistry::getService('database');
-        if (!$pdo) return;
+        if (!$pdo) {
+            return ['ok' => false, 'error' => 'Database not available.'];
+        }
+
+        // Check the password before deleting anything.
+        $stmt = $pdo->prepare('SELECT password FROM users WHERE id = ?');
+        $stmt->execute([$_SESSION['user_id']]);
+        $user = $stmt->fetch();
+        if (!is_array($user) || !password_verify($password, $user['password'])) {
+            return ['ok' => false, 'error' => 'Password is incorrect.'];
+        }
 
         $stmt = $pdo->prepare('DELETE FROM users WHERE id = ?');
         $stmt->execute([$_SESSION['user_id']]);
         self::logout();
+        return ['ok' => true];
     }
 
     // Clear member authentication (id and password stamp) while preserving the admin login

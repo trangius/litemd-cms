@@ -186,9 +186,15 @@
             if (removeBtn) {
                 removeBtn.addEventListener('click', function () {
                     if (!window.confirm('Are you sure you want to delete your account? This cannot be undone.')) return;
-                    authRequest('delete-account')
-                    .then(function () { window.location.reload(); })
-                    .catch(function () { window.location.reload(); });
+                    var password = window.prompt('Enter your password to delete your account.');
+                    if (!password) return;
+                    authRequest('delete-account', { password: password })
+                    .then(function (r) { return r.json(); })
+                    .then(function (data) {
+                        if (data.ok) window.location.reload();
+                        else alert(data.error || 'Something went wrong.');
+                    })
+                    .catch(function () { alert('Network error. Please try again.'); });
                 });
             }
 

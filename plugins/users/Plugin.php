@@ -148,6 +148,14 @@ class Plugin
             Http::jsonResponse(['ok' => false, 'error' => 'Method not allowed.'], 405);
         }
 
+        // Accept only JSON requests. Browsers cannot send this content type cross-site
+        // without a CORS preflight, which this route never approves, so forged form
+        // posts from other sites are rejected even without a CSRF token.
+        $contentType = strtolower((string) ($_SERVER['CONTENT_TYPE'] ?? ''));
+        if (strpos($contentType, 'application/json') !== 0) {
+            Http::jsonResponse(['ok' => false, 'error' => 'Invalid request.'], 415);
+        }
+
         $payload = json_decode((string) file_get_contents('php://input'), true);
         if (!is_array($payload)) {
             Http::jsonResponse(['ok' => false, 'error' => 'Invalid request.'], 400);
@@ -191,9 +199,8 @@ class Plugin
             if (!Auth::isLoggedIn()) {
                 Http::jsonResponse(['ok' => false, 'error' => 'Not logged in.'], 401);
             }
-            Auth::deleteCurrentUser();
-            Auth::logout();
-            Http::jsonResponse(['ok' => true]);
+            $result = Auth::deleteCurrentUser((string) ($payload['password'] ?? ''));
+            Http::jsonResponse($result, $result['ok'] ? 200 : 400);
         }
 
         if ($action === 'forgot-password') {
