@@ -23,6 +23,28 @@ function editor_get_or_create_csrf(): string
     return $_SESSION['editor_csrf'];
 }
 
+// ----------------------------------------------------------------------------
+// Validate a post-login redirect target. Accept only admin URLs under this install
+// ($basePath/admin, $basePath/admin/..., $basePath/admin?...) with no backslashes or
+// control characters, so ?next= cannot send a freshly signed-in admin off-site.
+// Return the admin home for anything else.
+// ----------------------------------------------------------------------------
+function editor_sanitize_next(?string $next, string $basePath): string
+{
+    $adminPrefix = ($basePath === '' ? '' : $basePath) . '/admin';
+    $adminHome = $adminPrefix . '/';
+
+    if (!is_string($next) || $next === '' || strlen($next) > 500) return $adminHome;
+    if (preg_match('/[\\\\\x00-\x1f\x7f]/', $next) === 1) return $adminHome;
+    if (strpos($next, $adminPrefix) !== 0) return $adminHome;
+
+    // The prefix must end at a path or query boundary, not at /adminx or /admin@host.
+    $rest = substr($next, strlen($adminPrefix));
+    if ($rest !== '' && $rest[0] !== '/' && $rest[0] !== '?') return $adminHome;
+
+    return $next;
+}
+
 // Reject a missing or mismatched session CSRF token with HTTP 403.
 function editor_require_csrf(string $token): void
 {

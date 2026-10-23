@@ -73,6 +73,50 @@ final class BootstrapHelpersTest extends TestCase
         $this->assertSame('docs/guide/intro.md', editor_normalize_relative_md_path('docs/guide/intro.md'));
     }
 
+    // editor_normalize_restore_path() tests — any recorded extension, but no hidden or plugin paths.
+
+    public function test_restore_path_accepts_pages_and_media(): void
+    {
+        $this->assertSame('docs/intro.md', editor_normalize_restore_path('docs/intro.md'));
+        $this->assertSame('images/album/photo.jpg', editor_normalize_restore_path('images/album/photo.jpg'));
+    }
+
+    public function test_restore_path_rejects_dotfiles_traversal_and_plugin_data(): void
+    {
+        foreach (['.htaccess', 'images/.htaccess', '../x.md', '/x.md', '_plugins/gallery/a.json', 'a b.md', ''] as $path) {
+            $this->assertNull(editor_normalize_restore_path($path), $path);
+        }
+    }
+
+    // editor_sanitize_next() tests — only admin URLs under the install may be redirect targets.
+
+    public function test_sanitize_next_accepts_admin_urls_under_install(): void
+    {
+        $this->assertSame('/new/admin/menus', editor_sanitize_next('/new/admin/menus', '/new'));
+        $this->assertSame('/new/admin/staging/course/week-1', editor_sanitize_next('/new/admin/staging/course/week-1', '/new'));
+        $this->assertSame('/new/admin?x=1', editor_sanitize_next('/new/admin?x=1', '/new'));
+        $this->assertSame('/admin/', editor_sanitize_next('/admin/', ''));
+    }
+
+    public function test_sanitize_next_falls_back_to_admin_home_for_off_site_targets(): void
+    {
+        foreach (['/\\evil.com', '//evil.com', 'https://evil.com', '/new/adminx', '/new/admin@evil.com', "/new/admin/\r\nX: y", '/other', null, ''] as $next) {
+            $this->assertSame('/new/admin/', editor_sanitize_next($next, '/new'), var_export($next, true));
+        }
+        $this->assertSame('/admin/', editor_sanitize_next('/new/admin/menus', ''));
+    }
+
+    // editor_role_satisfies() tests
+
+    public function test_role_satisfies_uses_editor_admin_superadmin_order(): void
+    {
+        $this->assertTrue(editor_role_satisfies('superadmin', 'admin'));
+        $this->assertTrue(editor_role_satisfies('admin', 'admin'));
+        $this->assertFalse(editor_role_satisfies('editor', 'admin'));
+        $this->assertFalse(editor_role_satisfies('unknown', 'admin'));
+        $this->assertTrue(editor_role_satisfies('editor', 'editor'));
+    }
+
     public function test_normalize_rejects_only_whitespace(): void
     {
         $this->assertNull(editor_normalize_relative_md_path('   '));

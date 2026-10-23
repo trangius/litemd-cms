@@ -9,16 +9,10 @@ require_once __DIR__ . '/bootstrap.php';
 editor_start_session();
 
 $basePath = editor_detect_base_path();
-$adminHome = ($basePath === '' ? '' : $basePath) . '/admin/';
 
-// Accept local absolute redirect paths; fall back to the admin home for other targets.
-$sanitizeNext = static function (?string $next) use ($adminHome): string {
-    if (!is_string($next) || $next === '') return $adminHome;
-    if (strlen($next) > 500) return $adminHome;
-    if ($next[0] !== '/') return $adminHome;
-    if (isset($next[1]) && $next[1] === '/') return $adminHome;
-    if (strpos($next, "\r") !== false || strpos($next, "\n") !== false) return $adminHome;
-    return $next;
+// Accept only admin URLs under this install; fall back to the admin home for other targets.
+$sanitizeNext = static function (?string $next) use ($basePath): string {
+    return editor_sanitize_next($next, $basePath);
 };
 
 // Already signed in? Skip the form and bounce to the intended destination.
@@ -52,10 +46,7 @@ if ($configured && strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 
     if ($matched !== null) {
         \LiteMD\LoginThrottle::clear('admin');
-        $_SESSION['editor_user'] = [
-            'username' => $matched['username'],
-            'role'     => $matched['role'],
-        ];
+        $_SESSION['editor_user'] = editor_session_user($matched);
         session_regenerate_id(true);
         editor_log('Login: ' . $matched['username'] . ' (' . $matched['role'] . ')');
 
