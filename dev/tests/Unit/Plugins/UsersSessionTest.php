@@ -57,6 +57,7 @@ final class UsersSessionTest extends TestCase
         $dir = sys_get_temp_dir() . '/litemd-session-' . bin2hex(random_bytes(6));
         mkdir($dir . '/core', 0775, true);
         copy(PROJECT_ROOT . '/core/Session.php', $dir . '/core/Session.php');
+        copy(PROJECT_ROOT . '/core/Http.php', $dir . '/core/Http.php');
         $code = 'require ' . var_export($dir . '/core/Session.php', true) . ';'
             . '$_SERVER["HTTPS"]="on"; \LiteMD\Session::start(); $id=session_id();'
             . '\LiteMD\Session::start(); echo json_encode([session_get_cookie_params(),$id===session_id(),session_save_path()]); session_destroy();';
@@ -72,6 +73,7 @@ final class UsersSessionTest extends TestCase
             $this->assertSame(realpath($dir . '/content/.sessions'), $path);
         } finally {
             unlink($dir . '/core/Session.php');
+            unlink($dir . '/core/Http.php');
             rmdir($dir . '/core');
             rmdir($dir . '/content/.sessions');
             rmdir($dir . '/content');

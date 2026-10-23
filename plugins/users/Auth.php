@@ -6,6 +6,9 @@ namespace LiteMD\Plugins\Users;
 
 use LiteMD\Plugin as PluginRegistry;
 use LiteMD\BasePath;
+use LiteMD\LoginThrottle;
+
+require_once dirname(__DIR__, 2) . '/core/LoginThrottle.php';
 
 // Users auth service.
 // Handles login, registration, password reset, and current-user lookup.
@@ -62,6 +65,12 @@ final class Auth
             return ['ok' => false, 'error' => 'Email and password are required.'];
         }
 
+        // Refuse to check passwords while this IP is locked out after repeated failures.
+        $lockedFor = LoginThrottle::secondsLocked('users');
+        if ($lockedFor > 0) {
+            return ['ok' => false, 'error' => 'Too many failed logins. Try again in ' . (int) ceil($lockedFor / 60) . ' minutes.'];
+        }
+
         $pdo = PluginRegistry::getService('database');
         if (!$pdo) {
             return ['ok' => false, 'error' => 'Database not available.'];
@@ -71,10 +80,12 @@ final class Auth
         $stmt->execute([$email]);
         $user = $stmt->fetch();
 
-        // Stop when the credentials do not match.
+        // Stop when the credentials do not match, and count the failure toward the lockout.
         if (!is_array($user) || !password_verify($password, $user['password'])) {
+            LoginThrottle::recordFailure('users');
             return ['ok' => false, 'error' => 'Invalid email or password.'];
         }
+        LoginThrottle::clear('users');
 
         // Refresh the session id after login.
         session_regenerate_id(true);

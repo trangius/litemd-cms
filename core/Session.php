@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace LiteMD;
 
+require_once __DIR__ . '/Http.php';
+
 final class Session
 {
     // One site session, configured identically by public and admin entry points.
@@ -22,7 +24,7 @@ final class Session
         session_set_cookie_params([
             'lifetime' => 7 * 24 * 60 * 60,
             'path' => '/',
-            'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+            'secure' => Http::isHttps(),
             'httponly' => true,
             'samesite' => 'Lax',
         ]);

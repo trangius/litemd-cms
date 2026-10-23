@@ -7,6 +7,29 @@ namespace LiteMD;
 // Shared JSON responses and cache headers for public and admin APIs.
 final class Http
 {
+    // Report whether the request arrived over HTTPS, directly or through a TLS proxy.
+    public static function isHttps(): bool
+    {
+        $https = $_SERVER['HTTPS'] ?? '';
+        if ($https !== '' && strtolower((string) $https) !== 'off') return true;
+        return strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
+    }
+
+    // ----------------------------------------------------------------------------
+    // When config force_https is on, redirect plain-HTTP requests to the same URL over
+    // HTTPS. Off by default so local http installs keep working.
+    // ----------------------------------------------------------------------------
+    public static function enforceHttps(): void
+    {
+        require_once __DIR__ . '/ConfigLoader.php';
+        if (PHP_SAPI === 'cli' || self::isHttps() || !ConfigLoader::get('force_https', false)) return;
+
+        $host = (string) ($_SERVER['HTTP_HOST'] ?? '');
+        if ($host === '') return;
+        header('Location: https://' . $host . ($_SERVER['REQUEST_URI'] ?? '/'), true, 301);
+        exit;
+    }
+
     /**
      * Send uncached JSON with the supplied HTTP status, then exit.
      *

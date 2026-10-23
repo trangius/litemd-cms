@@ -38,8 +38,11 @@ if ($configured && strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $submittedUser = trim((string) ($_POST['username'] ?? ''));
     $submittedPass = (string) ($_POST['password'] ?? '');
 
+    // Refuse to check passwords while this IP is locked out after repeated failures.
+    $lockedFor = \LiteMD\LoginThrottle::secondsLocked('admin');
+
     $matched = null;
-    foreach ($admins as $admin) {
+    foreach ($lockedFor > 0 ? [] : $admins as $admin) {
         if ($admin['username'] === $submittedUser
             && password_verify($submittedPass, $admin['hash'])) {
             $matched = $admin;
@@ -48,6 +51,7 @@ if ($configured && strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     }
 
     if ($matched !== null) {
+        \LiteMD\LoginThrottle::clear('admin');
         $_SESSION['editor_user'] = [
             'username' => $matched['username'],
             'role'     => $matched['role'],
@@ -60,10 +64,16 @@ if ($configured && strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         exit;
     }
 
-    // Log failed logins and delay the response by 0.5 seconds.
-    editor_log('Failed login attempt for: ' . $submittedUser);
+    // Log failed logins, count them toward the lockout, and delay the response by 0.5 seconds.
+    if ($lockedFor > 0) {
+        editor_log('Login blocked while locked out: ' . $submittedUser);
+        $error = 'Too many failed sign-ins. Try again in ' . (int) ceil($lockedFor / 60) . ' minutes.';
+    } else {
+        editor_log('Failed login attempt for: ' . $submittedUser);
+        \LiteMD\LoginThrottle::recordFailure('admin');
+        $error = 'Invalid username or password.';
+    }
     usleep(500000);
-    $error = 'Invalid username or password.';
 }
 
 $nextValue = (string) ($_POST['next'] ?? $_GET['next'] ?? '');

@@ -8,6 +8,7 @@ require_once dirname(__DIR__) . '/core/ConfigLoader.php';
 require_once dirname(__DIR__) . '/core/BasePath.php';
 require_once dirname(__DIR__) . '/core/Http.php';
 require_once dirname(__DIR__) . '/core/Session.php';
+require_once dirname(__DIR__) . '/core/LoginThrottle.php';
 require_once dirname(__DIR__) . '/core/Content.php';
 require_once dirname(__DIR__) . '/core/Plugin.php';
 require_once dirname(__DIR__) . '/core/PluginLoader.php';
@@ -24,6 +25,9 @@ require_once __DIR__ . '/lib/menus.php';
 require_once __DIR__ . '/lib/config.php';
 require_once __DIR__ . '/lib/logging.php';
 require_once __DIR__ . '/lib/navigation.php';
+
+// Keep admin logins and edits off plain HTTP when the site requires HTTPS.
+\LiteMD\Http::enforceHttps();
 
 // Supply actor metadata without making the shared logger depend on admin code.
 \LiteMD\ActivityLog::setActorProvider('editor_current_user');

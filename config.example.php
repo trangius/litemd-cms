@@ -20,6 +20,10 @@ return [
     // holds metadata. Themes can add JS and override partials. Defaults to papyrus.
     'theme' => 'papyrus',
 
+    // Redirect every http:// request to https://. Turn on for the live site once it has an SSL
+    // certificate; leave off for local http installs.
+    // 'force_https' => true,
+
     // File-upload extensions; omit to use ConfigLoader::allowedFileExtensions() defaults.
     // Keep executable types disabled. Only config.php exposes this setting.
     // 'allowed_file_extensions' => ['pdf', 'zip', 'txt', 'csv', 'mp3', 'mp4'],

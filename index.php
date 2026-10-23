@@ -26,6 +26,9 @@ use LiteMD\BasePath;
 use LiteMD\Plugin;
 use LiteMD\PluginLoader;
 
+// Move plain-HTTP visitors to HTTPS when the site requires it.
+\LiteMD\Http::enforceHttps();
+
 // Keep the install path for static assets; basePath gains /admin/staging for preview links.
 $basePath = BasePath::detect();
 $siteBasePath = $basePath;
