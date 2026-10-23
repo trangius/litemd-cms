@@ -24,6 +24,10 @@ return [
     // certificate; leave off for local http installs.
     // 'force_https' => true,
 
+    // Scheme and host of the live site, no path (e.g. https://www.example.org). Used for
+    // absolute links such as password-reset emails instead of the request's Host header.
+    // 'site_origin' => 'https://www.example.org',
+
     // File-upload extensions; omit to use ConfigLoader::allowedFileExtensions() defaults.
     // Keep executable types disabled. Only config.php exposes this setting.
     // 'allowed_file_extensions' => ['pdf', 'zip', 'txt', 'csv', 'mp3', 'mp4'],

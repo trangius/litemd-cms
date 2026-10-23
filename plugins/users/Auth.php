@@ -258,11 +258,9 @@ final class Auth
         $stmt = $pdo->prepare('UPDATE users SET reset_token = ?, reset_token_expires_at = DATE_ADD(NOW(), INTERVAL 1 HOUR) WHERE id = ?');
         $stmt->execute([$hashedToken, $user['id']]);
 
-        // Build the reset URL.
-        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-        $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+        // Build the reset URL from the configured origin, never from a forged Host header.
         $basePath = BasePath::detect();
-        $resetUrl = $scheme . '://' . $host . $basePath . '/reset-password?token=' . urlencode($rawToken);
+        $resetUrl = \LiteMD\Http::origin() . $basePath . '/reset-password?token=' . urlencode($rawToken);
 
         $siteName = \LiteMD\ConfigLoader::get('site_name', 'LiteMD');
 

@@ -16,6 +16,19 @@ final class Http
     }
 
     // ----------------------------------------------------------------------------
+    // Return the site's scheme and host, e.g. https://www.example.org. Uses config
+    // site_origin when set, so links in emails cannot be pointed elsewhere by a forged
+    // Host header; otherwise falls back to the request's own scheme and host.
+    // ----------------------------------------------------------------------------
+    public static function origin(): string
+    {
+        require_once __DIR__ . '/ConfigLoader.php';
+        $configured = trim((string) ConfigLoader::get('site_origin', ''));
+        if ($configured !== '') return rtrim($configured, '/');
+        return (self::isHttps() ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost');
+    }
+
+    // ----------------------------------------------------------------------------
     // When config force_https is on, redirect plain-HTTP requests to the same URL over
     // HTTPS. Off by default so local http installs keep working.
     // ----------------------------------------------------------------------------

@@ -277,9 +277,7 @@ $siteName = ConfigLoader::get('site_name', 'LiteMD');
 $documentTitle = $pageTitle ? $pageTitle . ' - ' . $siteName : $siteName;
 // Static assets use the install path, including in staging previews.
 $assetPrefix = $siteBasePath;
-$scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-$host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-$baseHref = rtrim($scheme . '://' . $host . ($basePath === '' ? '' : $basePath), '/') . '/';
+$baseHref = rtrim(\LiteMD\Http::origin() . ($basePath === '' ? '' : $basePath), '/') . '/';
 
 // Select the front matter's submenu key; default to no sidebar.
 $sidebarPreference = strtolower($meta['submenu'] ?? 'none');
