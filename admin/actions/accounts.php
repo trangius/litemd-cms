@@ -181,7 +181,7 @@ function editor_action_admins_list(array $payload, string $contentDir): void
 function editor_action_logout(array $payload, string $contentDir): void
 {
     editor_log('Logout');
-    unset($_SESSION['editor_user']);
+    editor_logout();
     editor_json_response(['ok' => true]);
 }
 

@@ -47,9 +47,34 @@ final class UsersSessionTest extends TestCase
 
     public function test_member_logout_preserves_admin_and_csrf(): void
     {
-        $_SESSION = ['user_id' => 12, 'editor_user' => ['username' => 'admin'], 'editor_csrf' => 'token'];
+        $_SESSION = ['user_id' => 12, 'user_pw' => 'stamp', 'editor_user' => ['username' => 'admin'], 'editor_csrf' => 'token'];
         Auth::logout();
         $this->assertSame(['editor_user' => ['username' => 'admin'], 'editor_csrf' => 'token'], $_SESSION);
+    }
+
+    // A password change rehashes the stored password, so sessions carrying the old stamp
+    // are logged out; sessions without a stamp adopt the current one.
+    public function test_password_change_logs_out_other_member_sessions(): void
+    {
+        $row = ['id' => 12, 'email' => 'm@example.org', 'created_at' => 'now', 'password' => 'hash-one'];
+        Plugin::addService('database', fn() => new class($row) {
+            public function __construct(public array $row) {}
+            public function prepare($sql) { $row = $this->row; return new class($row) {
+                public function __construct(public array $row) {}
+                public function execute($args) {}
+                public function fetch() { return $this->row; }
+            }; }
+        });
+
+        $_SESSION = ['user_id' => 12];
+        $this->assertSame(['id' => 12, 'email' => 'm@example.org', 'created_at' => 'now'], Auth::currentUser());
+        $this->assertSame(hash('sha256', 'hash-one'), $_SESSION['user_pw']);
+
+        Auth::logout();
+        $_SESSION = ['user_id' => 12, 'user_pw' => hash('sha256', 'hash-zero')];
+        $this->assertNull(Auth::currentUser());
+        $this->assertArrayNotHasKey('user_id', $_SESSION);
+        $this->assertArrayNotHasKey('user_pw', $_SESSION);
     }
 
     public function test_session_configuration_is_secure_and_idempotent(): void

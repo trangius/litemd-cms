@@ -131,6 +131,26 @@ function editor_set_admin_password(string $username, string $password): string
     return editor_save_admins($admins) ? 'ok' : 'save-failed';
 }
 
+// ----------------------------------------------------------------------------
+// Fingerprint an admin's stored password hash. The session keeps this stamp so a
+// password change (which rehashes with a fresh bcrypt salt) invalidates every other
+// session of that admin on its next request.
+// ----------------------------------------------------------------------------
+function editor_password_stamp(string $hash): string
+{
+    return hash('sha256', $hash);
+}
+
+// Build the session record for a signed-in admin: username, role, and password stamp.
+function editor_session_user(array $admin): array
+{
+    return [
+        'username' => $admin['username'],
+        'role'     => $admin['role'],
+        'auth'     => editor_password_stamp($admin['hash']),
+    ];
+}
+
 // Return the session's admin username and role, or null.
 function editor_current_user(): ?array
 {
@@ -142,6 +162,16 @@ function editor_role_satisfies(string $role, string $minimum): bool
 {
     $roleLevel = ['editor' => 0, 'admin' => 1, 'superadmin' => 2];
     return ($roleLevel[$role] ?? 0) >= ($roleLevel[$minimum] ?? 0);
+}
+
+// ----------------------------------------------------------------------------
+// Log the admin out of this session: drop the user record, rotate the session ID,
+// and discard the CSRF token so neither survives for whoever holds the old cookie.
+// ----------------------------------------------------------------------------
+function editor_logout(): void
+{
+    unset($_SESSION['editor_user'], $_SESSION['editor_csrf']);
+    session_regenerate_id(true);
 }
 
 // Return whether admins.htpasswd contains an account.
@@ -167,17 +197,26 @@ function editor_require_auth(): void
     // Session must be active before we can read the authenticated user
     editor_start_session();
 
-    // Refresh the session user's role from admins.htpasswd.
+    // Refresh the session user's role from admins.htpasswd and check the password stamp.
     if (isset($_SESSION['editor_user']['username'])
         && is_string($_SESSION['editor_user']['username'])) {
         $username = $_SESSION['editor_user']['username'];
         foreach ($admins as $admin) {
-            if ($admin['username'] === $username) {
-                $_SESSION['editor_user']['role'] = $admin['role'];
-                return;
+            if ($admin['username'] !== $username) {
+                continue;
             }
+            // Sessions from before stamps existed adopt the current one; a mismatch means
+            // the password changed elsewhere, so this session is no longer trusted.
+            $stamp = editor_password_stamp($admin['hash']);
+            if (!isset($_SESSION['editor_user']['auth'])) {
+                $_SESSION['editor_user']['auth'] = $stamp;
+            } elseif (!hash_equals($stamp, (string) $_SESSION['editor_user']['auth'])) {
+                break;
+            }
+            $_SESSION['editor_user']['role'] = $admin['role'];
+            return;
         }
-        // User was removed from admins.htpasswd — clear stale session data
+        // User was removed from admins.htpasswd or changed password — clear stale session data
         unset($_SESSION['editor_user']);
     }
 

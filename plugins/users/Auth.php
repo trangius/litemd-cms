@@ -38,7 +38,27 @@ final class Auth
         return self::currentUser() !== null;
     }
 
-    // Return the current user record without the password hash.
+    // Fingerprint the stored password hash; the session keeps it so a password change
+    // (reset, change-password, or admin set-password) ends every other session.
+    private static function passwordStamp(string $hash): string
+    {
+        return hash('sha256', $hash);
+    }
+
+    // Store the member id and password stamp in the session after login or registration.
+    private static function storeSessionUser(int $id, string $hash): void
+    {
+        self::$loadedUserId = null;
+        self::$user = null;
+        $_SESSION['user_id'] = $id;
+        $_SESSION['user_pw'] = self::passwordStamp($hash);
+    }
+
+    // ----------------------------------------------------------------------------
+    // Return the current user record without the password hash. A session whose stored
+    // password stamp no longer matches the database is logged out; sessions from before
+    // stamps existed adopt the current one.
+    // ----------------------------------------------------------------------------
     public static function currentUser(): ?array
     {
         $id = $_SESSION['user_id'] ?? null;
@@ -47,12 +67,24 @@ final class Auth
 
         $pdo = PluginRegistry::getService('database');
         if (!$pdo) return null;
-        $stmt = $pdo->prepare('SELECT id, email, created_at FROM users WHERE id = ?');
+        $stmt = $pdo->prepare('SELECT id, email, created_at, password FROM users WHERE id = ?');
         $stmt->execute([$id]);
         $user = $stmt->fetch();
         self::$loadedUserId = $id;
+
+        // Compare the session's password stamp before trusting the record.
+        if (is_array($user) && isset($user['password'])) {
+            $stamp = self::passwordStamp((string) $user['password']);
+            unset($user['password']);
+            if (!isset($_SESSION['user_pw'])) {
+                $_SESSION['user_pw'] = $stamp;
+            } elseif (!hash_equals($stamp, (string) $_SESSION['user_pw'])) {
+                $user = false;
+            }
+        }
+
         self::$user = is_array($user) ? $user : null;
-        if (self::$user === null) unset($_SESSION['user_id']);
+        if (self::$user === null) unset($_SESSION['user_id'], $_SESSION['user_pw']);
         return self::$user;
     }
 
@@ -89,9 +121,7 @@ final class Auth
 
         // Refresh the session id after login.
         session_regenerate_id(true);
-        self::$loadedUserId = null;
-        self::$user = null;
-        $_SESSION['user_id'] = (int) $user['id'];
+        self::storeSessionUser((int) $user['id'], (string) $user['password']);
 
         return ['ok' => true];
     }
@@ -133,9 +163,7 @@ final class Auth
         // Log the user in right away.
         $userId = (int) $pdo->lastInsertId();
         session_regenerate_id(true);
-        self::$loadedUserId = null;
-        self::$user = null;
-        $_SESSION['user_id'] = $userId;
+        self::storeSessionUser($userId, $hash);
 
         // Let other plugins react to the new user.
         PluginRegistry::dispatchEvent('user-registered', ['user_id' => $userId, 'email' => $email]);
@@ -309,10 +337,11 @@ final class Auth
         self::logout();
     }
 
-    // Clear member authentication while preserving the admin login and CSRF token.
+    // Clear member authentication (id and password stamp) while preserving the admin login
+    // and CSRF token.
     public static function logout(): void
     {
-        unset($_SESSION['user_id']);
+        unset($_SESSION['user_id'], $_SESSION['user_pw']);
         self::$loadedUserId = null;
         self::$user = null;
     }
