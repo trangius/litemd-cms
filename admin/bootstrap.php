@@ -26,8 +26,8 @@ require_once __DIR__ . '/lib/config.php';
 require_once __DIR__ . '/lib/logging.php';
 require_once __DIR__ . '/lib/navigation.php';
 
-// Keep admin logins and edits off plain HTTP when the site requires HTTPS.
-\LiteMD\Http::enforceHttps();
+// Keep admin logins and edits off plain HTTP and on the canonical host when configured.
+\LiteMD\Http::enforceCanonicalOrigin();
 
 // Supply actor metadata without making the shared logger depend on admin code.
 \LiteMD\ActivityLog::setActorProvider('editor_current_user');

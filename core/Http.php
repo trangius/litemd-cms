@@ -37,17 +37,32 @@ final class Http
     }
 
     // ----------------------------------------------------------------------------
-    // When config force_https is on, redirect plain-HTTP requests to the same URL over
-    // HTTPS. Off by default so local http installs keep working.
+    // Redirect to the site's canonical address. When config force_https is on, plain-HTTP
+    // requests move to HTTPS. When config site_origin is set, requests for another host
+    // (e.g. without www) move to that origin, so every visitor shares one address and one
+    // set of cookies. Both are off by default so local installs keep working.
     // ----------------------------------------------------------------------------
-    public static function enforceHttps(): void
+    public static function enforceCanonicalOrigin(): void
     {
         require_once __DIR__ . '/ConfigLoader.php';
-        if (PHP_SAPI === 'cli' || self::isHttps() || !ConfigLoader::get('force_https', false)) return;
-
         $host = (string) ($_SERVER['HTTP_HOST'] ?? '');
-        if ($host === '') return;
-        header('Location: https://' . $host . ($_SERVER['REQUEST_URI'] ?? '/'), true, 301);
+        if (PHP_SAPI === 'cli' || $host === '') return;
+
+        $uri = $_SERVER['REQUEST_URI'] ?? '/';
+        $configured = trim((string) ConfigLoader::get('site_origin', ''));
+
+        // Send requests for any other host to the configured origin.
+        if ($configured !== '') {
+            $parts = parse_url($configured);
+            $canonicalHost = ($parts['host'] ?? '') . (isset($parts['port']) ? ':' . $parts['port'] : '');
+            if ($canonicalHost !== '' && strcasecmp($host, $canonicalHost) !== 0) {
+                header('Location: ' . self::origin() . $uri, true, 301);
+                exit;
+            }
+        }
+
+        if (self::isHttps() || !ConfigLoader::get('force_https', false)) return;
+        header('Location: https://' . $host . $uri, true, 301);
         exit;
     }
 
