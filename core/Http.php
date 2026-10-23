@@ -7,11 +7,19 @@ namespace LiteMD;
 // Shared JSON responses and cache headers for public and admin APIs.
 final class Http
 {
+    // ----------------------------------------------------------------------------
     // Report whether the request arrived over HTTPS, directly or through a TLS proxy.
+    // X-Forwarded-Proto is only trusted when the direct peer is a private or reserved
+    // address (a proxy on the host's network); a visitor can send that header too.
+    // ----------------------------------------------------------------------------
     public static function isHttps(): bool
     {
         $https = $_SERVER['HTTPS'] ?? '';
         if ($https !== '' && strtolower((string) $https) !== 'off') return true;
+
+        $peer = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+        $peerIsPublic = filter_var($peer, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
+        if ($peer === '' || $peerIsPublic) return false;
         return strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
     }
 
