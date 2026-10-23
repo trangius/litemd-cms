@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace LiteMD;
 
-// Lock out a client IP after repeated failed logins. Attempts live in a JSON file under
-// content/, which .htaccess keeps private. Each login form passes its own scope so admin
-// and site-user failures are counted separately.
+// Lock out a client IP after repeated failed logins, or other attempts worth rate-limiting
+// (registration hits on existing emails, password-reset requests). Attempts live in a JSON
+// file under content/, which .htaccess keeps private. Each caller passes its own scope so
+// admin and site-user attempts are counted separately.
 final class LoginThrottle
 {
     public const MAX_FAILURES = 5;

@@ -148,11 +148,19 @@ final class Auth
             return ['ok' => false, 'error' => 'Database not available.'];
         }
 
-        // Stop when the email is already in use.
+        // Refuse while this IP is locked out for probing which emails have accounts.
+        $lockedFor = LoginThrottle::secondsLocked('users-register');
+        if ($lockedFor > 0) {
+            return ['ok' => false, 'error' => 'Too many attempts. Try again in ' . (int) ceil($lockedFor / 60) . ' minutes.'];
+        }
+
+        // Stop when the email is already in use. Count the hit so one IP cannot test many
+        // addresses, and keep the message vague.
         $stmt = $pdo->prepare('SELECT id FROM users WHERE email = ?');
         $stmt->execute([$email]);
         if ($stmt->fetch()) {
-            return ['ok' => false, 'error' => 'An account with this email already exists.'];
+            LoginThrottle::recordFailure('users-register');
+            return ['ok' => false, 'error' => 'Could not create an account with this email. If you already have one, log in or reset your password.'];
         }
 
         // Save the new user.
@@ -227,6 +235,13 @@ final class Auth
         if ($email === '') {
             return ['ok' => true];
         }
+
+        // Limit reset requests per IP so one client cannot flood addresses with mail or probe
+        // timing. Locked-out requests still answer ok:true.
+        if (LoginThrottle::secondsLocked('users-forgot') > 0) {
+            return ['ok' => true];
+        }
+        LoginThrottle::recordFailure('users-forgot');
 
         $pdo = PluginRegistry::getService('database');
         if (!$pdo) {
