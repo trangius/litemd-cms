@@ -62,6 +62,25 @@ function editor_normalize_relative_md_path(string $path): ?string
     return $normalized;
 }
 
+// ----------------------------------------------------------------------------
+// Validate a content-relative path for restoring a deleted file (any extension the
+// journal recorded). Reject traversal, unsafe characters, dot segments such as
+// .htaccess, and the private plugin data tree. Return the path or null.
+// ----------------------------------------------------------------------------
+function editor_normalize_restore_path(string $path): ?string
+{
+    if ($path === '' || $path[0] === '/' || strpos($path, '..') !== false) {
+        return null;
+    }
+    if (preg_match('#[^a-zA-Z0-9._/-]#', $path) === 1 || preg_match('#(^|/)\.#', $path) === 1) {
+        return null;
+    }
+    if (\LiteMD\Content::isPluginDataPath($path)) {
+        return null;
+    }
+    return $path;
+}
+
 /**
  * Resolve an existing .md file within the content directory, or return null.
  *

@@ -63,6 +63,12 @@ function history_journal_entries(?string $relativePath = null): array
     return \LiteMD\History::journalEntries($relativePath);
 }
 
+// Return the newest journal entry for a path, or null when it was never recorded.
+function history_latest_entry(string $relativePath): ?array
+{
+    return \LiteMD\History::latestEntry($relativePath);
+}
+
 // Record a file before changing or deleting it, then prune old versions. Return its hash,
 // or null on failure.
 function history_record(string $absolutePath, string $relativePath, string $event = 'save'): ?string

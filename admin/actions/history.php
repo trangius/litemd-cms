@@ -45,20 +45,26 @@ function editor_action_history_restore(array $payload, string $contentDir): void
 }
 
 // Restore the last deleted version to its original path; refuse to overwrite an existing
-// file.
+// file. The path and hash must match the journal's newest entry for that path, and that
+// entry must be a delete, so clients cannot write arbitrary blobs to arbitrary names.
 function editor_action_deleted_restore(array $payload, string $contentDir): void
 {
-    $path = (string) ($payload['path'] ?? '');
+    $path = editor_normalize_restore_path((string) ($payload['path'] ?? ''));
     $hash = (string) ($payload['hash'] ?? '');
 
-    // Reject paths that could escape staging.
-    if ($path === '' || $path[0] === '/' || strpos($path, '..') !== false || preg_match('#[^a-zA-Z0-9._/-]#', $path)) {
+    // Reject paths that could escape staging, hide as dotfiles, or touch plugin data.
+    if ($path === null) {
         editor_error_response('Invalid file path.', 400, 'restoring deleted file');
         return;
     }
     $absolute = rtrim($contentDir, '/') . '/' . $path;
     if (is_file($absolute)) {
         editor_error_response('A file already exists at that path.', 400, 'restoring deleted ' . $path);
+        return;
+    }
+    $latest = history_latest_entry($path);
+    if ($latest === null || ($latest['event'] ?? '') !== 'delete' || $latest['hash'] !== $hash) {
+        editor_error_response('That file is not in the trash.', 400, 'restoring deleted ' . $path);
         return;
     }
     if (!history_is_valid_hash($hash) || !is_file(history_blob_path($hash))) {
@@ -161,7 +167,8 @@ function editor_action_deleted_list(array $payload, string $contentDir): void
 
     $deleted = [];
     foreach ($latest as $path => $entry) {
-        if (($entry['event'] ?? '') !== 'delete') {
+        // Only list what deleted-restore would accept (no dotfiles or plugin data).
+        if (($entry['event'] ?? '') !== 'delete' || editor_normalize_restore_path((string) $path) === null) {
             continue;
         }
         // Deleted but later recreated — its past lives in normal history

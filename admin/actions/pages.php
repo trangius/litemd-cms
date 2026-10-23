@@ -41,21 +41,19 @@ function editor_action_page_move(array $payload, string $contentDir): void
     $from = (string) ($payload['from'] ?? '');
     $to = (string) ($payload['to'] ?? '');
     $to = normalize_slashes(trim($to, '/'));
-    if ($from === '' || \LiteMD\Content::isPluginDataPath($from) || strpos($from, '..') !== false) {
-        editor_error_response('Invalid source path.', 400, 'moving page');
-        return;
-    }
     if ($to !== '' && (\LiteMD\Content::isPluginDataPath($to) || strpos($to, '..') !== false || preg_match('#[^a-zA-Z0-9._/-]#', $to))) {
         editor_error_response('Invalid destination folder.', 400, 'moving page ' . $from);
         return;
     }
-    $srcFull = realpath($contentDir . '/' . ltrim($from, '/'));
-    if ($srcFull === false || !is_file($srcFull) || strpos($srcFull, realpath($contentDir)) !== 0) {
+    // Only existing Markdown pages inside staging can be moved (not menus, CSS, or media).
+    $resolved = editor_resolve_existing_md_path($from, $contentDir);
+    if ($resolved === null) {
         editor_error_response('File not found.', 404, 'moving page ' . $from);
         return;
     }
+    $srcFull = $resolved['absolute'];
     // Keep the homepage at the content root.
-    if (ltrim(normalize_slashes($from), '/') === 'index.md') {
+    if ($resolved['relative'] === 'index.md') {
         editor_error_response('Cannot move the home page (index.md).', 400, 'moving page ' . $from);
         return;
     }

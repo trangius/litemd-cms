@@ -129,6 +129,13 @@ final class History
         return $entries;
     }
 
+    // Return the newest journal entry for a path, or null when it was never recorded.
+    public static function latestEntry(string $relativePath): ?array
+    {
+        $entries = self::journalEntries($relativePath);
+        return $entries === [] ? null : end($entries);
+    }
+
     // Record a file before changing or deleting it, then prune old versions. Return its
     // hash, or null on failure.
     public static function record(string $absolutePath, string $relativePath, string $event = 'save'): ?string
