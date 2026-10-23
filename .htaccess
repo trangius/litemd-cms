@@ -55,6 +55,9 @@
     # Block admin internals — bcrypt password hashes, log files
     RewriteRule ^admin/(admins\.htpasswd|logs/) - [F]
 
+    # Block developer tooling, docs, and notes that ship with the repository.
+    RewriteRule ^(dev|docs|todo)(/|$) - [F,NC]
+
     # Allow direct content access only to published media and custom.css.
     RewriteRule ^content(/(?!public/(images/|files/|custom\.css$)).*)?$ - [F,NC]
 
